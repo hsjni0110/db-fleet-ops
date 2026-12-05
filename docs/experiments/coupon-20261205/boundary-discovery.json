@@ -1,0 +1,23 @@
+{
+  "incident": {
+    "at": "2026-12-05 06:19:31.279884",
+    "timeZone": "UTC",
+    "report": "쿠폰 수령자 변경 신고",
+    "baselineJobId": 16,
+    "affectedRows": "101\t10001\t90001",
+    "grants": 3
+  },
+  "candidates": [
+    {
+      "stop": 8513,
+      "eventOffset": 8748,
+      "evidence": "# at 8748\n#261205  6:19:31 server id 1  end_log_pos 8810 CRC32 0xf4d81504 \tUpdate_rows: table id 125 flags: STMT_END_F\n### UPDATE `coupon_lab`.`grant_record`\n### WHERE\n###   @1=101 /* INT meta=0 nullable=0 is_null=0 */\n###   @2=1 /* INT meta=0 nullable=0 is_null=0 */\n###   @3=10001 /* INT meta=0 nullable=0 is_null=0 */\n### SET\n###   @1=101 /* INT meta=0 nullable=0 is_null=0 */\n###   @2=1 /* INT meta=0 nullable=0 is_null=0 */\n###   @3=90001 /* INT meta=0 nullable=0 is_null=0 */\n"
+    }
+  ],
+  "selectedStop": 8513,
+  "start": {
+    "file": "mysql-bin.000003",
+    "position": 2013
+  },
+  "reason": "신고 시각 이후 기록을 검토하고 영향 지급 ID의 수령자 변경을 포함하는 트랜잭션 시작 직전까지 재생"
+}

@@ -1,0 +1,18 @@
+{
+  "at": "2026-12-05T06:11:35.867509+00:00",
+  "databaseId": 2,
+  "blockingConnection": 210,
+  "waitingConnection": 209,
+  "requestSql": "UPDATE coupon SET owner_id=owner_id WHERE id=1",
+  "pair": {
+    "databaseId": 2,
+    "engine": "MYSQL",
+    "waitingTransactionId": "1844",
+    "waitingThreadId": 209,
+    "waitingQueryPreview": "UPDATE coupon SET owner_id=owner_id WHERE id=1",
+    "blockingTransactionId": "1843",
+    "blockingThreadId": 210,
+    "blockingQueryPreview": null
+  },
+  "plannedHoldSeconds": 150
+}

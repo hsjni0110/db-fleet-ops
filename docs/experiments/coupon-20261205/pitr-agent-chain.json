@@ -1,0 +1,9 @@
+{
+  "sourceBackupJob": 16,
+  "pitrEvidence": "platform-pitr.json",
+  "copyDumpSha256": "521e02a726261a5ff706225f4e7010d9b53e94cd263bad653162fb753a29ed31",
+  "copiedGrantRows": "101\t1\t10001\n1010\t10\t10010",
+  "verificationJobId": 23,
+  "databaseId": 4,
+  "sameGrantRows": true
+}

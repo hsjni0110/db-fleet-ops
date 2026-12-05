@@ -1,0 +1,30 @@
+{"at": "2026-12-05T06:07:53.586317+00:00", "game": "game-a", "schema": "coupon_lab", "sql": "SHOW TABLES"}
+{"at": "2026-12-05T06:07:53.777210+00:00", "game": "game-a", "schema": "coupon_lab", "sql": "\n        CREATE TABLE coupon (id INT PRIMARY KEY, owner_id INT NOT NULL);\n        CREATE TABLE grant_record (\n            request_id INT PRIMARY KEY, coupon_id INT NOT NULL UNIQUE,\n            recipient INT NOT NULL, FOREIGN KEY (coupon_id) REFERENCES coupon(id)\n        );\n        CREATE TEMPORARY TABLE digit(n INT PRIMARY KEY);\n        INSERT INTO digit VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9);\n        INSERT INTO coupon SELECT n, 10000 + MOD(n-1, 10007) + 1\n            FROM (SELECT 1 + d0.n * 1 AS n FROM digit d0) seq;\n        INSERT INTO grant_record SELECT 1000 + id, id, owner_id FROM coupon WHERE MOD(id,10)=0;\n        DROP TABLE digit;\n    "}
+{"at": "2026-12-05T06:07:53.928589+00:00", "game": "game-a", "schema": "coupon_lab", "sql": "CREATE TABLE request_receipt (request_id INT PRIMARY KEY, recipient INT NOT NULL);INSERT INTO request_receipt SELECT request_id, recipient FROM grant_record;"}
+{"at": "2026-12-05T06:10:28.897660+00:00", "game": "game-a", "schema": "coupon_lab", "sql": "SHOW TABLES"}
+{"at": "2026-12-05T06:10:29.233540+00:00", "game": "game-a", "schema": "coupon_lab", "sql": "SELECT @@version, @@server_uuid, @@hostname, @@log_bin"}
+{"at": "2026-12-05T06:10:29.334018+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "SHOW TABLES"}
+{"at": "2026-12-05T06:10:29.421892+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "\n        CREATE TABLE coupon (id INT PRIMARY KEY, owner_id INT NOT NULL);\n        CREATE TABLE grant_record (\n            request_id INT PRIMARY KEY, coupon_id INT NOT NULL UNIQUE,\n            recipient INT NOT NULL, FOREIGN KEY (coupon_id) REFERENCES coupon(id)\n        );\n        CREATE TEMPORARY TABLE digit(n INT PRIMARY KEY);\n        INSERT INTO digit VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9);\n        INSERT INTO coupon SELECT n, 10000 + MOD(n-1, 10007) + 1\n            FROM (SELECT 1 + d0.n * 1 AS n FROM digit d0) seq;\n        INSERT INTO grant_record SELECT 1000 + id, id, owner_id FROM coupon WHERE MOD(id,10)=0;\n        DROP TABLE digit;\n    "}
+{"at": "2026-12-05T06:10:29.565702+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "CREATE TABLE request_receipt (request_id INT PRIMARY KEY, recipient INT NOT NULL);INSERT INTO request_receipt SELECT request_id, recipient FROM grant_record;"}
+{"at": "2026-12-05T06:10:29.735677+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "SELECT @@version, @@server_uuid, @@hostname, @@log_bin"}
+{"at": "2026-12-05T06:14:05.930398+00:00", "game": "game-a", "schema": "coupon_lab", "sql": "SELECT COUNT(*) FROM grant_record"}
+{"at": "2026-12-05T06:19:30.906224+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "SELECT COUNT(*) FROM grant_record WHERE request_id IN (101,102)"}
+{"at": "2026-12-05T06:19:31.073182+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "INSERT INTO grant_record VALUES (101, 1, 10001); INSERT INTO request_receipt VALUES (101,10001)"}
+{"at": "2026-12-05T06:19:31.191392+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "SELECT UTC_TIMESTAMP(6)"}
+{"at": "2026-12-05T06:19:31.292146+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "UPDATE grant_record SET recipient=90001 WHERE request_id=101"}
+{"at": "2026-12-05T06:19:31.385208+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "INSERT INTO grant_record VALUES (102, 2, 10002); INSERT INTO request_receipt VALUES (102,10002)"}
+{"at": "2026-12-05T06:19:31.486372+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "SELECT r.request_id,r.recipient,g.recipient FROM request_receipt r LEFT JOIN grant_record g ON g.request_id=r.request_id WHERE g.request_id IS NULL OR g.recipient<>r.recipient ORDER BY r.request_id"}
+{"at": "2026-12-05T06:19:31.584638+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "SELECT COUNT(*) FROM grant_record"}
+{"at": "2026-12-05T06:20:49.502059+00:00", "game": "game-b", "schema": null, "sql": "FLUSH BINARY LOGS"}
+{"at": "2026-12-05T06:20:50.079347+00:00", "game": "recovery", "schema": null, "sql": "SHOW DATABASES LIKE 'coupon_lab'"}
+{"at": "2026-12-05T06:20:50.293447+00:00", "game": "recovery", "schema": null, "sql": "CREATE DATABASE coupon_lab"}
+{"at": "2026-12-05T06:20:50.746476+00:00", "game": "recovery", "schema": "coupon_lab", "sql": "SELECT request_id,recipient FROM grant_record WHERE request_id IN (101,102) ORDER BY request_id"}
+{"at": "2026-12-05T06:20:51.258336+00:00", "game": "recovery", "schema": "coupon_lab", "sql": "SELECT request_id,recipient FROM grant_record WHERE request_id IN (101,102) ORDER BY request_id"}
+{"at": "2026-12-05T06:20:51.423780+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "UPDATE grant_record SET recipient=10001 WHERE request_id=101 AND recipient=90001; SELECT ROW_COUNT()"}
+{"at": "2026-12-05T06:20:51.533192+00:00", "game": "game-b", "schema": "coupon_lab", "sql": "SELECT request_id,recipient FROM grant_record WHERE request_id IN (101,102) ORDER BY request_id"}
+{"at": "2026-12-05T06:21:55.043838+00:00", "game": "game-a", "schema": null, "sql": "SHOW FULL PROCESSLIST"}
+{"at": "2026-12-05T06:22:50.656646+00:00", "game": "game-a", "schema": null, "sql": "SHOW FULL PROCESSLIST"}
+{"at": "2026-12-05T06:23:42.692744+00:00", "game": "game-b", "schema": null, "sql": "SHOW DATABASES LIKE 'coupon_pitr'"}
+{"at": "2026-12-05T06:23:42.785997+00:00", "game": "game-b", "schema": null, "sql": "CREATE DATABASE coupon_pitr"}
+{"at": "2026-12-05T06:23:43.087715+00:00", "game": "recovery", "schema": "coupon_lab", "sql": "SELECT * FROM grant_record ORDER BY request_id"}
+{"at": "2026-12-05T06:23:43.248475+00:00", "game": "game-b", "schema": "coupon_pitr", "sql": "SELECT * FROM grant_record ORDER BY request_id"}

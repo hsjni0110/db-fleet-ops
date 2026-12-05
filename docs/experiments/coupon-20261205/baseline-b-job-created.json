@@ -1,0 +1,17 @@
+{
+  "jobId": 16,
+  "jobType": "BACKUP",
+  "status": "QUEUED",
+  "targetDatabaseId": 3,
+  "requestedBy": "coupon-experiment",
+  "retryCount": 0,
+  "maxRetryCount": 3,
+  "leaseOwner": null,
+  "leaseUntil": null,
+  "availableAt": "2026-12-05T06:13:05.923583338",
+  "startedAt": null,
+  "finishedAt": null,
+  "resultCode": null,
+  "resultMessage": null,
+  "createdAt": "2026-12-05T06:13:05.923583338"
+}

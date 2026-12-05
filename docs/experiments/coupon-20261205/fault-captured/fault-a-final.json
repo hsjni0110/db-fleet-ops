@@ -1,0 +1,44 @@
+{
+  "at": "2026-12-05T06:30:08.195206+00:00",
+  "job": {
+    "jobId": 28,
+    "jobType": "BACKUP",
+    "status": "SUCCEEDED",
+    "targetDatabaseId": 2,
+    "requestedBy": "coupon-experiment",
+    "retryCount": 0,
+    "maxRetryCount": 3,
+    "leaseOwner": "compose-worker-1",
+    "leaseUntil": "2026-12-05T06:30:13.170023",
+    "availableAt": "2026-12-05T06:28:08.849468",
+    "startedAt": "2026-12-05T06:28:09.277737",
+    "finishedAt": "2026-12-05T06:30:06.382051",
+    "resultCode": "SUCCESS",
+    "resultMessage": "{\"status\":\"VERIFIED\",\"operationJobId\":28,\"databaseId\":2,\"backupTaskId\":36,\"sourceDatabaseName\":\"coupon_lab\",\"backupFile\":\"/var/lib/db-fleet-agent/backups/coupon_lab-20261205-063004.sql\",\"temporaryDatabaseName\":\"restore_verify_coupon_lab_28_20261205_153004\",\"restoredTableCount\":3,\"checkedTableCount\":2,\"totalRowCount\":11,\"startedAt\":\"2026-12-05T06:30:06Z\",\"completedAt\":\"2026-12-05T06:30:06Z\",\"items\":[{\"tableName\":\"coupon\",\"existsInRestoredDb\":true,\"rowCount\":10,\"status\":\"VERIFIED\",\"message\":\"table verified\"},{\"tableName\":\"grant_record\",\"existsInRestoredDb\":true,\"rowCount\":1,\"status\":\"VERIFIED\",\"message\":\"table verified\"}],\"message\":\"restore verification completed\",\"technicalStatus\":\"VERIFIED\",\"businessVerification\":{\"profileKey\":\"COUPON_GRANT_V1\",\"status\":\"VERIFIED\",\"checkedRuleCount\":1,\"failedRuleCount\":0,\"ruleResults\":[{\"code\":\"COUPON_RECIPIENT_MISMATCH\",\"name\":\"쿠폰 소유자와 지급 수령자 불일치\",\"status\":\"VERIFIED\",\"violationCount\":0,\"durationMillis\":0,\"message\":\"Business Rule verified\"}]},\"cleanupStatus\":\"COMPLETED\"}",
+    "createdAt": "2026-12-05T06:28:08.849468"
+  },
+  "tasks": [
+    {
+      "jobId": 28,
+      "status": "SUCCEEDED",
+      "taskId": 36,
+      "agentId": 2,
+      "attempt": 2,
+      "errorCode": null,
+      "startedAt": "2026-12-05 06:30:04.183819",
+      "completedAt": "2026-12-05 06:30:04.248837",
+      "leaseExpiresAt": "2026-12-05 06:31:04.183819"
+    },
+    {
+      "jobId": 28,
+      "status": "SUCCEEDED",
+      "taskId": 39,
+      "agentId": 2,
+      "attempt": 1,
+      "errorCode": null,
+      "startedAt": "2026-12-05 06:30:06.187632",
+      "completedAt": "2026-12-05 06:30:06.379371",
+      "leaseExpiresAt": "2026-12-05 06:31:06.187632"
+    }
+  ]
+}

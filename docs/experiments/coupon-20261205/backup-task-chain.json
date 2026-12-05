@@ -1,0 +1,56 @@
+[
+  {
+    "label": "baseline-b",
+    "jobId": 16,
+    "taskId": 12,
+    "result": {
+      "status": "VERIFIED",
+      "backupFile": "/var/lib/db-fleet-agent/backups/coupon_lab-20261205-061307.sql",
+      "fileSizeBytes": 3788,
+      "checksumSha256": "afada76399087376a9587c3794acc5289b1723bec6117417b37a3d8664d07b35",
+      "createdAt": "2026-12-05T06:13:08Z",
+      "message": "backup artifact verified",
+      "binlogPosition": {
+        "file": "mysql-bin.000003",
+        "position": 2013
+      }
+    },
+    "checksumMatches": true
+  },
+  {
+    "label": "damaged",
+    "jobId": 17,
+    "taskId": 14,
+    "result": {
+      "status": "VERIFIED",
+      "backupFile": "/var/lib/db-fleet-agent/backups/coupon_lab-20261205-061933.sql",
+      "fileSizeBytes": 3840,
+      "checksumSha256": "22822eab76b550f7a6a5faf7d3f6bab1cafe7f46a72c5998c158566b72f9304d",
+      "createdAt": "2026-12-05T06:19:34Z",
+      "message": "backup artifact verified",
+      "binlogPosition": {
+        "file": "mysql-bin.000003",
+        "position": 9449
+      }
+    },
+    "checksumMatches": true
+  },
+  {
+    "label": "corrected",
+    "jobId": 18,
+    "taskId": 16,
+    "result": {
+      "status": "VERIFIED",
+      "backupFile": "/var/lib/db-fleet-agent/backups/coupon_lab-20261205-062053.sql",
+      "fileSizeBytes": 3839,
+      "checksumSha256": "4383009fe2c3981665e119e367b00cfc037eda190a2f32ec67a392a4dd576d41",
+      "createdAt": "2026-12-05T06:20:54Z",
+      "message": "backup artifact verified",
+      "binlogPosition": {
+        "file": "mysql-bin.000004",
+        "position": 485
+      }
+    },
+    "checksumMatches": true
+  }
+]

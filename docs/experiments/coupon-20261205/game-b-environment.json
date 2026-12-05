@@ -1,0 +1,32 @@
+{
+  "database": {
+    "id": 3,
+    "name": "coupon-game-b",
+    "host": "game-b",
+    "port": 3306,
+    "databaseName": "coupon_lab",
+    "engine": "MYSQL",
+    "status": "ACTIVE",
+    "environment": "LOCAL",
+    "serviceName": "coupon-game-b",
+    "owner": "coupon-experiment",
+    "description": "같은 Mac의 독립 MySQL·Agent 쿠폰 실험",
+    "assignedAgentId": 3,
+    "businessVerificationProfileKey": "COUPON_GRANT_V1"
+  },
+  "agent": {
+    "agentId": 3,
+    "agentName": "coupon-game-b",
+    "hostname": "c5a0792429c1",
+    "ipAddress": "192.168.148.12",
+    "osName": "linux",
+    "architecture": "arm64",
+    "agentVersion": "0.1.0",
+    "status": "ONLINE",
+    "lastHeartbeatAt": "2026-12-05T15:10:25.977493",
+    "heartbeatDelaySeconds": 2,
+    "createdAt": "2026-12-05T15:05:18.642544",
+    "updatedAt": "2026-12-05T15:10:25.977501"
+  },
+  "mysql": "8.0.41\td2ab2a6c-f071-11f1-8e62-9eab643810f5\tbfaadbe0082c\t1"
+}

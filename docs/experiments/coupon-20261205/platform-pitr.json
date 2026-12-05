@@ -1,0 +1,18 @@
+{
+  "baselineJobId": 16,
+  "backupTaskId": 12,
+  "backupFile": "/var/lib/db-fleet-agent/backups/coupon_lab-20261205-061307.sql",
+  "dumpSha256": "afada76399087376a9587c3794acc5289b1723bec6117417b37a3d8664d07b35",
+  "dumpBytes": 3788,
+  "binlogBytes": 15432,
+  "binlogSha256": "ab56b45099d6728d17d3d3c6016aa1c6661cc1b9117efaab19722ce2590e9aee",
+  "start": {
+    "file": "mysql-bin.000003",
+    "position": 2013
+  },
+  "stop": 8513,
+  "dumpOnlyRows": "",
+  "pitrRows": "101\t10001",
+  "correctedSourceRows": "101\t10001\n102\t10002",
+  "modifiedRows": 1
+}

@@ -1,0 +1,61 @@
+{
+  "id": 14,
+  "operationJobId": 27,
+  "backupTaskId": 33,
+  "restoreVerifyTaskId": 34,
+  "databaseId": 3,
+  "sourceDatabaseName": "coupon_lab",
+  "backupFile": "/var/lib/db-fleet-agent/backups/coupon_lab-20261205-062729.sql",
+  "temporaryDatabaseName": "restore_verify_coupon_lab_27_20261205_152730",
+  "status": "VERIFIED",
+  "restoredTableCount": 3,
+  "checkedTableCount": 2,
+  "totalRowCount": 13,
+  "errorCode": null,
+  "errorMessage": null,
+  "startedAt": "2026-12-05T15:27:32.161099",
+  "completedAt": "2026-12-05T15:27:32.161116",
+  "createdAt": "2026-12-05T15:27:32.161096",
+  "items": [
+    {
+      "id": 27,
+      "verificationId": 14,
+      "tableName": "coupon",
+      "existsInRestoredDb": true,
+      "rowCount": 10,
+      "status": "VERIFIED",
+      "message": "table verified",
+      "createdAt": "2026-12-05T15:27:32.161986"
+    },
+    {
+      "id": 28,
+      "verificationId": 14,
+      "tableName": "grant_record",
+      "existsInRestoredDb": true,
+      "rowCount": 3,
+      "status": "VERIFIED",
+      "message": "table verified",
+      "createdAt": "2026-12-05T15:27:32.162483"
+    }
+  ],
+  "technicalStatus": "VERIFIED",
+  "cleanupStatus": "COMPLETED",
+  "cleanupErrorCode": null,
+  "cleanupErrorMessage": null,
+  "businessVerification": {
+    "profileKey": "COUPON_GRANT_V1",
+    "status": "VERIFIED",
+    "checkedRuleCount": 1,
+    "failedRuleCount": 0,
+    "ruleResults": [
+      {
+        "ruleCode": "COUPON_RECIPIENT_MISMATCH",
+        "ruleName": "쿠폰 소유자와 지급 수령자 불일치",
+        "status": "VERIFIED",
+        "violationCount": 0,
+        "durationMillis": 0,
+        "message": "Business Rule verified"
+      }
+    ]
+  }
+}

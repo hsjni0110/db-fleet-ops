@@ -1,0 +1,33 @@
+{
+  "startedAt": "2026-12-05T06:23:03.641129+00:00",
+  "completedAt": "2026-12-05T06:23:21.269750+00:00",
+  "issued": 100000,
+  "grants": 10002,
+  "mysqlVersion": "8.0.41",
+  "recoveryTool": "mysqlbinlog  Ver 8.0.46 for Linux on x86_64 (MySQL Community Server - GPL)",
+  "tableBytes": "coupon\t92880\t14172160\t0\ngrant_record\t10195\t360448\t163840\n",
+  "dumpBytes": 1590113,
+  "binlogBytes": 1037961,
+  "replaySqlBytes": 3744,
+  "dumpSha256": "04011d22c9969003b0604893d1a4a7391e9afb9b41a5c50e72474fc7cb0503cf",
+  "binlogSha256": "1c78bc992188dbd29d1f01b222498c986034fada395515d165c6dc892ba20b95",
+  "start": [
+    "mysql-bin.000003",
+    1036761
+  ],
+  "stop": [
+    "mysql-bin.000003",
+    1037265
+  ],
+  "dumpSeconds": 0.09791133319959044,
+  "baselineRestoreSeconds": 0.6866814158856869,
+  "logPreparationSeconds": 0.36171437497250736,
+  "pitrDumpRestoreSeconds": 0.4560382498893887,
+  "logReplayAndReadSeconds": 0.2582490420900285,
+  "ruleSeconds": 0.11366041703149676,
+  "baseline": "",
+  "recovered": "101\t10001\n",
+  "corrected": "101\t10001\n102\t10002\n",
+  "violations": 0,
+  "codeCommit": "37828b8fb1e76c72252f7b95c9509d1df2861042"
+}

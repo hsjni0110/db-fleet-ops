@@ -1,0 +1,32 @@
+{
+  "game-a": {
+    "id": 2,
+    "name": "coupon-game-a",
+    "host": "game-a",
+    "port": 3306,
+    "databaseName": "coupon_lab",
+    "engine": "MYSQL",
+    "status": "ACTIVE",
+    "environment": "LOCAL",
+    "serviceName": "coupon-game-a",
+    "owner": "coupon-experiment",
+    "description": "같은 Mac의 독립 MySQL·Agent 쿠폰 실험",
+    "assignedAgentId": 2,
+    "businessVerificationProfileKey": "COUPON_GRANT_V1"
+  },
+  "game-b": {
+    "id": 3,
+    "name": "coupon-game-b",
+    "host": "game-b",
+    "port": 3306,
+    "databaseName": "coupon_lab",
+    "engine": "MYSQL",
+    "status": "ACTIVE",
+    "environment": "LOCAL",
+    "serviceName": "coupon-game-b",
+    "owner": "coupon-experiment",
+    "description": "같은 Mac의 독립 MySQL·Agent 쿠폰 실험",
+    "assignedAgentId": 3,
+    "businessVerificationProfileKey": "COUPON_GRANT_V1"
+  }
+}

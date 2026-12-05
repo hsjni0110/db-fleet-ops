@@ -1,0 +1,167 @@
+{
+  "at": "2026-12-05T06:32:01.901101+00:00",
+  "containers": [
+    {
+      "service": "game-a",
+      "id": "f984206194ff6f9f84bfd3f3ff8795c6541684120b9e3a688cde937d3418253e",
+      "image": "sha256:e43ee703a4a1951cc438921c25400dc107b70a27ca1195c7b1ed68b6b0fc7e2e",
+      "startedAt": "2026-12-05T06:05:07.91964481Z",
+      "status": "running",
+      "nanoCpus": 1000000000,
+      "memoryBytes": 1073741824
+    },
+    {
+      "service": "game-b",
+      "id": "bfaadbe0082c2d830b9621038d72eb1c4fcd7fdc4402a537560ab0daa18010ae",
+      "image": "sha256:e43ee703a4a1951cc438921c25400dc107b70a27ca1195c7b1ed68b6b0fc7e2e",
+      "startedAt": "2026-12-05T06:05:07.922275239Z",
+      "status": "running",
+      "nanoCpus": 1000000000,
+      "memoryBytes": 1073741824
+    },
+    {
+      "service": "recovery",
+      "id": "663adc99def16602cc0fdf03ac2647051c40a3b9a492be6ede639b2d494c9751",
+      "image": "sha256:fecd5f2526848a17828c97ea713b778389f599988dc03bb40817bbd0f4e8cff7",
+      "startedAt": "2026-12-05T06:19:27.930564745Z",
+      "status": "running",
+      "nanoCpus": 1000000000,
+      "memoryBytes": 1073741824
+    },
+    {
+      "service": "agent-a",
+      "id": "417f3d05ef582a9f06e7436e39cf52540faef1975284287671652974699e03c6",
+      "image": "sha256:9f7124167ad0cf37e133a031fef4614def12272a4683fef71578ecb14a443ca7",
+      "startedAt": "2026-12-05T06:30:04.071613002Z",
+      "status": "running",
+      "nanoCpus": 1000000000,
+      "memoryBytes": 536870912
+    },
+    {
+      "service": "agent-b",
+      "id": "2af81b6c5110ebf325a1f6d6c756fd8b8aaf5414b3287a0c62a1f63720a70b10",
+      "image": "sha256:9f7124167ad0cf37e133a031fef4614def12272a4683fef71578ecb14a443ca7",
+      "startedAt": "2026-12-05T06:09:05.870115664Z",
+      "status": "running",
+      "nanoCpus": 1000000000,
+      "memoryBytes": 536870912
+    }
+  ],
+  "sourceSha256": {
+    "scripts/coupon-platform-experiment.py": "0c2d998e31af82e696e06bbb24f69784609fa0e2a11ff4e33263a3d172c825a9",
+    "scripts/mysql-pitr-rehearsal.py": "3d4831acf5b2f5e22a74cc085d1658db99d9f71d72120c7d0659744182058298",
+    "scripts/coupon_reconciliation.py": "1acd2f33e689b534cb04ea1fcca90dcaa9a0a1b1ea2656b8e8416bf693c4961e",
+    "infra/mysql/coupon/compose.yml": "5ce3ecc3e7ed9cc80c25acd47a30c115f9c85da1b42a420a07f2137d446066bc",
+    "infra/mysql/pitr/compose.yml": "325bd6e99e79c673c53767d27c9c7bce890f5c8c915e9141f22799e62acfcf4b",
+    "db-fleetops-console/src/pages/OperationJobDetailPage.vue": "e5fcf4de3de1530ebf13a4990830c3def3404fa66a25970a90e4c02b8ce0ee67",
+    "src/main/java/com/dbfleetops/backup/infra/CodeBusinessVerificationProfiles.java": "55d8f573ec32a1b530183ebd6f1402654c8dd8c666b9307e27d42a0e10475763",
+    "agent-go/internal/infra/backup/mysql_dump_runner.go": "f101068894b2d2c191e556fba0c07138569d7c8c6338a6ee1e1944f4fa2d6ac9",
+    "agent-go/internal/infra/restore/mysql_business_verifier.go": "103843fa41408642d48f8e0bc563da76a3b61790bbd80c1d6cc4592c9445c5be"
+  },
+  "databases": [
+    {
+      "id": 1,
+      "name": "target-mysql",
+      "host": "target-mysql",
+      "port": 3306,
+      "databaseName": "orders",
+      "engine": "MYSQL",
+      "status": "ACTIVE",
+      "environment": "LOCAL",
+      "serviceName": "target-mysql",
+      "owner": "platform-team",
+      "description": "Docker Compose target MySQL managed by DB FleetOps",
+      "assignedAgentId": null,
+      "businessVerificationProfileKey": null
+    },
+    {
+      "id": 2,
+      "name": "coupon-game-a",
+      "host": "game-a",
+      "port": 3306,
+      "databaseName": "coupon_lab",
+      "engine": "MYSQL",
+      "status": "ACTIVE",
+      "environment": "LOCAL",
+      "serviceName": "coupon-game-a",
+      "owner": "coupon-experiment",
+      "description": "같은 Mac의 독립 MySQL·Agent 쿠폰 실험",
+      "assignedAgentId": 2,
+      "businessVerificationProfileKey": "COUPON_GRANT_V1"
+    },
+    {
+      "id": 3,
+      "name": "coupon-game-b",
+      "host": "game-b",
+      "port": 3306,
+      "databaseName": "coupon_lab",
+      "engine": "MYSQL",
+      "status": "ACTIVE",
+      "environment": "LOCAL",
+      "serviceName": "coupon-game-b",
+      "owner": "coupon-experiment",
+      "description": "같은 Mac의 독립 MySQL·Agent 쿠폰 실험",
+      "assignedAgentId": 3,
+      "businessVerificationProfileKey": "COUPON_GRANT_V1"
+    },
+    {
+      "id": 4,
+      "name": "coupon-pitr",
+      "host": "game-b",
+      "port": 3306,
+      "databaseName": "coupon_pitr",
+      "engine": "MYSQL",
+      "status": "ACTIVE",
+      "environment": "LOCAL",
+      "serviceName": "coupon-recovery",
+      "owner": "coupon-experiment",
+      "description": "Job 16 덤프와 binlog 8513 직전까지 재생한 복구본 사본",
+      "assignedAgentId": 3,
+      "businessVerificationProfileKey": "COUPON_GRANT_V1"
+    }
+  ],
+  "agents": [
+    {
+      "agentId": 1,
+      "agentName": "compose-agent-1",
+      "hostname": "928da821c898",
+      "ipAddress": "192.168.148.6",
+      "osName": "linux",
+      "architecture": null,
+      "agentVersion": "0.1.0",
+      "status": "ONLINE",
+      "lastHeartbeatAt": "2026-12-05T15:31:57.229582",
+      "heartbeatDelaySeconds": 4,
+      "createdAt": "2026-07-09T18:29:06.71867",
+      "updatedAt": "2026-12-05T15:31:57.229589"
+    },
+    {
+      "agentId": 2,
+      "agentName": "coupon-game-a",
+      "hostname": "a431bb669b02",
+      "ipAddress": "192.168.148.11",
+      "osName": "linux",
+      "architecture": "arm64",
+      "agentVersion": "0.1.0",
+      "status": "ONLINE",
+      "lastHeartbeatAt": "2026-12-05T15:31:59.19246",
+      "heartbeatDelaySeconds": 2,
+      "createdAt": "2026-12-05T15:05:18.642087",
+      "updatedAt": "2026-12-05T15:31:59.192464"
+    },
+    {
+      "agentId": 3,
+      "agentName": "coupon-game-b",
+      "hostname": "c5a0792429c1",
+      "ipAddress": "192.168.148.12",
+      "osName": "linux",
+      "architecture": "arm64",
+      "agentVersion": "0.1.0",
+      "status": "ONLINE",
+      "lastHeartbeatAt": "2026-12-05T15:32:00.959761",
+      "heartbeatDelaySeconds": 0,
+      "createdAt": "2026-12-05T15:05:18.642544",
+      "updatedAt": "2026-12-05T15:32:00.959795"
+    }
+  ]
+}
