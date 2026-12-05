@@ -26,7 +26,16 @@ public class CodeBusinessVerificationProfiles implements BusinessVerificationPro
                 DatabaseEngine.MYSQL,
                 List.of("customer", "policy", "premium_payment", "claim", "claim_payment"),
                 insuranceRules());
-        this.profiles = Map.of(insurance.key(), insurance);
+        BusinessVerificationProfile coupon = new BusinessVerificationProfile(
+                "COUPON_GRANT_V1", "쿠폰 지급 수령자 검증",
+                "지급 기록의 쿠폰 소유 계정과 보상 수령 계정을 대조합니다.",
+                DatabaseEngine.MYSQL, List.of("coupon", "grant_record"),
+                List.of(rule("COUPON_RECIPIENT_MISMATCH", "쿠폰 소유자와 지급 수령자 불일치", """
+                        SELECT COUNT(*) AS violation_count
+                        FROM grant_record g LEFT JOIN coupon c ON c.id = g.coupon_id
+                        WHERE c.id IS NULL OR g.recipient <> c.owner_id
+                        """)));
+        this.profiles = Map.of(insurance.key(), insurance, coupon.key(), coupon);
     }
 
     @Override

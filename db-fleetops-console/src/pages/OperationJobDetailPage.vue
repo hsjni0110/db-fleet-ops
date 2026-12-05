@@ -6,10 +6,11 @@ import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { Back, Refresh } from "@element-plus/icons-vue";
 
-import { getApiErrorMessage, getOperationJob } from "../api";
+import { getApiErrorMessage, getOperationJob, getRestoreVerificationByJobId } from "../api";
+import { getBackupBinlogPosition, type BackupBinlogPosition } from "../api/operationJobApi";
 import OperationJobStatusTag from "../components/OperationJobStatusTag.vue";
 
-import type { OperationJobResponse } from "../types";
+import type { OperationJobResponse, RestoreVerificationResponse } from "../types";
 
 const route = useRoute();
 const router = useRouter();
@@ -18,6 +19,10 @@ const jobId = computed(() => String(route.params.jobId));
 const job = ref<OperationJobResponse | null>(null);
 const loading = ref(false);
 const errorMessage = ref<string | null>(null);
+const backupPosition = ref<BackupBinlogPosition | null>(null);
+const backupPositionError = ref(false);
+const verification = ref<RestoreVerificationResponse | null>(null);
+const verificationError = ref<string | null>(null);
 
 function formatNullable(value?: string | number | null) {
   if (value === null || value === undefined || value === "") {
@@ -38,9 +43,25 @@ function formatDateTime(value?: string | null) {
 async function loadJob() {
   loading.value = true;
   errorMessage.value = null;
+  backupPosition.value = null;
+  backupPositionError.value = false;
+  verification.value = null;
+  verificationError.value = null;
 
   try {
     job.value = await getOperationJob(jobId.value);
+    if (job.value.jobType === "BACKUP") {
+      try {
+        backupPosition.value = await getBackupBinlogPosition(jobId.value);
+      } catch {
+        backupPositionError.value = true;
+      }
+      try {
+        verification.value = await getRestoreVerificationByJobId(Number(jobId.value));
+      } catch (error) {
+        verificationError.value = getApiErrorMessage(error);
+      }
+    }
   } catch (error) {
     errorMessage.value = getApiErrorMessage(error);
     ElMessage.error("작업 상세 정보를 불러오지 못했습니다.");
@@ -134,6 +155,14 @@ onMounted(() => {
                 <el-descriptions-item label="종료 시각">
                   {{ formatDateTime(job.finishedAt) }}
                 </el-descriptions-item>
+                <el-descriptions-item v-if="job.jobType === 'BACKUP'" :span="2">
+                  <template #label>
+                    복구 시작 위치
+                    <FieldHelp label="복구 시작 위치" text="백업 스냅숏 이후의 변경을 재생할 바이너리 로그 파일과 바이트 위치." />
+                  </template>
+                  <code v-if="backupPosition">{{ backupPosition.file }} · {{ backupPosition.position }}</code>
+                  <span v-else>{{ backupPositionError ? "조회 실패" : "미기록" }}</span>
+                </el-descriptions-item>
               </el-descriptions>
             </el-tab-pane>
 
@@ -162,6 +191,31 @@ onMounted(() => {
               </el-descriptions>
             </el-tab-pane>
           </el-tabs>
+          <section v-if="job.jobType === 'BACKUP'" class="section-stack">
+            <h3>이 백업의 복원 검증</h3>
+            <p>위 시작 위치는 덤프 이후 로그를 재생할 위치입니다. 아래 결과는 이 작업의 덤프를 복원해 검사한 결과이며, 특정 사고 시점까지 로그를 재생한 결과와는 구분합니다.</p>
+            <el-alert v-if="verificationError" type="info" :closable="false"
+              title="이 작업의 복원 검증 결과를 조회하지 못했습니다." :description="verificationError" />
+            <template v-if="verification">
+              <el-descriptions :column="2" border>
+                <el-descriptions-item label="검증 번호">{{ verification.id }}</el-descriptions-item>
+                <el-descriptions-item label="백업 / 복원 검증 Task">{{ verification.backupTaskId }} / {{ verification.restoreVerifyTaskId }}</el-descriptions-item>
+                <el-descriptions-item label="기본 복원 검증">{{ operationalLabel(verification.technicalStatus ?? verification.status) }}</el-descriptions-item>
+                <el-descriptions-item label="업무 정합성">{{ operationalLabel(verification.businessVerification?.status ?? 'NOT_APPLIED') }}</el-descriptions-item>
+                <el-descriptions-item label="검사한 행 수">{{ verification.totalRowCount }}</el-descriptions-item>
+                <el-descriptions-item label="검증 기준">{{ verification.businessVerification?.profileKey ?? '미지정' }}</el-descriptions-item>
+                <el-descriptions-item label="백업 파일" :span="2">{{ verification.backupFile }}</el-descriptions-item>
+              </el-descriptions>
+              <el-table v-if="verification.businessVerification" :data="verification.businessVerification.ruleResults" border>
+                <el-table-column prop="ruleName" label="업무 규칙" min-width="240" />
+                <el-table-column label="판정" width="140">
+                  <template #default="{ row }">{{ operationalLabel(row.status) }}</template>
+                </el-table-column>
+                <el-table-column prop="violationCount" label="위반 건수" width="140" />
+                <el-table-column prop="durationMillis" label="검사 시간 (ms)" width="160" />
+              </el-table>
+            </template>
+          </section>
         </template>
 
         <el-empty
