@@ -1,0 +1,78 @@
+name: fleetops-coupon
+x-mysql: &mysql
+  image: mysql:8.0
+  cpus: 1.0
+  mem_limit: 1g
+  environment:
+    MYSQL_ROOT_PASSWORD: coupon-local-experiment
+    MYSQL_DATABASE: coupon_lab
+  command: ["--log-bin=mysql-bin", "--binlog-format=ROW", "--max-binlog-size=1073741824"]
+  healthcheck:
+    test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h127.0.0.1 -uroot --silent"]
+    interval: 2s
+    timeout: 3s
+    retries: 60
+  networks: [platform]
+x-agent: &agent
+  image: db-fleet-agent:local
+  cpus: 1.0
+  mem_limit: 512m
+  networks: [platform]
+services:
+  recovery:
+    image: mysql:8.0-debian
+    platform: linux/amd64
+    cpus: 1.0
+    mem_limit: 1g
+    environment:
+      MYSQL_ROOT_PASSWORD: coupon-local-experiment
+    command: ["--skip-log-bin"]
+    network_mode: none
+    volumes: [recovery:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h127.0.0.1 -uroot --silent"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+  game-a:
+    <<: *mysql
+    volumes: [game-a:/var/lib/mysql]
+  game-b:
+    <<: *mysql
+    volumes: [game-b:/var/lib/mysql]
+  agent-a:
+    <<: *agent
+    environment:
+      CONTROL_PLANE_URL: http://db-fleetops-api:8080
+      AGENT_NAME: coupon-game-a
+      AGENT_STATE_FILE: /var/lib/db-fleet-agent/agent-state.json
+      BACKUP_DIRECTORY: /var/lib/db-fleet-agent/backups
+      BACKUP_CAPTURE_BINLOG_POSITION: "true"
+      HEARTBEAT_INTERVAL_SECONDS: "5"
+      POLL_INTERVAL_SECONDS: "2"
+    volumes: [agent-a:/var/lib/db-fleet-agent]
+    depends_on:
+      game-a: {condition: service_healthy}
+  agent-b:
+    <<: *agent
+    environment:
+      CONTROL_PLANE_URL: http://db-fleetops-api:8080
+      AGENT_NAME: coupon-game-b
+      AGENT_STATE_FILE: /var/lib/db-fleet-agent/agent-state.json
+      BACKUP_DIRECTORY: /var/lib/db-fleet-agent/backups
+      BACKUP_CAPTURE_BINLOG_POSITION: "true"
+      HEARTBEAT_INTERVAL_SECONDS: "5"
+      POLL_INTERVAL_SECONDS: "2"
+    volumes: [agent-b:/var/lib/db-fleet-agent]
+    depends_on:
+      game-b: {condition: service_healthy}
+volumes:
+  recovery:
+  game-a:
+  game-b:
+  agent-a:
+  agent-b:
+networks:
+  platform:
+    external: true
+    name: db-fleetops_db-fleetops-net
