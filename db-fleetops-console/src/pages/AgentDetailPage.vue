@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AgentHeartbeatHelp from "../components/AgentHeartbeatHelp.vue";
 import { operationalLabel } from "../labels";
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -81,30 +82,6 @@ function formatPercent(value?: number | null) {
   return `${value.toFixed(1)}%`;
 }
 
-function formatHeartbeatDelay(seconds?: number | null) {
-  if (seconds === null || seconds === undefined) {
-    return "-";
-  }
-
-  if (seconds < 60) {
-    return `${seconds}s`;
-  }
-
-  const minutes = Math.floor(seconds / 60);
-
-  if (minutes < 60) {
-    return `${minutes}m`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-
-  if (hours < 24) {
-    return `${hours}h`;
-  }
-
-  return `${Math.floor(hours / 24)}d`;
-}
-
 async function loadAgentDetail() {
   if (!agentId.value) {
     errorMessage.value = "Invalid agent id.";
@@ -174,6 +151,8 @@ onMounted(loadAgentDetail);
         :closable="false"
       />
 
+      <AgentHeartbeatHelp />
+
       <div v-if="agent" v-loading="loading" class="detail-summary-grid">
         <div class="summary-tile">
           <span class="summary-label">실행기 이름</span>
@@ -183,7 +162,7 @@ onMounted(loadAgentDetail);
           <span class="summary-label">상태</span>
           <strong>
             <el-tag :type="getStatusTagType(agent.status)">
-              {{ operationalLabel(agent.status) }}
+              {{ agent.status }} · {{ operationalLabel(agent.status) }}
             </el-tag>
           </strong>
         </div>
@@ -198,12 +177,12 @@ onMounted(loadAgentDetail);
           <small class="muted-text">{{ agent.architecture }} / {{ agent.agentVersion }}</small>
         </div>
         <div class="summary-tile">
-          <span class="summary-label">마지막 접속</span>
+          <span class="summary-label">마지막 heartbeat</span>
           <strong>{{ formatNullable(agent.lastHeartbeatAt) }}</strong>
         </div>
         <div class="summary-tile">
-          <span class="summary-label">마지막 접속 후 경과</span>
-          <strong>{{ formatHeartbeatDelay(agent.heartbeatDelaySeconds) }}</strong>
+          <span class="summary-label">heartbeat 경과 시간</span>
+          <strong>{{ agent.heartbeatDelaySeconds == null ? '기록 없음' : `${agent.heartbeatDelaySeconds}초` }}</strong>
         </div>
         <div class="summary-tile">
           <span class="summary-label">등록 시각</span>
@@ -231,7 +210,7 @@ onMounted(loadAgentDetail);
           <h3>최근 자원 사용량</h3>
         </div>
 
-        <el-table scrollbar-tabindex="0"
+        <el-table border scrollbar-tabindex="0"
           class="console-table"
           :data="detail?.recentHostMetrics ?? []"
           empty-text="수집된 자원 사용량 없음"
@@ -261,7 +240,7 @@ onMounted(loadAgentDetail);
           <h3>최근 실행 단계</h3>
         </div>
 
-        <el-table scrollbar-tabindex="0"
+        <el-table border scrollbar-tabindex="0"
           class="console-table"
           :data="detail?.recentOperationTasks ?? []"
           empty-text="할당된 실행 단계 없음"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AgentHeartbeatHelp from "../components/AgentHeartbeatHelp.vue";
 import { operationalLabel } from "../labels";
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -38,30 +39,6 @@ function formatNullable(value?: string | number | null) {
   }
 
   return String(value);
-}
-
-function formatHeartbeatDelay(seconds?: number | null) {
-  if (seconds === null || seconds === undefined) {
-    return "-";
-  }
-
-  if (seconds < 60) {
-    return `${seconds}s`;
-  }
-
-  const minutes = Math.floor(seconds / 60);
-
-  if (minutes < 60) {
-    return `${minutes}m`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-
-  if (hours < 24) {
-    return `${hours}h`;
-  }
-
-  return `${Math.floor(hours / 24)}d`;
 }
 
 async function loadAgents() {
@@ -116,7 +93,9 @@ onMounted(loadAgents);
         :closable="false"
       />
 
-      <el-table scrollbar-tabindex="0"
+      <AgentHeartbeatHelp />
+
+      <el-table border scrollbar-tabindex="0"
         v-if="hasAgents || loading"
         v-loading="loading"
         class="console-table"
@@ -153,23 +132,23 @@ onMounted(loadAgents);
 
         <el-table-column prop="agentVersion" label="버전" width="120" />
 
-        <el-table-column label="상태" width="120">
+        <el-table-column label="상태" width="175">
           <template #default="{ row }">
             <el-tag :type="getStatusTagType(row.status)">
-              {{ operationalLabel(row.status) }}
+              {{ row.status }} · {{ operationalLabel(row.status) }}
             </el-tag>
           </template>
         </el-table-column>
 
-        <el-table-column label="마지막 접속" min-width="190">
+        <el-table-column label="마지막 heartbeat" min-width="190">
           <template #default="{ row }">
             {{ formatNullable(row.lastHeartbeatAt) }}
           </template>
         </el-table-column>
 
-        <el-table-column label="마지막 접속 후 경과" width="150">
+        <el-table-column label="heartbeat 경과 시간" width="170">
           <template #default="{ row }">
-            {{ formatHeartbeatDelay(row.heartbeatDelaySeconds) }}
+            {{ row.heartbeatDelaySeconds == null ? '기록 없음' : `${row.heartbeatDelaySeconds}초` }}
           </template>
         </el-table-column>
 

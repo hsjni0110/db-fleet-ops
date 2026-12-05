@@ -20,11 +20,20 @@ public record AgentConsoleResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
+    private static final long HEARTBEAT_TIMEOUT_SECONDS = 60;
+
     public static AgentConsoleResponse from(Agent agent) {
         return from(agent, LocalDateTime.now());
     }
 
     public static AgentConsoleResponse from(Agent agent, LocalDateTime now) {
+        Long delaySeconds = heartbeatDelaySeconds(agent.getLastHeartbeatAt(), now);
+        AgentStatus observedStatus = agent.getStatus();
+        // A read must not overwrite a concurrent heartbeat or an explicit DISABLED state.
+        if (observedStatus == AgentStatus.ONLINE
+                && (delaySeconds == null || delaySeconds >= HEARTBEAT_TIMEOUT_SECONDS)) {
+            observedStatus = AgentStatus.OFFLINE;
+        }
         return new AgentConsoleResponse(
                 agent.getId(),
                 agent.getAgentName(),
@@ -33,9 +42,9 @@ public record AgentConsoleResponse(
                 agent.getOsName(),
                 agent.getArchitecture(),
                 agent.getAgentVersion(),
-                agent.getStatus(),
+                observedStatus,
                 agent.getLastHeartbeatAt(),
-                heartbeatDelaySeconds(agent.getLastHeartbeatAt(), now),
+                delaySeconds,
                 agent.getCreatedAt(),
                 agent.getUpdatedAt()
         );
