@@ -35,10 +35,38 @@ out/
 
 ### VS Code ###
 .vscode/
-.env          
-.env.local       
-.env.test      
+
+### Local environment secrets (keep shared examples) ###
+.env
+.env.*
+!.env.example
+!.env.*.example
 
 phase/
 
-DS_Store
+### macOS folder metadata ###
+.DS_Store
+
+### Python runtime cache ###
+__pycache__/
+*.pyc
+
+### Playwright CLI temporary snapshots and logs ###
+/.playwright-cli/
+
+### Local coding-agent tools ###
+/db-fleetops-console/.agents/
+
+### Local experiment artifacts not used by the documentation ###
+/docs/experiments/coupon-20261205/scale-100000-r1-fixed/
+/docs/experiments/coupon-20261205/scale-100000-r2/
+/docs/experiments/coupon-20261205/scale-1000000-r1/
+/docs/experiments/coupon-20261205/scale-1000000-r2/
+/docs/experiments/coupon-20261205/overlap-captured/
+/docs/experiments/coupon-20261205/scale-*/corrupt/
+/docs/images/coupon-preflight.jpg
+/generated_images/
+/output/playwright/coupon-agent-heartbeat.png
+/output/playwright/coupon-agents-overlap.png
+/output/playwright/coupon-job-16.png
+/output/playwright/docs-experiments-coupon-20261205-fault-captured-fault-jobs.png
