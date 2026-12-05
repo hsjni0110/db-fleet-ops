@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from "vue-router";
 import {
-  Connection,
   DataAnalysis,
   Files,
   Monitor,
@@ -28,10 +27,9 @@ const menus = [
 <template>
   <aside class="sidebar">
     <RouterLink to="/dashboard" class="brand">
-      <span class="brand-icon" aria-hidden="true">
-        <el-icon><Connection /></el-icon>
-      </span>
-      <strong>{{ appName }}</strong>
+      <img class="brand-mark" src="/fleetops-mark.png" alt="" width="30" height="30" />
+      <span v-if="appName === 'DB FleetOps'" class="brand-wordmark"><span class="brand-db">DB</span> FleetOps</span>
+      <span v-else class="brand-wordmark">{{ appName }}</span>
     </RouterLink>
 
     <nav class="sidebar-nav" aria-label="운영 메뉴">

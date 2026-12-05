@@ -356,7 +356,7 @@ onMounted(loadProfiles);
         :closable="false"
       />
 
-      <el-table scrollbar-tabindex="0"
+      <el-table border scrollbar-tabindex="0"
         v-if="hasProfiles || loading"
         v-loading="loading"
         class="console-table"
@@ -493,7 +493,7 @@ onMounted(loadProfiles);
         </div>
       </template>
 
-      <el-table scrollbar-tabindex="0"
+      <el-table border scrollbar-tabindex="0"
         class="console-table"
         :data="selectedProfile.parameters"
         empty-text="등록된 설정 항목 없음"

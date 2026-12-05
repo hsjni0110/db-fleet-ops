@@ -319,7 +319,7 @@ onMounted(async () => {
         :closable="false"
       />
 
-      <el-table scrollbar-tabindex="0"
+      <el-table border scrollbar-tabindex="0"
         v-loading="loadingHistory"
         class="console-table"
         :data="driftHistory"
@@ -380,7 +380,7 @@ onMounted(async () => {
         :closable="false"
       />
 
-      <el-table scrollbar-tabindex="0"
+      <el-table border scrollbar-tabindex="0"
         v-loading="loadingDriftDetail"
         class="console-table"
         :data="selectedDrift.items"
