@@ -29,6 +29,7 @@ export type UpdateDatabaseInstanceRequest = CreateDatabaseInstanceRequest;
 
 export interface DatabaseInstanceResponse {
   id: number;
+  assignedAgentId?: Nullable<number>;
   name: string;
   host?: string;
   port?: number;

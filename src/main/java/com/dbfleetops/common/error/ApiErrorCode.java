@@ -20,6 +20,10 @@ public enum ApiErrorCode {
             "Task execution conflict", "The task execution is stale, expired, or no longer active.",
             "task-execution-conflict"),
 
+    DATABASE_CREDENTIAL_FORMAT("DBOPS-DATABASE-40901", HttpStatus.CONFLICT,
+            "Stored credential format conflict", "The stored credential must be updated.",
+            "stored-credential-format"),
+
     INTERNAL_SERVER_ERROR("DBOPS-COMMON-50001", HttpStatus.INTERNAL_SERVER_ERROR,
             "Internal server error", "An unexpected server error occurred.",
             "internal-server-error"),

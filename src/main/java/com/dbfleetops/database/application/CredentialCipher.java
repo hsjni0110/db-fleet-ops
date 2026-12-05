@@ -1,5 +1,6 @@
 package com.dbfleetops.database.application;
 
+import com.dbfleetops.database.exception.StoredCredentialFormatException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -40,11 +41,11 @@ public class CredentialCipher {
     }
 
     public String decrypt(String encrypted) {
+        String[] parts = encrypted == null ? new String[0] : encrypted.split(":", 3);
+        if (parts.length != 3 || !VERSION.equals(parts[0])) {
+            throw new StoredCredentialFormatException();
+        }
         try {
-            String[] parts = encrypted.split(":", 3);
-            if (parts.length != 3 || !VERSION.equals(parts[0])) {
-                throw new IllegalArgumentException("Unsupported encrypted credential format.");
-            }
             byte[] nonce = Base64.getDecoder().decode(parts[1]);
             byte[] ciphertext = Base64.getDecoder().decode(parts[2]);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");

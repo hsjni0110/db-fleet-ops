@@ -19,6 +19,7 @@ import {
   getDatabaseVersion,
   getLatestConfigurationDrift,
   getLatestRestoreVerificationByDatabaseId,
+  getApiErrorMessage,
   getLockWaits,
   getLongTransactions,
   getSlowQueries,
@@ -275,7 +276,7 @@ async function loadLockWaits() {
   try {
     lockWaits.value = await getLockWaits(databaseId.value);
   } catch (error) {
-    lockWaitsError.value = getErrorMessage(error);
+    lockWaitsError.value = getApiErrorMessage(error);
   } finally {
     loadingLockWaits.value = false;
   }
@@ -433,6 +434,10 @@ onMounted(() => {
         <div class="summary-tile">
           <span class="summary-label">업무 검증 기준</span>
           <strong>{{ database?.businessVerificationProfileKey ?? "미지정" }}</strong>
+        </div>
+        <div class="summary-tile">
+          <span class="summary-label">담당 실행기 번호</span>
+          <strong>{{ database?.assignedAgentId ?? "미지정" }}</strong>
         </div>
       </div>
     </el-card>
@@ -660,17 +665,18 @@ onMounted(() => {
         </el-alert>
 
         <el-table scrollbar-tabindex="0"
+          v-if="!lockWaitsError"
           v-loading="loadingLockWaits"
           :data="lockWaits"
           border
           stripe
           empty-text="잠금 대기 없음"
         >
-          <el-table-column prop="waitingTransactionId" label="대기 트랜잭션" min-width="160" />
-          <el-table-column prop="waitingThreadId" label="대기 스레드" width="150" />
+          <el-table-column prop="waitingThreadId" label="대기 세션" width="110" />
+          <el-table-column prop="blockingThreadId" label="잠금 보유 세션" width="125" />
+          <el-table-column prop="waitingTransactionId" label="대기 트랜잭션" min-width="130" />
+          <el-table-column prop="blockingTransactionId" label="잠금 보유 트랜잭션" min-width="145" />
           <el-table-column prop="waitingQueryPreview" label="대기 쿼리" min-width="300" show-overflow-tooltip />
-          <el-table-column prop="blockingTransactionId" label="잠금 보유 트랜잭션" min-width="160" />
-          <el-table-column prop="blockingThreadId" label="잠금 보유 스레드" width="150" />
           <el-table-column prop="blockingQueryPreview" label="잠금 보유 쿼리" min-width="300" show-overflow-tooltip />
         </el-table>
       </el-tab-pane>

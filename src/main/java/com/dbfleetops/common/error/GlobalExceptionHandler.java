@@ -22,6 +22,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.dbfleetops.common.web.RequestIdFilter;
+import com.dbfleetops.database.exception.StoredCredentialFormatException;
 import com.dbfleetops.database.exception.DatabaseConnectionValidationException;
 import com.dbfleetops.operation.task.domain.TaskExecutionConflictException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -129,6 +130,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 problem.setDetail(exception.getMessage());
 
                 return ResponseEntity.status(errorCode.status()).body(problem);
+        }
+
+        @ExceptionHandler(StoredCredentialFormatException.class)
+        public ResponseEntity<Object> handleStoredCredentialFormat(StoredCredentialFormatException exception,
+                        HttpServletRequest request) {
+                ApiErrorCode code = ApiErrorCode.DATABASE_CREDENTIAL_FORMAT;
+                ProblemDetail problem = createProblemDetail(code, request);
+                problem.setDetail(exception.getMessage());
+                return ResponseEntity.status(code.status()).body(problem);
         }
 
         @ExceptionHandler(TaskExecutionConflictException.class)
