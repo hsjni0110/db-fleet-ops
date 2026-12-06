@@ -1,0 +1,10 @@
+{
+  "databaseId": 2,
+  "observationId": 17,
+  "blocker": 105,
+  "waiter": 106,
+  "scan": 107,
+  "serverUuid": "a52aec43-f136-11f1-9fd0-12c175719cb6",
+  "threadId": 158,
+  "startedAt": "2026-12-06T06:51:19.988188+00:00"
+}

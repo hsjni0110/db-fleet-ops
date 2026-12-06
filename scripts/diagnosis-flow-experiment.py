@@ -44,9 +44,9 @@ control.query('INSERT IGNORE INTO coupon (id,owner_id) SELECT a.n+10*b.n+100*c.n
 if control.query("SELECT INDEX_NAME FROM information_schema.statistics WHERE TABLE_SCHEMA='coupon_lab' AND TABLE_NAME='coupon' AND INDEX_NAME='idx_coupon_owner'"):
     control.query('DROP INDEX idx_coupon_owner ON coupon')
 existing=api()
-db=next((d for d in existing if d['name']=='쿠폰 진단 실험'),None)
+db=next((d for d in existing if d['name']=='coupon-mysql-local' and d['status']=='ACTIVE'),None)
 if not db:
-    db=api(data=dict(name='쿠폰 진단 실험',host='127.0.0.1',port=3319,databaseName='coupon_lab',engine='MYSQL',environment='LOCAL',username='root',password='diagnosis-lab-local'))
+    db=api(data=dict(name='coupon-mysql-local',host='127.0.0.1',port=3319,databaseName='coupon_lab',engine='MYSQL',environment='LOCAL',username='root',password='diagnosis-lab-local'))
 id=db['id']; path=f'/{id}/investigations'
 blocker,waiter,scan=Session(),Session(),Session()
 blocker_acquired=now(); b=int(blocker.query('SELECT CONNECTION_ID()')[0][0]); w=int(waiter.query('SELECT CONNECTION_ID()')[0][0]); scan_id=int(scan.query('SELECT CONNECTION_ID()')[0][0])

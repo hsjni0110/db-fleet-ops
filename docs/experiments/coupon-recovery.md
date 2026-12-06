@@ -79,72 +79,123 @@ Agent는 플랫폼이 맡긴 백업·복원 검증 작업을 DB 가까이에서 
 
 첫 번째로 확인할 것은 **MySQL 성능 저하 원인 진단**입니다. 요청이 느리다는 현상에서 출발해, 그 요청을 기다리게 만든 트랜잭션까지 플랫폼으로 좁혀갈 수 있는지 살펴봅니다. 이를 위해 성능 저하 원인 중 행 잠금 경합을 선택했습니다. 대기 중인 연결과 잠금을 보유한 연결을 식별하고, 잠금을 해제했을 때 요청이 완료되는지까지 같은 실행에서 확인할 수 있기 때문입니다.
 
-### 느린 요청에서 원인과 근거까지 따라가는 진단 흐름
+### Slow Query 분석 워크플로
 
-운영자는 **DB 상세 → 느린 요청 진단하기**에서 시작합니다. `지금 발생 중`이면 현재 실행과 최근 완료 SQL, 잠금 관계를 함께 관측해 저장하고, `지난 시각 조회`이면 선택한 범위에 저장한 관측을 엽니다. SQL 일부 또는 연결된 요청 ID·trace ID로 실행을 좁힌 뒤, 실행 한 건을 선택하면 그 DB·관측 시각·내부 스레드·실행 이벤트가 다음 진단에 자동으로 전달됩니다. SQL 편집기에 세션 번호를 다시 입력하는 과정은 없습니다.
+진입점은 **DB 상세 → Slow Query 분석** 탭 하나입니다. SQL 실행 목록에서 Duration을 비교한 뒤 개별 실행을 선택하고, 해당 실행의 `Lock Wait` 또는 `실행계획`으로 원인을 추적합니다. DB, 스냅샷, SQL 실행 식별자는 다음 화면에 자동 전달되므로 세션 번호나 진단 SQL의 직접 입력은 필요하지 않습니다.
 
-아래 화면은 **2026-12-06에 별도 `fleetops-diagnosis-lab` MySQL에서 실제 진단 API를 사용해 재현한 결과**입니다. 기존 게임 A·B 데이터와 분리했으며, 이 실험의 DB ID는 1입니다. 이전 12월 5일 실험의 `209 → 210`, 트랜잭션 `1843`과 같은 구조를 다시 재현했지만 실제 번호는 `25 → 26`, 차단 트랜잭션 `1870`입니다. 번호를 고정한 화면 예제가 아닙니다. 원래 실험의 [209·210 대기 기록](coupon-20261205/lock-held.json)과 [해제 기록](coupon-20261205/lock-released.json)은 그대로 보존합니다.
+아래는 **2026-12-06 개선된 콘솔에서 직접 조작한 화면 캡처**입니다. 등록명은 `coupon-mysql-local`, 실제 접속 대상은 격리 MySQL `127.0.0.1:3319`의 `coupon_lab` 스키마입니다. 이전 실험용 등록은 삭제 API 정책에 따라 비활성화하고 새로 등록했습니다. 이 환경의 DB ID `2`는 앞의 12월 5일 게임 A DB ID `2`와 다른 메타데이터 저장소의 식별자입니다.
 
-[재현 스크립트](../../scripts/diagnosis-flow-experiment.py) · [화면에서 사용한 관측 #2 원본](diagnosis-20261206/ui-observation.json) · [API 검증 결과](diagnosis-20261206/api-verification.json)
+| 사례 | 스냅샷 | 선택한 실행 | 확인할 원인 |
+|---|---|---|---|
+| Lock Wait | #17, 15:51:21 KST | Session 106, `UPDATE … WHERE id=1` | Blocking Session 105의 미완료 트랜잭션 |
+| 인덱스 추가 전 | #24, 15:54:58 KST | Session 125, `UPDATE … WHERE owner_id=98000` | 조건 컬럼 인덱스 부재에 따른 전체 인덱스 스캔 |
+| 인덱스 추가 후 | #29, 15:55:51 KST | 같은 Session 125의 후속 실행 | `idx_coupon_owner` 선택 및 실제 검사 행 수 감소 |
 
-#### 흐름 1 — 잠금 대기에서 차단 트랜잭션과 COMMIT 전 대기까지
+첨부한 스냅샷 JSON은 해당 재현 연결의 원본 행을 발췌한 자료이며, 전체 서버 실행 이력과 수집 설정은 제외했습니다. 소요 시간은 초 단위, 시각은 KST, 실행 통계는 개별 실행 기준입니다. `Query Digest 누적 통계`는 별도 펼침 영역입니다. 아래 두 사례는 서로 다른 실행이므로 잠금 대기 시간과 스캔 시간을 합쳐 하나의 지연으로 해석하지 않습니다.
 
-**느린 UPDATE 선택 → 차단 트랜잭션 보기 → 잠금 대상·차단 SQL 이력 → 이 트랜잭션의 요청 로그 보기** 순서로 이동합니다.
+[UX 레퍼런스 6개 및 표현 규칙](../ux/slow-query-analysis.md) / [재현 스크립트](../../scripts/diagnosis-flow-experiment.py)
 
-관측 #2에서 세션 25의 UPDATE는 8.7463초 동안 진행 중이었습니다. 이는 완료 소요 시간이 아니라 **관측 시점까지 경과한 시간**입니다. `차단 트랜잭션 보기`를 누르면 대기 세션 25와 직접 차단한 세션 26을 나란히 보여줍니다. 잠금 대상은 `coupon_lab.coupon`, 인덱스는 `PRIMARY`, 잠금 모드는 `X,REC_NOT_GAP`이었습니다. 대기 시작 시각과 차단 트랜잭션 시작 시각은 별도 항목입니다. 이번 실행에서는 같은 초에 시작했으므로 화면에 같은 초로 표시됩니다.
+#### SQL 목록에서 분석 대상 선택
 
-![느린 실행을 선택하면 경과 시간·SQL·세션과 근거에 따른 다음 진단 버튼을 보여준다.](../../output/playwright/diagnosis-01-execution.png)
+`조회 시점`을 **이력**으로 선택하고, `2026-12-06 15:00:00 ~ 17:00:00`과 SQL `UPDATE coupon`으로 조회합니다. 스냅샷에서 `15:51:21`을 선택하면 다음 목록입니다. **Duration 1.041 s, Status 실행 중, Session ID 106** 행의 SQL을 선택합니다. 목록은 수집된 실행을 Duration 내림차순으로 보여주며, 임계값을 넘은 실행만 따로 확정한 목록은 아닙니다.
 
-차단 세션은 UPDATE를 이미 끝냈지만 COMMIT을 하지 않아 잠금을 유지하고 있었습니다. 따라서 현재 SQL이 비어 있어도 열린 트랜잭션을 표시하고, 최근 완료한 UPDATE를 SQL 이력에서 확인할 수 있습니다. 더 앞선 차단 관계가 수집된 경우에는 `다음 차단 세션 보기`로 이어집니다. 이번 화면에서 실제로 재현한 것은 한 단계의 차단 관계입니다.
+![SQL 실행 목록. 같은 열에서 Duration, Rows Examined, Status, Session ID를 비교한 뒤 Session 106의 SQL 선택.](../../output/playwright/slow-query-ux/list.png)
 
-![대기·차단 세션, 트랜잭션 시작 시각, 잠금 대상과 최근 SQL 이력을 함께 확인한다.](../../output/playwright/diagnosis-02-blocker.png)
+로컬 환경이 실행 중이면 [동일 목록 열기](http://localhost:5179/databases/2/investigate?mode=past&observation=17&from=2026-12-06T15%3A00&to=2026-12-06T17%3A00&q=UPDATE%20coupon)가 가능합니다. 링크의 DB ID와 스냅샷 번호는 이 재현 환경에 한정됩니다.
 
-잠금을 해제한 뒤 `현재도 차단 중인지 다시 확인`을 눌러도 기존 관측은 덮어쓰지 않습니다. 화면은 **조회 당시 세션 26이 차단 중이었으며 현재 차단 관계는 종료됨**이라고 표시합니다. 연결 자체가 종료됐다고 단정하지는 않습니다. [잠금 해제 확인 화면](../../output/playwright/diagnosis-07-released.png)과 [해제 후 관측 원본](diagnosis-20261206/released-observation.json)을 함께 남겼습니다.
+#### Lock Wait 감지에서 Blocking Session 확인
 
-`이 트랜잭션의 요청 로그 보기`는 DB·서버 UUID·내부 스레드·세션뿐 아니라 **그 차단 트랜잭션이 관측된 시간 구간**을 대조합니다. 같은 연결을 이전 요청이 사용했다는 이유만으로 그 요청의 로그를 붙이지 않습니다. 화면에서 확인한 요청 `coupon-blocker-request`는 UPDATE 후 약 249.410초 동안 실험 해제 신호를 기다리고, 이후 COMMIT을 실행했습니다.
+선택한 SQL은 스냅샷 시점에 **Elapsed Time 1.041 s**, `Rows Examined 0`, `Rows Affected 0`입니다. 이는 완료 시간이 아니라 당시까지의 경과 시간입니다. `분석 요약`의 **Lock Wait 1건 감지 → Blocking Session 분석**을 선택합니다. 검사 행 수가 적다는 사실만으로 원인을 확정하지 않고, 실제 대기 관계를 확인하는 단계입니다.
 
-![차단 트랜잭션에서 요청 로그로 이동해 SQL 실행, 외부 대기, COMMIT, 응답 구간을 비교한다.](../../output/playwright/diagnosis-08-request-log.png)
+![선택한 SQL의 실행 통계와 Lock Wait 1건 감지. Blocking Session 분석으로 이동.](../../output/playwright/slow-query-ux/detail.png)
 
-여기서 **“세션 26이 잠금을 보유했다”는 DB 관측**, **“UPDATE 후 해제 신호를 기다리다가 COMMIT했다”는 요청 로그**가 근거입니다. 외부 대기는 실제 결제 API 호출이 아니라 재현 스크립트가 측정한 합성 요청의 대기입니다. 화면 촬영을 위해 길게 유지한 값이며 서비스 성능 수치로 해석하지 않습니다. [원본 요청 타임라인](diagnosis-20261206/request-trace.json)에 각 구간의 시작·종료 시각을 남겼습니다. 로그가 연결되지 않으면 화면은 `차단 트랜잭션 식별 완료. COMMIT 지연 사유는 요청 로그 필요`로 인계 범위를 표시합니다.
+`Lock Wait` 화면은 **Waiting Session 106 → Blocking Session 105**, **Blocking Transaction 1897**을 같은 표에서 보여줍니다. 대상은 `coupon_lab.coupon`, 인덱스는 `PRIMARY`, Lock Data는 `1`, 양쪽 Lock Mode는 `X,REC_NOT_GAP`입니다. `Lock Wait 시작`과 `Transaction 시작`은 별도 행이며, 이 사례에서는 둘 다 `15:51:19`에 해당합니다. Waiting Transaction 시작은 수집하지 않은 값이므로 `미수집`으로 표시됩니다.
 
-#### 흐름 2 — 검사 행 수에서 실행계획·인덱스·개선 비교까지
+**Blocking Session SQL 이력**을 펼치면 `Idle Transaction / Lock 보유`와 이미 완료한 UPDATE를 확인할 수 있습니다. 현재 실행 SQL이 없다는 사실은 열린 트랜잭션이 없다는 뜻이 아닙니다.
 
-**완료 UPDATE 선택 → 실행 통계와 예상 계획 보기 → 인덱스 구성 보기 → 개선 후 같은 조건으로 비교** 순서입니다.
+![Waiting Session 106과 Blocking Session 105, Transaction 1897, PRIMARY의 Lock Data 1, 완료된 차단 세션 SQL 이력.](../../output/playwright/slow-query-ux/blocker-history.png)
 
-실험 테이블에 100,000행을 만들고 `UPDATE coupon SET note=note+1 WHERE owner_id=98000`을 실행했습니다. `note`는 이 진단 실험에서만 추가한 측정용 컬럼입니다. 개별 실행은 **1행 변경 / 100,000행 검사, 0.0215초**였습니다. 여러 요청을 더한 값이 아닙니다. 같은 SQL 패턴의 실행 횟수·누적 검사 행 수는 별도 펼침 영역에 표시합니다.
+**화면에서 확인한 원인: Session 106의 UPDATE가 Session 105의 트랜잭션이 보유한 행 잠금을 기다리는 상태.** 잠금 관계는 [스냅샷 #17 원본](../../output/playwright/slow-query-ux/lock-observation.json)의 `locks`, 트랜잭션과 SQL 이력은 `transactions`, `history`로 대조할 수 있습니다. 이 실행에서 재현한 것은 한 단계 차단 관계입니다.
 
-완료된 SQL의 계획은 당시 실행계획이라고 부르지 않고 **현재 조건으로 다시 구한 예상 계획**으로 표시합니다. 인덱스 추가 전 조회에서는 `coupon / index / PRIMARY / 예상 90,183행`이 나왔습니다. 실제 100,000행과 예상 90,183행을 구분해 읽어야 합니다. 아래 화면의 하단에서는 실제 실행한 `EXPLAIN` 문과 관측 시각을 함께 확인할 수 있습니다.
+#### Blocking Session에서 COMMIT 지연 사유 확인
 
-![개별 실행의 실제 검사 행 수와 현재 조건의 예상 실행계획을 구분하고, 실행한 진단 SQL을 펼친 화면.](../../output/playwright/diagnosis-04-estimated-plan.png)
+같은 화면의 **Blocking Session Trace**를 선택합니다. SQL 선택 화면의 `Trace` 탭은 선택한 실행의 로그를 조회하므로, 차단 트랜잭션의 로그는 반드시 이 버튼으로 진입합니다.
 
-테이블 이름을 누르면 `information_schema.statistics`를 조회해 인덱스 컬럼 순서를 보여줍니다. 당시에는 `PRIMARY(id)`만 있어 `WHERE owner_id=98000`과 대조할 수 있었습니다. [인덱스 구성 화면](../../output/playwright/diagnosis-05-indexes.png) · [저장된 인덱스 원본](diagnosis-20261206/saved-indexes.json). 실행 중인 잠금 대기 UPDATE에서도 별도로 [현재 실행계획](../../output/playwright/diagnosis-03-current-plan.png)을 조회했으며, `PRIMARY`로 예상 1행에 접근하는 계획을 확인했습니다. 잠금 진단과 계획 진단은 같은 실행에서 왕복할 수 있습니다.
+요청 `coupon-blocker-request`에서 SQL 실행 뒤 **외부 호출 대기 (실험) 24.773 s**, 이후 **COMMIT 0.026 s**가 확인됩니다. COMMIT 실행 자체가 24초 걸린 것이 아니라, COMMIT을 호출하기 전에 약 24.773초 대기한 사례입니다.
 
-실험 스크립트에서 `owner_id` 인덱스를 추가한 뒤 동일 SQL을 다시 실행하자 **1행 변경 / 1행 검사, 0.0032초**가 관측됐습니다. 인덱스 생성과 UPDATE 재실행은 격리된 실험 스크립트의 작업이며 기본 진단 버튼의 동작이 아닙니다. 화면은 동일 DB·서버 시작 구간·스키마·SQL 원문으로 이후 완료 실행을 비교하고, 이전 실행이 다음 관측에 다시 나타난 경우는 중복으로 세지 않습니다. 이 단일 표본으로 일반적인 속도 향상률을 주장하지는 않습니다.
+![Blocking Session Trace. UPDATE 이후 외부 대기 24.773초, 이어서 COMMIT 0.026초 확인.](../../output/playwright/slow-query-ux/trace.png)
 
-![동일 SQL의 개선 전후 비교. 실제 검사 행 수가 100,000행에서 1행으로 줄었다.](../../output/playwright/diagnosis-06-comparison.png)
+**DB 근거는 잠금 보유 트랜잭션, Trace 근거는 COMMIT 전 대기 구간입니다.** Trace는 재현 클라이언트가 해제 신호를 기다린 합성 기록이며 실제 결제 API 호출이 아닙니다. 이 사례의 최종 대기 UPDATE 소요 시간은 원본 완료 기록에서 24.8155초입니다. 스냅샷의 1.0406초와 합산하지 않습니다. [Trace 원본](../../output/playwright/slow-query-ux/request-trace.json) / [해제 후 완료 기록](../../output/playwright/slow-query-ux/released-observation.json).
 
-[개선 후 원본 관측](diagnosis-20261206/improved-observation.json) · [예상 계획 조회가 데이터를 바꾸지 않았다는 검증](diagnosis-20261206/api-verification.json)
+Trace가 연계되지 않은 환경에서는 화면에 `연계 Trace 없음 / 애플리케이션 Trace 수집 필요`가 표시됩니다. 그 경우 인계 가능한 결론은 차단 트랜잭션 식별까지이며 COMMIT 지연 사유는 미확인입니다.
 
-#### 흐름 3 — 이미 끝난 장애를 당시 근거로 다시 열기
+#### Rows Examined에서 실행계획 원인 확인
 
-**지난 시각 조회 → 당시 관측 선택 → SQL 실행 선택 → 차단 관계·진단 SQL·요청 로그 확인** 순서입니다. 잠금이 해제된 뒤에도 관측 #2를 선택하면 당시 대기 세션 25, 차단 세션 26, 트랜잭션 1870과 실행 이력을 다시 볼 수 있습니다. 과거 화면에서 현재 계획이나 현재 인덱스를 새로 조회할 때에는 새 관측 시각을 표시하며, 저장된 결과와 구별합니다.
+이번에는 스냅샷 `15:54:58`의 **Session 125**, `UPDATE coupon SET note=note+1 WHERE owner_id=98000`을 선택합니다. 개별 실행 통계는 **Rows Affected 1 / Rows Examined 100,000 / Execution Time 0.021 s**입니다. 원본 시간은 `0.0212초`이며 화면에서는 소수점 셋째 자리로 표시됩니다.
 
-![지난 시각의 관측을 선택해 당시 차단 관계와 근거 SQL을 다시 연 화면.](../../output/playwright/diagnosis-09-history-evidence.png)
+`실행계획 → EXPLAIN`을 선택하고 `진단 SQL 및 원본 결과`를 펼칩니다. 아래 한 화면에서 실제 검사 행 수와 예상 실행계획을 대조할 수 있습니다.
 
-`실행한 진단 SQL 보기`에는 질문에 사용한 SQL, 자동 전달된 조건, 관측 시각, 원본 결과가 있습니다. SQL 실행 조회는 `events_statements_current/history/history_long`, 잠금 관계·대상은 `data_lock_waits`와 `data_locks`, 트랜잭션 시작은 `innodb_trx`에서 확인합니다. MySQL 내부 이벤트 번호는 SQL 내부의 잠금 이벤트까지 포함하므로, 단순히 같은 세션인지가 아니라 선택한 SQL 이벤트 구간에 잠금 이벤트가 속하는지 대조합니다.
+![인덱스 추가 전. 실제 100,000행 검사, 1행 변경. EXPLAIN은 Access Type index, PRIMARY, Estimated Rows 90,183. 실행한 EXPLAIN SQL도 표시.](../../output/playwright/slow-query-ux/plan-before.png)
 
-빈 결과도 구분합니다. 현재 관측의 빈 잠금 결과는 `현재 대기 없음`, 과거 관측의 빈 결과는 `당시 수집된 대기 없음`, 해당 범위에 관측 자체가 없으면 `당시 수집하지 않음`입니다. 권한 부족·수집 비활성·실행 종료·조회 실패는 별도 상태로 표시됩니다. 따라서 **관측하지 못했다는 사실을 장애가 없었다는 결론으로 바꾸지 않습니다.** [미수집 시각 조회 화면](../../output/playwright/diagnosis-10-not-collected.png)도 확인할 수 있습니다.
+| 화면 항목 | 관측값 | 해석 |
+|---|---|---|
+| Rows Examined / Rows Affected | 100,000 / 1 | 한 행 변경을 위해 넓은 범위 검사 |
+| Access Type | `index` | 인덱스 전체 스캔. 선택적인 인덱스 검색을 의미하지 않음 |
+| Index | `PRIMARY` | `owner_id` 조건용 인덱스가 아닌 기본 키 인덱스 선택 |
+| Estimated Rows | 90,183 | 옵티마이저 예상치. 실제 검사한 100,000행과 별도 값 |
+
+이는 **짧은 로컬 실행에서도 검사량의 비효율을 확인하는 예시**입니다. 21.2ms를 모든 운영 환경의 Slow Query 기준이라고 주장하지 않습니다. 완료 후 조회한 계획은 화면 문구 그대로 `현재 조건으로 조회한 예상 실행계획`이며, 실행 당시 저장된 런타임 계획으로 취급하지 않습니다. 이 캡처는 인덱스를 추가하기 전에 조회했습니다.
+
+[인덱스 추가 전 스냅샷](../../output/playwright/slow-query-plan/lock-observation.json) / [EXPLAIN 원본](../../output/playwright/slow-query-plan/before-plans.json)
+
+#### 실행계획에서 인덱스 구성 확인
+
+계획의 **PRIMARY →**를 선택합니다. 인덱스 구성에는 `PRIMARY`, `Sequence 1`, `Column id`만 있습니다. SQL의 `WHERE owner_id=98000`과 비교하면 검색 조건의 `owner_id`를 선두 컬럼으로 가진 인덱스가 없음을 확인할 수 있습니다.
+
+![실행계획에서 연계한 인덱스 구성. PRIMARY(id)만 존재하고 owner_id 인덱스는 없음.](../../output/playwright/slow-query-ux/indexes-before.png)
+
+**확인한 원인: 조건 컬럼에 맞는 인덱스 부재와 PRIMARY 전체 스캔에 따른 과도한 검사 행 수.** 인덱스 유무만으로 결론을 내린 것이 아니라, 개별 실행 통계와 EXPLAIN을 함께 확인한 결과입니다. [인덱스 조회 원본](../../output/playwright/slow-query-plan/before-indexes.json).
+
+#### 인덱스 추가 후 동일 SQL 비교
+
+격리된 재현 스크립트에서 `CREATE INDEX idx_coupon_owner ON coupon(owner_id)`를 수행한 뒤 동일 SQL을 다시 실행했습니다. 인덱스 생성과 UPDATE 실행은 기본 진단 버튼에 포함된 동작이 아닙니다.
+
+스냅샷 `15:55:51`에서 같은 Session 125의 후속 실행을 선택하면 **Rows Examined 1 / Rows Affected 1 / Execution Time 0.005 s**입니다. 원본 시간은 `0.0047초`입니다. 새 EXPLAIN은 **Access Type `range`, Index `idx_coupon_owner`, Estimated Rows `1`**을 보여줍니다.
+
+![인덱스 추가 후. 실제 검사 행 수 1, range 접근, idx_coupon_owner 선택, 예상 검사 행 수 1.](../../output/playwright/slow-query-ux/plan-after.png)
+
+`idx_coupon_owner →`를 누르면 `Column owner_id`, `Sequence 1`을 확인할 수 있습니다. [개선 후 인덱스 화면](../../output/playwright/slow-query-ux/indexes-after.png) / [개선 후 계획 원본](../../output/playwright/slow-query-plan/after-plans.json) / [개선 후 인덱스 원본](../../output/playwright/slow-query-plan/after-indexes.json).
+
+이전 실행의 `분석 요약 → 개선 전후 비교`에서 **비교 기준 저장 → 결과 비교**를 선택하면 동일 SQL의 후속 완료 실행을 비교합니다. 비교 기간에 두 실행이 포함되어야 합니다.
+
+![동일 SQL 전후 비교. Execution Time 0.021초에서 0.005초, Rows Examined 100,000에서 1로 감소.](../../output/playwright/slow-query-ux/comparison.png)
+
+**이 사례의 핵심 검증값은 검사 행 수 100,000 → 1과 실행계획의 접근 경로 변경입니다.** 단일 실행의 시간 차이를 일반적인 성능 향상률로 확대하지 않습니다. [개선 후 실행 통계 원본](../../output/playwright/slow-query-plan/improved-observation.json).
+
+#### 이미 종료된 Lock Wait와 당시 근거 재확인
+
+조회 시점을 **이력**으로 두고 스냅샷 `15:51:21`과 Session 106을 다시 선택합니다. `Lock Wait → 현재 상태 확인`을 누르면 **Blocking Session 105의 Lock Wait 해제 확인 / 스냅샷 보존**이 표시됩니다. 현재 대기가 없더라도 당시의 `106 → 105` 관계는 그대로 남습니다. 이는 차단 관계 해제 확인이며, 연결 자체의 종료를 단정하는 문구가 아닙니다.
+
+![현재는 대기가 없지만 스냅샷의 Session 106과 105 차단 관계는 보존된 화면.](../../output/playwright/slow-query-ux/released.png)
+
+`진단 SQL 및 원본 결과 → Lock Wait`를 펼치면 그 관측에서 실행한 SQL, 조회 시각, 조건, 원본 결과를 확인할 수 있습니다. 같은 DB·스냅샷·실행 정보를 이어 사용하므로 세션 번호를 복사할 필요가 없습니다.
+
+![과거 Lock Wait를 입증하는 진단 SQL과 조회 시각. 현재 재확인 결과와 과거 결과를 구분.](../../output/playwright/slow-query-ux/evidence.png)
+
+이 사례의 인계 내용은 **“15:51:21 스냅샷에서 Session 106이 Transaction 1897의 행 잠금을 대기함. Blocking Session 105의 합성 Trace에서 COMMIT 전 24.773초 대기 확인. 현재 해당 대기 관계 해제.”**입니다. Trace가 없다면 마지막 원인 설명은 미확인으로 남겨야 합니다.
+
+`스냅샷 내 대기 없음`, `당시 수집하지 않음`, `조회 권한 부족`, `수집 비활성`, `실행 종료`, `조회 실패`는 서로 다른 상태입니다. 관측 자체가 없는 시각을 대기가 없었던 시각으로 해석하지 않습니다.
 
 #### 수집·연동 조건과 확인 범위
 
 - 수동 관측과 선택적으로 켠 주기 수집을 메타데이터 DB에 저장합니다. `DB_FLEETOPS_INVESTIGATION_DATABASE_IDS=1,2`와 `DB_FLEETOPS_INVESTIGATION_INTERVAL_MS=30000`으로 수집 대상과 간격을 지정합니다. 기본값은 자동 수집 없음입니다. API·Worker 중 한 인스턴스에만 설정하세요. 과거 조회를 유지하려면 메타데이터 DB도 영속 저장소여야 합니다. 기본 메모리 H2는 재시작하면 사라집니다.
 - Performance Schema 수집이 활성화되고 조회 계정에 필요한 시스템 테이블 권한이 있어야 합니다. 수집 설정을 진단 버튼이 임의로 변경하지 않습니다. 각 실행 수집원은 최대 500행, 과거 조회는 최대 7일·최근 200개 관측입니다. 요청 로그는 관측한 서버·스레드 범위로 검색하고 연결 사용 시간까지 대조합니다. 표본 사이의 실행은 놓칠 수 있으며, 보존 기간·저장 용량 운영 정책은 별도로 관리해야 합니다.
 - 요청 로그는 `POST /api/v1/database-instances/{db}/investigations/request-traces`에 `requestId`, `traceId`, `serverUuid`, `threadId`, `sessionId`, `connectionAcquiredAt`, `connectionReleasedAt`, `spans`를 전달해 연동합니다. [실험 로그 JSON](diagnosis-20261206/request-trace.json)이 입력 형식 예제입니다. 실제 앱·APM 로그를 자동으로 가져오는 커넥터는 포함하지 않았습니다. 연결 풀은 연결 사용 구간을 요청별로 기록해야 합니다.
-- 실행 시각은 같은 관측에서 얻은 MySQL 타이머와 UTC 시각을 대조해 환산한 **추정 시각**입니다. 잠금·트랜잭션의 시작 시각은 MySQL이 제공한 값입니다. 화면의 날짜 입력·표시는 브라우저 로컬 시간, 원본 근거는 UTC입니다. 각 진단 SQL은 순차 조회이므로 전체 스냅샷이 하나의 원자적 DB 시점을 뜻하지 않습니다.
+- 실행 시각은 같은 관측에서 얻은 MySQL 타이머와 UTC 시각을 대조해 환산한 **추정 시각**입니다. 잠금·트랜잭션의 시작 시각은 MySQL이 제공한 값입니다. 현재 캡처 환경의 날짜 입력은 KST이며 화면 시각과 진단 근거 시각은 KST로 통일했습니다. 저장된 원본 JSON 시각은 UTC입니다. 각 진단 SQL은 순차 조회이므로 전체 스냅샷이 하나의 원자적 DB 시점을 뜻하지 않습니다.
 - 현재 계획은 실행 식별자를 전후 확인한 `EXPLAIN FOR CONNECTION`입니다. Prepared statement 등 지원하지 않는 조건이나 이미 종료된 실행은 확인 불가로 남깁니다. 완료 SQL은 저장된 계획 또는 새 예상 계획으로 구분합니다. 잘림·바인딩 누락·함수 호출·괄호가 있는 복잡한 SQL·다중 문장은 자동 예상 계획에서 보수적으로 제외합니다. `EXPLAIN ANALYZE`와 원래 DML 실행은 제공하지 않습니다. SELECT 예상 계획에는 읽기 전용 트랜잭션을 추가 적용합니다. MySQL은 `EXPLAIN UPDATE`도 읽기 전용 트랜잭션에서 거부하므로 UPDATE에는 위의 SQL 제한을 적용한 `EXPLAIN`만 보냅니다.
 - 별칭·명시적 스키마를 해석할 수 있는 계획은 실제 테이블 인덱스로 연결합니다. 파생 테이블이나 확정할 수 없는 이름은 정보 부족으로 표시합니다. 비교의 `LOCK_TIME`은 InnoDB 행 잠금 대기 전체 시간이 아니므로 이를 행 잠금 개선 수치로 해석하지 않습니다.
 
-검증: Java 테스트 315개 통과, Vue/TypeScript 빌드 통과, 실제 MySQL API·브라우저 흐름 확인, 320px 화면 가로 넘침 없음. 추가로 [모바일 상세 화면](../../output/playwright/diagnosis-mobile.png)을 남겼습니다.
+이번 UX 검증: Vue/TypeScript 빌드 통과, 실제 MySQL의 Lock Wait 추적과 인덱스 추가 전후 EXPLAIN 확인, 개선된 데스크톱 화면 캡처. 기존 진단 API의 Java 테스트 315개 및 [이전 모바일 검증 화면](../../output/playwright/diagnosis-mobile.png)은 이전 구현의 검증 기록이며 이번 데스크톱 캡처와 구분합니다.
 
 MySQL 기준: [statement 실행·타이머](https://dev.mysql.com/doc/refman/8.0/en/performance-schema-events-statements-current-table.html), [현재 연결의 계획과 제약](https://dev.mysql.com/doc/refman/8.0/en/explain-for-connection.html), [EXPLAIN 중 저장 함수 평가 가능성](https://dev.mysql.com/doc/refman/8.0/en/derived-tables.html).
 

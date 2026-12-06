@@ -46,7 +46,7 @@ export const router = createRouter({
           path: "databases/:databaseId/investigate",
           name: "Investigation",
           component: InvestigationPage,
-          meta: { title: "느린 요청 진단" },
+          meta: { title: "Slow Query 분석" },
         },
         {
           path: "jobs",

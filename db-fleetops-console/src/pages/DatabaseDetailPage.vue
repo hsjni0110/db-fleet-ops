@@ -19,10 +19,7 @@ import {
   getDatabaseVersion,
   getLatestConfigurationDrift,
   getLatestRestoreVerificationByDatabaseId,
-  getApiErrorMessage,
-  getLockWaits,
   getLongTransactions,
-  getSlowQueries,
   runDatabaseHealthCheck,
 } from "../api";
 
@@ -34,10 +31,8 @@ import type {
   DatabaseUptimeResponse,
   DatabaseVersionResponse,
   InventoryHealthCheckResponse,
-  LockWaitResponse,
   LongTransactionResponse,
   RestoreVerificationResponse,
-  SlowQueryResponse,
   BusinessVerificationProfileResponse,
 } from "../types";
 
@@ -53,8 +48,6 @@ const uptime = ref<DatabaseUptimeResponse | null>(null);
 const connections = ref<ConnectionSummaryResponse | null>(null);
 const sessions = ref<DatabaseSessionResponse[]>([]);
 const longTransactions = ref<LongTransactionResponse[]>([]);
-const lockWaits = ref<LockWaitResponse[]>([]);
-const slowQueries = ref<SlowQueryResponse[]>([]);
 const latestDrift = ref<ConfigurationDriftResponse | null>(null);
 const latestRestoreVerification = ref<RestoreVerificationResponse | null>(null);
 const businessProfiles = ref<BusinessVerificationProfileResponse[]>([]);
@@ -66,8 +59,6 @@ const loadingHealth = ref(false);
 const loadingDiagnostics = ref(false);
 const loadingSessions = ref(false);
 const loadingLongTransactions = ref(false);
-const loadingLockWaits = ref(false);
-const loadingSlowQueries = ref(false);
 const loadingDrift = ref(false);
 const loadingRestoreVerification = ref(false);
 
@@ -75,8 +66,6 @@ const overviewError = ref<string | null>(null);
 const diagnosticsError = ref<string | null>(null);
 const sessionsError = ref<string | null>(null);
 const longTransactionsError = ref<string | null>(null);
-const lockWaitsError = ref<string | null>(null);
-const slowQueriesError = ref<string | null>(null);
 const driftError = ref<string | null>(null);
 const restoreVerificationError = ref<string | null>(null);
 
@@ -160,10 +149,6 @@ function formatNullable(value: unknown) {
   }
 
   return String(value);
-}
-
-function getUnsupportedMessage(featureName: string) {
-  return `현재 데이터베이스에서 ${featureName} 미지원`;
 }
 
 async function loadOverview() {
@@ -269,32 +254,6 @@ async function loadLongTransactions() {
   }
 }
 
-async function loadLockWaits() {
-  loadingLockWaits.value = true;
-  lockWaitsError.value = null;
-
-  try {
-    lockWaits.value = await getLockWaits(databaseId.value);
-  } catch (error) {
-    lockWaitsError.value = getApiErrorMessage(error);
-  } finally {
-    loadingLockWaits.value = false;
-  }
-}
-
-async function loadSlowQueries() {
-  loadingSlowQueries.value = true;
-  slowQueriesError.value = null;
-
-  try {
-    slowQueries.value = await getSlowQueries(databaseId.value);
-  } catch (error) {
-    slowQueriesError.value = getErrorMessage(error);
-  } finally {
-    loadingSlowQueries.value = false;
-  }
-}
-
 async function loadLatestDrift() {
   loadingDrift.value = true;
   driftError.value = null;
@@ -328,12 +287,14 @@ async function refreshAll() {
     loadBasicDiagnostics(),
     loadSessions(),
     loadLongTransactions(),
-    loadLockWaits(),
-    loadSlowQueries(),
     loadLatestDrift(),
     loadLatestRestoreVerification(),
     loadBusinessProfiles(),
   ]);
+}
+
+function onDetailTabChange(name: string | number) {
+  if (name === "slow-query") void router.push(`/databases/${databaseId.value}/investigate`);
 }
 
 function goBack() {
@@ -442,9 +403,9 @@ onMounted(() => {
       </div>
     </el-card>
 
-    <el-card shadow="never"><div class="tab-toolbar"><div><h3>이 요청은 왜 느렸을까?</h3><p>느린 실행을 선택해 차단 트랜잭션·실행계획·요청 로그를 이어서 확인합니다.</p></div><router-link :to="`/databases/${databaseId}/investigate`" class="el-button el-button--primary">느린 요청 진단하기</router-link></div></el-card>
 
-    <el-tabs type="border-card" class="detail-tabs">
+
+    <el-tabs type="border-card" class="detail-tabs" @tab-change="onDetailTabChange">
       <el-tab-pane label="기본 정보">
         <div class="tab-toolbar">
           <h3>기본 정보</h3>
@@ -641,91 +602,7 @@ onMounted(() => {
         </el-table>
       </el-tab-pane>
 
-      <el-tab-pane label="잠금 대기">
-        <div class="tab-toolbar">
-          <h3>잠금 대기</h3>
-
-          <el-button
-            size="small"
-            :icon="Refresh"
-            :loading="loadingLockWaits"
-            @click="loadLockWaits"
-          >
-            새로고침
-          </el-button>
-        </div>
-
-        <el-alert
-          v-if="lockWaitsError"
-          type="error"
-          show-icon
-          :closable="false"
-          class="page-alert"
-        >
-          <template #title>잠금 대기 조회 실패</template>
-          <p>{{ lockWaitsError }}</p>
-        </el-alert>
-
-        <el-table scrollbar-tabindex="0"
-          v-if="!lockWaitsError"
-          v-loading="loadingLockWaits"
-          :data="lockWaits"
-          border
-          stripe
-          empty-text="잠금 대기 없음"
-        >
-          <el-table-column prop="waitingThreadId" label="대기 세션" width="110" />
-          <el-table-column prop="blockingThreadId" label="잠금 보유 세션" width="125" />
-          <el-table-column prop="waitingTransactionId" label="대기 트랜잭션" min-width="130" />
-          <el-table-column prop="blockingTransactionId" label="잠금 보유 트랜잭션" min-width="145" />
-          <el-table-column prop="waitingQueryPreview" label="대기 쿼리" min-width="300" show-overflow-tooltip />
-          <el-table-column prop="blockingQueryPreview" label="잠금 보유 쿼리" min-width="300" show-overflow-tooltip />
-        </el-table>
-      </el-tab-pane>
-
-      <el-tab-pane label="느린 쿼리">
-        <div class="tab-toolbar">
-          <h3>느린 쿼리 후보</h3>
-
-          <el-button
-            size="small"
-            :icon="Refresh"
-            :loading="loadingSlowQueries"
-            @click="loadSlowQueries"
-          >
-            새로고침
-          </el-button>
-        </div>
-
-        <el-alert
-          v-if="slowQueriesError"
-          type="warning"
-          show-icon
-          :closable="false"
-          class="page-alert"
-        >
-          <template #title>느린 쿼리 조회 불가</template>
-          <p>{{ slowQueriesError }}</p>
-          <p class="muted-text">
-            {{ getUnsupportedMessage("느린 쿼리 분석") }}
-          </p>
-        </el-alert>
-
-        <el-table scrollbar-tabindex="0"
-          v-loading="loadingSlowQueries"
-          :data="slowQueries"
-          border
-          stripe
-          empty-text="느린 쿼리 후보 없음"
-        >
-          <el-table-column prop="digestText" label="쿼리 패턴" min-width="360" show-overflow-tooltip />
-          <el-table-column prop="executionCount" label="실행 횟수" width="160" />
-          <el-table-column prop="averageSeconds" label="평균 시간 (초)" width="140" />
-          <el-table-column prop="maxSeconds" label="최대 시간 (초)" width="140" />
-          <el-table-column prop="rowsExamined" label="검사한 행" width="160" />
-          <el-table-column prop="rowsSent" label="반환한 행" width="130" />
-        </el-table>
-      </el-tab-pane>
+      <el-tab-pane label="Slow Query 분석" name="slow-query" />
 
       <el-tab-pane label="설정 차이">
         <div class="tab-toolbar">
