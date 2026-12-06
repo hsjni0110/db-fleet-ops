@@ -1,0 +1,24 @@
+{
+  "question": "현재 조건으로 다시 구한 예상 계획",
+  "status": "OK",
+  "message": "",
+  "observedAt": "2026-12-06T05:46:26.112942Z",
+  "sql": "EXPLAIN UPDATE coupon SET note=note+1 WHERE owner_id=98000",
+  "parameters": [],
+  "rows": [
+    {
+      "id": 1,
+      "select_type": "UPDATE",
+      "table": "coupon",
+      "partitions": null,
+      "type": "range",
+      "possible_keys": "idx_coupon_owner",
+      "key": "idx_coupon_owner",
+      "key_len": "4",
+      "ref": "const",
+      "rows": 1,
+      "filtered": 100.0,
+      "Extra": "Using where"
+    }
+  ]
+}

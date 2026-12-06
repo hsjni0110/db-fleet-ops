@@ -442,6 +442,8 @@ onMounted(() => {
       </div>
     </el-card>
 
+    <el-card shadow="never"><div class="tab-toolbar"><div><h3>이 요청은 왜 느렸을까?</h3><p>느린 실행을 선택해 차단 트랜잭션·실행계획·요청 로그를 이어서 확인합니다.</p></div><router-link :to="`/databases/${databaseId}/investigate`" class="el-button el-button--primary">느린 요청 진단하기</router-link></div></el-card>
+
     <el-tabs type="border-card" class="detail-tabs">
       <el-tab-pane label="기본 정보">
         <div class="tab-toolbar">

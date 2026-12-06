@@ -26,6 +26,9 @@ server:
 db-fleetops:
   credential:
     encryption-key: ${DB_FLEETOPS_CREDENTIAL_ENCRYPTION_KEY}
+  investigation:
+    database-ids: ${DB_FLEETOPS_INVESTIGATION_DATABASE_IDS:}
+    interval-ms: ${DB_FLEETOPS_INVESTIGATION_INTERVAL_MS:30000}
   target:
     host: ${DB_TARGET_HOST:127.0.0.1}
     port: ${DB_TARGET_PORT:3306}

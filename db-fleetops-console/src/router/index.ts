@@ -13,6 +13,7 @@ import AlertDetailPage from "../pages/AlertDetailPage.vue";
 import ConfigurationProfilesPage from "../pages/ConfigurationProfilesPage.vue";
 import ConfigurationDriftsPage from "../pages/ConfigurationDriftsPage.vue";
 import RestoreVerificationsPage from "../pages/RestoreVerificationsPage.vue";
+import InvestigationPage from "../pages/InvestigationPage.vue";
 import NotFoundPage from "../pages/NotFoundPage.vue";
 
 export const router = createRouter({
@@ -40,6 +41,12 @@ export const router = createRouter({
           name: "DatabaseDetail",
           component: DatabaseDetailPage,
           meta: { title: "데이터베이스 상세" },
+        },
+        {
+          path: "databases/:databaseId/investigate",
+          name: "Investigation",
+          component: InvestigationPage,
+          meta: { title: "느린 요청 진단" },
         },
         {
           path: "jobs",
