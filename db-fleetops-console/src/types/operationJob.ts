@@ -1,5 +1,6 @@
 export type OperationJobType =
   | "BACKUP"
+  | "RECOVERY"
   | "CONFIGURATION_CHECK"
   | "CONFIGURATION_APPLY"
   | "RESTART";
@@ -16,6 +17,11 @@ export type OperationTaskType =
   | "COLLECT_LINUX_STATUS"
   | "MYSQL_LOGICAL_BACKUP"
   | "MYSQL_RESTORE_VERIFY"
+  | "MYSQL_RECOVERY_CATALOG"
+  | "MYSQL_RECOVERY_PLAN"
+  | "MYSQL_RECOVERY_RESTORE"
+  | "MYSQL_RECOVERY_REPLAY"
+  | "MYSQL_RECOVERY_VERIFY"
   | "CONFIGURATION_CHECK";
 
 export type OperationTaskStatus =

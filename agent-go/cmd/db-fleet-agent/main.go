@@ -57,6 +57,7 @@ func main() {
 					cfg.BackupCaptureBinlogPosition,
 				),
 				task.NewMySQLRestoreVerifyHandler(),
+				task.NewMySQLRecoveryHandler(cfg.BackupDirectory),
 			},
 		)
 

@@ -1,8 +1,8 @@
 # DB FleetOps
 
-DB FleetOps는 운영자가 MySQL 성능 저하 원인을 진단하고, 잘못된 데이터 변경 후 복구 시점과 복구본의 정합성을 검증하도록 돕는 운영 도구입니다. 쿠폰은 이 두 목적을 보여 주는 업무 사례입니다.
+DB FleetOps는 운영자가 MySQL 성능 저하 원인을 진단하고, 잘못된 데이터 변경 후 복구 시점과 복구본의 정합성을 검증하도록 돕는 운영 도구입니다.
 
-쿠폰 실험의 실행 조건·코드·원본 로그·실제 콘솔 화면·판정은 [MySQL 운영 진단과 쿠폰 복구 검증 실험](docs/experiments/coupon-recovery.md) 한 문서에서 관리합니다. 발표에서도 이 문서를 기준으로 사용합니다.
+기본 배포 관리 DB의 화면별 복구 절차와 확인 결과는 [MySQL 복구 워크플로](docs/experiments/coupon-recovery.md)에서 관리합니다.
 
 ## MySQL 운영 사례
 
@@ -20,14 +20,13 @@ DB FleetOps는 운영자가 MySQL 성능 저하 원인을 진단하고, 잘못�
 
 Go 테스트에서 값을 바꾼 덤프는 `BACKUP_INTEGRITY_CHECK_FAILED`로 중단됐습니다. 임시 DB 생성과 복원에 쓰는 MySQL 명령 호출은 **0회**였습니다. [변조 재현 테스트](agent-go/internal/infra/restore/mysql_restore_runner_test.go), [실제 테스트 출력](docs/images/8-restore-checksum-test.jpg)
 
-### 쿠폰 지급 복구 범위 검증
+### 기본 배포의 데이터 복구
 
-쿠폰 갱신의 잠금 대기, 사고 기록에서 복구 경계 발견, Go Agent의 수령자 검증, MySQL 규모별 복구, 두 Agent 동시 작업과 장애 격리를 실행했습니다. 결과 수치와 한계는 [실험 기준 문서](docs/experiments/coupon-recovery.md)에 있습니다. 플랫폼이 수행한 덤프 검증과 별도 코드가 수행한 binlog 재생을 구분해 설명합니다.
-
+기본 Compose의 `target-mysql / orders`를 기존 Go Agent가 복구했습니다. 실제 검증된 백업 #31, 원본 UUID, 수집한 ROW binlog를 사용하며 DB·테이블명과 과거 실험 파일을 코드에 고정하지 않습니다. `복구 계획 → 복구 실행 → 검증 결과` 화면과 복구 후보의 행 누락 차단은 [현재 워크플로 문서](docs/experiments/coupon-recovery.md)에 있습니다. [API·배포 설정](docs/api/recovery-api.md)
 
 ### 이전 일반 행 잠금 실험
 
-아래 화면과 수치는 이전 실험의 증거입니다. 이번 쿠폰 실험의 연결 ID·지연 측정·화면은 [쿠폰 실험 기준 문서](docs/experiments/coupon-recovery.md)에서 확인합니다.
+아래 화면과 수치는 이전 실험의 증거입니다. 현재 Slow Query 분석 화면은 [진단 화면 기록](docs/experiments/coupon-recovery.md#slow-query-분석-화면-기록)에서 확인합니다.
 
 한 세션이 행을 수정한 뒤 커밋을 미루자, 같은 행을 수정하려던 세션이 멈췄습니다. MySQL의 `data_lock_waits`와 `threads`를 연결해 누가 누구를 기다리는지 조회했습니다. 콘솔에서 **대기 세션 2267이 보유 세션 2266에 막힌 것**을 확인했고, 잠금을 해제하자 대기 항목이 사라졌습니다. [잠금 조회 SQL](src/main/java/com/dbfleetops/health/infra/MySqlDiagnosticAdapter.java)과 [해제 후 화면](docs/9-DB-FleetOps-배포와-관측성.md#실행-결과-3-잠금-해제)
 

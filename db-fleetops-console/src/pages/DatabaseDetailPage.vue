@@ -427,7 +427,7 @@ onMounted(() => {
           <el-descriptions-item label="업무 검증 기준" :span="2">
             <div class="card-actions">
               <el-select v-model="selectedBusinessProfileKey" :empty-values="[null, undefined]" class="full-width">
-                <el-option label="기본 복원 검증만 적용" value="" />
+                <el-option label="백업 복원 검사만 적용" value="" />
                 <el-option
                   v-for="profile in businessProfiles"
                   :key="profile.key"
@@ -689,9 +689,9 @@ onMounted(() => {
         />
       </el-tab-pane>
 
-      <el-tab-pane label="복원 검증">
+      <el-tab-pane label="백업 검증">
         <div class="tab-toolbar">
-          <h3>최근 복원 검증</h3>
+          <h3>최근 백업 검증</h3>
 
           <el-button
             size="small"
@@ -710,7 +710,7 @@ onMounted(() => {
           :closable="false"
           class="page-alert"
         >
-          <template #title>복원 검증 결과 조회 불가</template>
+          <template #title>백업 검증 결과 조회 불가</template>
           <p>{{ restoreVerificationError }}</p>
         </el-alert>
 
@@ -753,7 +753,7 @@ onMounted(() => {
             </div>
 
             <div v-if="latestRestoreVerification.technicalStatus" class="metric-card">
-              <span class="metric-label">기본 복원 검증</span>
+              <span class="metric-label">백업 복원 검사</span>
               <el-tag :type="getHealthTagType(latestRestoreVerification.technicalStatus)" effect="light">
                 {{ operationalLabel(latestRestoreVerification.technicalStatus) }}
               </el-tag>
@@ -830,7 +830,7 @@ onMounted(() => {
 
         <el-empty
           v-else-if="!loadingRestoreVerification && !restoreVerificationError"
-          description="복원 검증 결과 없음"
+          description="백업 검증 결과 없음"
         />
       </el-tab-pane>
     </el-tabs>

@@ -1,0 +1,97 @@
+{
+  "database": {
+    "id": 1,
+    "name": "target-mysql",
+    "host": "target-mysql",
+    "port": 3306,
+    "databaseName": "orders",
+    "engine": "MYSQL",
+    "status": "ACTIVE",
+    "environment": "LOCAL",
+    "serviceName": "target-mysql",
+    "owner": "platform-team",
+    "description": "Docker Compose target MySQL managed by DB FleetOps",
+    "assignedAgentId": 1,
+    "businessVerificationProfileKey": null
+  },
+  "run": {
+    "id": 2,
+    "version": 4,
+    "databaseId": 1,
+    "agentId": 1,
+    "jobId": 38,
+    "purpose": "INSPECT",
+    "status": "PASSED",
+    "candidateId": "7e94999f-60fc-4236-9f10-56838805953f",
+    "candidateVersion": "e25969173a768622078813fd7e9a0059ef18ae8682943435a0b6f5fb04e3193d",
+    "createdAt": "2026-12-06T08:00:11.141643Z",
+    "summary": "필수 검증 통과 · 계획 기대값 일치",
+    "planJson": "{\"archiveId\":\"archive-640214071\",\"backup\":{\"jobId\":31,\"label\":\"백업 #31\",\"verification\":\"백업 검증 통과\"},\"backupSource\":{\"sourceServerUuid\":\"9837356a-7b78-11f1-a04f-f2afe9799250\",\"rules\":[],\"jobId\":31,\"taskId\":42,\"file\":\"/var/lib/db-fleet-agent/backups/orders-20261206-164720.sql\",\"checksum\":\"cc83da8fc53f722d9daefa3b2ca101c0ea425b7bfa94ea217019ad205414a33b\",\"createdAt\":\"2026-12-06T16:47:20+09:00\",\"position\":{\"file\":\"binlog.000017\",\"position\":4555},\"tables\":{\"order_items\":2,\"orders\":2}},\"blockers\":[],\"continuity\":true,\"excludedTransactions\":[],\"expectations\":{\"rows:order_items\":\"2\",\"rows:orders\":\"2\",\"technical\":\"통과\"},\"incidentAt\":\"2026-12-06T07:48:40.673Z\",\"logFile\":\"binlog.000017\",\"purpose\":\"INSPECT\",\"rangeFrom\":\"2026-12-06T16:47:20+09:00\",\"rangeTo\":\"2026-12-06T07:57:55.155675887Z\",\"ranges\":[],\"requestId\":\"\",\"schema\":\"orders\",\"serverUuid\":\"9837356a-7b78-11f1-a04f-f2afe9799250\",\"supportedPurposes\":[\"INSPECT\",\"RESUME_SERVICE\"],\"transactions\":[]}",
+    "expectations": {
+      "rows:orders": "2",
+      "rows:order_items": "2",
+      "technical": "통과"
+    },
+    "results": [
+      {
+        "checkKey": "rows:orders",
+        "label": "orders 행 수",
+        "expectedValue": "2",
+        "actualValue": "2",
+        "status": "PASSED",
+        "message": "일치"
+      },
+      {
+        "checkKey": "rows:order_items",
+        "label": "order_items 행 수",
+        "expectedValue": "2",
+        "actualValue": "2",
+        "status": "PASSED",
+        "message": "일치"
+      },
+      {
+        "checkKey": "technical",
+        "label": "테이블 무결성",
+        "expectedValue": "통과",
+        "actualValue": "통과",
+        "status": "PASSED",
+        "message": "일치"
+      }
+    ]
+  },
+  "job": {
+    "jobId": 38,
+    "jobType": "RECOVERY",
+    "status": "SUCCEEDED",
+    "targetDatabaseId": 1,
+    "requestedBy": "recovery",
+    "retryCount": 0,
+    "maxRetryCount": 3,
+    "leaseOwner": "compose-worker-1",
+    "leaseUntil": "2026-12-06T08:01:15.840197",
+    "availableAt": "2026-12-06T08:00:11.222479",
+    "startedAt": "2026-12-06T08:00:15.840197",
+    "finishedAt": "2026-12-06T08:00:37.601458",
+    "resultCode": "SUCCESS",
+    "resultMessage": "필수 검증 통과 · 계획 기대값 일치",
+    "createdAt": "2026-12-06T08:00:11.222479"
+  },
+  "backupJob": {
+    "jobId": 31,
+    "jobType": "BACKUP",
+    "status": "SUCCEEDED",
+    "targetDatabaseId": 1,
+    "requestedBy": "local-user",
+    "retryCount": 0,
+    "maxRetryCount": 3,
+    "leaseOwner": "compose-worker-1",
+    "leaseUntil": "2026-12-06T07:48:16.044595",
+    "availableAt": "2026-12-06T07:47:14.885968",
+    "startedAt": "2026-12-06T07:47:16.044595",
+    "finishedAt": "2026-12-06T07:47:26.079038",
+    "resultCode": "SUCCESS",
+    "resultMessage": "{\"status\":\"VERIFIED\",\"operationJobId\":31,\"databaseId\":1,\"backupTaskId\":42,\"sourceDatabaseName\":\"orders\",\"backupFile\":\"/var/lib/db-fleet-agent/backups/orders-20261206-164720.sql\",\"temporaryDatabaseName\":\"restore_verify_orders_31_20261206_164721\",\"restoredTableCount\":2,\"checkedTableCount\":2,\"totalRowCount\":4,\"startedAt\":\"2026-12-06T16:47:25+09:00\",\"completedAt\":\"2026-12-06T16:47:26+09:00\",\"items\":[{\"tableName\":\"order_items\",\"existsInRestoredDb\":true,\"rowCount\":2,\"status\":\"VERIFIED\",\"message\":\"table verified\"},{\"tableName\":\"orders\",\"existsInRestoredDb\":true,\"rowCount\":2,\"status\":\"VERIFIED\",\"message\":\"table verified\"}],\"message\":\"restore verification completed\",\"technicalStatus\":\"VERIFIED\",\"businessVerification\":{\"status\":\"NOT_APPLIED\",\"checkedRuleCount\":0,\"failedRuleCount\":0,\"ruleResults\":[]},\"cleanupStatus\":\"COMPLETED\"}",
+    "createdAt": "2026-12-06T07:47:14.885968"
+  },
+  "replayedTransactions": 0
+}

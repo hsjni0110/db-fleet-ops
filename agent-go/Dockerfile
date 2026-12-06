@@ -12,7 +12,11 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     -o /out/db-fleet-agent \
     ./cmd/db-fleet-agent
 
-FROM mysql:8.0
+FROM docker:27-cli AS docker-cli
+
+FROM mysql:8.0-debian
+
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 
 WORKDIR /app
 

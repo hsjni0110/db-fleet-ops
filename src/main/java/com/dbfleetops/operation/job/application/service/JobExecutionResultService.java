@@ -65,7 +65,7 @@ public class JobExecutionResultService {
         return switch (job.getJobType()) {
             case CONFIGURATION_CHECK -> "CONFIGURATION_CHECK_COMPLETED";
             case CONFIGURATION_APPLY -> "CONFIGURATION_APPLY_COMPLETED";
-            case BACKUP -> "JOB_SUCCEEDED";
+            case BACKUP, RECOVERY -> "JOB_SUCCEEDED";
         };
     }
 

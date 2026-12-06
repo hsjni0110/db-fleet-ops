@@ -52,7 +52,8 @@ class OperationArchitectureTest {
                         "com.dbfleetops.database.dto..", "com.dbfleetops.database.infra..",
                         "com.dbfleetops.backup.domain..", "com.dbfleetops.backup.dto..",
                         "com.dbfleetops.backup.infra..", "com.dbfleetops.policy.domain..",
-                        "com.dbfleetops.policy.dto..", "com.dbfleetops.policy.infra..")
+                        "com.dbfleetops.policy.dto..", "com.dbfleetops.policy.infra..",
+                        "com.dbfleetops.recovery..")
                 .check(classes);
     }
 

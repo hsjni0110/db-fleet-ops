@@ -32,10 +32,10 @@ public class OperationTask {
     @Enumerated(EnumType.STRING)
     private OperationTaskStatus status;
 
-    @Column(length = 2000)
+    @Lob @Column(columnDefinition = "LONGTEXT")
     private String parametersJson;
 
-    @Column(length = 4000)
+    @Lob @Column(columnDefinition = "LONGTEXT")
     private String resultPayloadJson;
 
     private String errorCode;

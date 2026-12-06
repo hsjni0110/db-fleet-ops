@@ -502,7 +502,7 @@ onMounted(() => {
 
             <el-form-item label="업무 검증 기준">
               <el-select v-model="registerForm.businessVerificationProfileKey" :empty-values="[null, undefined]" class="full-width">
-                <el-option label="기본 복원 검증만 적용" value="" />
+                <el-option label="백업 복원 검사만 적용" value="" />
                 <el-option
                   v-for="profile in businessProfiles"
                   :key="profile.key"

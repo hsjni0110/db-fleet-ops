@@ -1,0 +1,17 @@
+{
+  "jobId": 31,
+  "jobType": "BACKUP",
+  "status": "SUCCEEDED",
+  "targetDatabaseId": 1,
+  "requestedBy": "local-user",
+  "retryCount": 0,
+  "maxRetryCount": 3,
+  "leaseOwner": "compose-worker-1",
+  "leaseUntil": "2026-12-06T07:48:16.044595",
+  "availableAt": "2026-12-06T07:47:14.885968",
+  "startedAt": "2026-12-06T07:47:16.044595",
+  "finishedAt": "2026-12-06T07:47:26.079038",
+  "resultCode": "SUCCESS",
+  "resultMessage": "{\"status\":\"VERIFIED\",\"operationJobId\":31,\"databaseId\":1,\"backupTaskId\":42,\"sourceDatabaseName\":\"orders\",\"backupFile\":\"/var/lib/db-fleet-agent/backups/orders-20261206-164720.sql\",\"temporaryDatabaseName\":\"restore_verify_orders_31_20261206_164721\",\"restoredTableCount\":2,\"checkedTableCount\":2,\"totalRowCount\":4,\"startedAt\":\"2026-12-06T16:47:25+09:00\",\"completedAt\":\"2026-12-06T16:47:26+09:00\",\"items\":[{\"tableName\":\"order_items\",\"existsInRestoredDb\":true,\"rowCount\":2,\"status\":\"VERIFIED\",\"message\":\"table verified\"},{\"tableName\":\"orders\",\"existsInRestoredDb\":true,\"rowCount\":2,\"status\":\"VERIFIED\",\"message\":\"table verified\"}],\"message\":\"restore verification completed\",\"technicalStatus\":\"VERIFIED\",\"businessVerification\":{\"status\":\"NOT_APPLIED\",\"checkedRuleCount\":0,\"failedRuleCount\":0,\"ruleResults\":[]},\"cleanupStatus\":\"COMPLETED\"}",
+  "createdAt": "2026-12-06T07:47:14.885968"
+}

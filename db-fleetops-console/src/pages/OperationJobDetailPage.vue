@@ -192,15 +192,15 @@ onMounted(() => {
             </el-tab-pane>
           </el-tabs>
           <section v-if="job.jobType === 'BACKUP'" class="section-stack">
-            <h3>이 백업의 복원 검증</h3>
+            <h3>백업 검증 결과</h3>
             <p>위 시작 위치는 덤프 이후 로그를 재생할 위치입니다. 아래 결과는 이 작업의 덤프를 복원해 검사한 결과이며, 특정 사고 시점까지 로그를 재생한 결과와는 구분합니다.</p>
             <el-alert v-if="verificationError" type="info" :closable="false"
-              title="이 작업의 복원 검증 결과를 조회하지 못했습니다." :description="verificationError" />
+              title="이 작업의 백업 검증 결과를 조회하지 못했습니다." :description="verificationError" />
             <template v-if="verification">
               <el-descriptions :column="2" border>
                 <el-descriptions-item label="검증 번호">{{ verification.id }}</el-descriptions-item>
-                <el-descriptions-item label="백업 / 복원 검증 Task">{{ verification.backupTaskId }} / {{ verification.restoreVerifyTaskId }}</el-descriptions-item>
-                <el-descriptions-item label="기본 복원 검증">{{ operationalLabel(verification.technicalStatus ?? verification.status) }}</el-descriptions-item>
+                <el-descriptions-item label="백업 작업 / 검증 작업">{{ verification.backupTaskId }} / {{ verification.restoreVerifyTaskId }}</el-descriptions-item>
+                <el-descriptions-item label="백업 복원 검사">{{ operationalLabel(verification.technicalStatus ?? verification.status) }}</el-descriptions-item>
                 <el-descriptions-item label="업무 정합성">{{ operationalLabel(verification.businessVerification?.status ?? 'NOT_APPLIED') }}</el-descriptions-item>
                 <el-descriptions-item label="검사한 행 수">{{ verification.totalRowCount }}</el-descriptions-item>
                 <el-descriptions-item label="검증 기준">{{ verification.businessVerification?.profileKey ?? '미지정' }}</el-descriptions-item>

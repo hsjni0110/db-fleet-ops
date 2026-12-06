@@ -44,10 +44,12 @@ const emit = defineEmits<{
   ];
   lookupJob: [jobId: string];
   refreshProfiles: [];
+  startRecovery: [databaseId: number];
+  recoverySelected: [selected: boolean];
 }>();
 
-const jobTypes = ["BACKUP", "CONFIGURATION_CHECK", "CONFIGURATION_APPLY"] as const;
-const jobTypeOptions = jobTypes.map((value) => ({ label: operationalLabel(value), value }));
+const jobTypes = ["BACKUP", "RECOVERY", "CONFIGURATION_CHECK", "CONFIGURATION_APPLY"] as const;
+const jobTypeOptions = jobTypes.map((value) => ({ label: value === "RECOVERY" ? "복구" : operationalLabel(value), value }));
 const selectedJobType = ref<(typeof jobTypes)[number]>("BACKUP");
 
 const jobForm = reactive<OperationJobFormState>({
@@ -57,6 +59,13 @@ const jobForm = reactive<OperationJobFormState>({
   requestedBy: "local-user",
   parametersText: "",
 });
+
+const eligibleDatabases = computed(() => selectedJobType.value === "RECOVERY"
+  ? props.activeDatabases.filter(database => database.engine === "MYSQL") : props.activeDatabases);
+watch(eligibleDatabases, databases => {
+  if (!databases.some(database => database.id === jobForm.databaseId)) jobForm.databaseId = databases[0]?.id ?? null;
+}, { immediate: true });
+watch(selectedJobType, value => emit("recoverySelected", value === "RECOVERY"));
 
 const activeProfiles = computed(() => {
   return props.profiles.filter((profile) => profile.status === "ACTIVE");
@@ -108,6 +117,10 @@ function buildApplyParametersText(profile: ConfigurationProfileResponse | undefi
 }
 
 function submitOperationJob() {
+  if (selectedJobType.value === "RECOVERY") {
+    if (jobForm.databaseId && eligibleDatabases.value.some(database => database.id === jobForm.databaseId)) emit("startRecovery", jobForm.databaseId);
+    return;
+  }
   if (selectedJobType.value === "BACKUP") {
     emit("createOperationJob", selectedJobType.value, jobForm.databaseId, {
       reason: jobForm.reason,
@@ -148,15 +161,6 @@ function submitOperationJob() {
 }
 
 watch(
-  () => props.activeDatabases,
-  (activeDatabases) => {
-    if (!jobForm.databaseId && activeDatabases.length > 0) {
-      jobForm.databaseId = activeDatabases[0].id;
-    }
-  },
-);
-
-watch(
   activeProfiles,
   (profiles) => {
     if (!jobForm.profileId && profiles.length > 0) {
@@ -191,10 +195,10 @@ watch(
             class="full-width"
             placeholder="데이터베이스 선택"
             :loading="loadingDatabases"
-            :disabled="activeDatabases.length === 0"
+            :disabled="eligibleDatabases.length === 0"
           >
             <el-option
-              v-for="database in activeDatabases"
+              v-for="database in eligibleDatabases"
               :key="database.id"
               :label="`${database.name} (#${database.id})`"
               :value="database.id"
@@ -219,11 +223,11 @@ watch(
           </el-select>
         </el-form-item>
 
-        <el-form-item label="요청자" required>
+        <el-form-item v-if="selectedJobType !== 'RECOVERY'" label="요청자" required>
           <el-input v-model="jobForm.requestedBy" placeholder="local-user" />
         </el-form-item>
 
-        <el-form-item label="작업 사유" required>
+        <el-form-item v-if="selectedJobType !== 'RECOVERY'" label="작업 사유" required>
           <el-input
             v-model="jobForm.reason"
             placeholder="예: 정기 백업"
@@ -260,14 +264,15 @@ watch(
           type="primary"
           :icon="Plus"
           :loading="creatingJob"
-          :disabled="activeDatabases.length === 0 || (isConfigurationJob && !activeProfiles.length)"
+          :disabled="eligibleDatabases.length === 0 || (isConfigurationJob && !activeProfiles.length)"
           @click="submitOperationJob"
         >
-          {{ operationalLabel(selectedJobType) }} 요청
+          {{ selectedJobType === "RECOVERY" ? "복구 계획" : `${operationalLabel(selectedJobType)} 요청` }}
         </el-button>
       </div>
     </el-form>
     <OperationJobLookup
+      v-if="selectedJobType !== 'RECOVERY'"
       :looking-up-job="lookingUpJob"
       @lookup-job="emit('lookupJob', $event)"
     />

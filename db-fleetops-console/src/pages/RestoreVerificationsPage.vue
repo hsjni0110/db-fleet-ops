@@ -148,7 +148,7 @@ async function lookupByJobId() {
   try {
     selectedVerification.value = await getRestoreVerificationByJobId(normalizedJobId);
     selectedDatabaseId.value = selectedVerification.value.databaseId;
-    ElMessage.success(`작업 #${normalizedJobId} 복원 검증을 조회했습니다.`);
+    ElMessage.success(`작업 #${normalizedJobId} 백업 검증을 조회했습니다.`);
   } catch (error) {
     selectedVerification.value = null;
     lookupError.value = getApiErrorMessage(error);
@@ -172,7 +172,7 @@ async function lookupByVerificationId() {
   try {
     selectedVerification.value = await getRestoreVerification(normalizedVerificationId);
     selectedDatabaseId.value = selectedVerification.value.databaseId;
-    ElMessage.success(`복원 검증 #${normalizedVerificationId} 상세를 조회했습니다.`);
+    ElMessage.success(`백업 검증 #${normalizedVerificationId} 상세를 조회했습니다.`);
   } catch (error) {
     selectedVerification.value = null;
     lookupError.value = getApiErrorMessage(error);
@@ -204,7 +204,7 @@ onMounted(async () => {
       <template #header>
         <div class="card-header">
           <div>
-            <span>검증 결과 조회</span>
+            <span>백업 검증 결과</span>
           </div>
 
           <div class="card-actions">
@@ -229,6 +229,7 @@ onMounted(async () => {
         :closable="false"
       />
 
+      <p>백업 복원 검사 · 테이블·행 수·업무 규칙 검증</p>
       <el-form label-position="top" @submit.prevent>
         <div class="detail-summary-grid">
           <el-form-item label="대상 데이터베이스">
@@ -295,7 +296,7 @@ onMounted(async () => {
         show-icon
         :closable="false"
       >
-        <template #title>최근 복원 검증 조회 실패</template>
+        <template #title>최근 백업 검증 조회 실패</template>
         <p>{{ latestError }}</p>
       </el-alert>
 
@@ -306,7 +307,7 @@ onMounted(async () => {
         show-icon
         :closable="false"
       >
-        <template #title>복원 검증 조회 실패</template>
+        <template #title>백업 검증 조회 실패</template>
         <p>{{ lookupError }}</p>
       </el-alert>
 
@@ -320,7 +321,7 @@ onMounted(async () => {
       <template #header>
         <div class="card-header">
           <div>
-            <span>복원 검증 #{{ selectedVerification.id }}</span>
+            <span>백업 검증 #{{ selectedVerification.id }}</span>
             <span class="record-context">
               작업 #{{ selectedVerification.operationJobId }} /
               DB #{{ selectedVerification.databaseId }}
@@ -391,8 +392,8 @@ onMounted(async () => {
       >
         <div v-if="selectedVerification.technicalStatus" class="metric-card">
           <span class="metric-label">
-            기본 복원 검증
-            <FieldHelp label="기본 복원 검증" text="백업을 임시 데이터베이스에 복원한 후 필수 테이블과 설정된 행 수 조회 확인." />
+            백업 복원 검사
+            <FieldHelp label="백업 복원 검사" text="백업을 임시 데이터베이스에 복원한 후 필수 테이블과 설정된 행 수 조회 확인." />
           </span>
           <el-tag :type="getPhaseStatusTagType(selectedVerification.technicalStatus)" effect="light">
             {{ operationalLabel(selectedVerification.technicalStatus) }}
@@ -416,7 +417,7 @@ onMounted(async () => {
         <div v-if="selectedVerification.cleanupStatus" class="metric-card">
           <span class="metric-label">
             임시 데이터베이스 정리
-            <FieldHelp label="임시 데이터베이스 정리" text="복원 검증에 사용한 임시 데이터베이스 삭제 결과." />
+            <FieldHelp label="임시 데이터베이스 정리" text="백업 검증에 사용한 임시 데이터베이스 삭제 결과." />
           </span>
           <el-tag :type="getPhaseStatusTagType(selectedVerification.cleanupStatus)" effect="light">
             {{ operationalLabel(selectedVerification.cleanupStatus) }}
@@ -527,7 +528,7 @@ onMounted(async () => {
       v-else-if="activeDatabases.length && !loadingLatest && !loadingJobLookup && !loadingVerificationLookup && !latestError && !lookupError && !databasesError"
       shadow="never"
     >
-      <el-empty description="조회된 복원 검증 결과 없음" />
+      <el-empty description="조회된 백업 검증 결과 없음" />
     </el-card>
   </section>
 </template>

@@ -30,6 +30,7 @@ import type {
 } from "../types";
 
 const router = useRouter();
+const recoverySelected = ref(false);
 
 const databases = ref<DatabaseInstanceSummary[]>([]);
 const profiles = ref<ConfigurationProfileResponse[]>([]);
@@ -280,9 +281,12 @@ onMounted(() => {
         @create-operation-job="submitOperationJob"
         @lookup-job="lookupJob"
         @refresh-profiles="loadProfiles"
+        @start-recovery="router.push(`/jobs/recovery/${$event}`)"
+        @recovery-selected="recoverySelected = $event"
       />
 
       <OperationJobTable
+        v-if="!recoverySelected"
         :jobs="jobs"
         :databases="databases"
         @refresh-job="refreshJob"

@@ -26,13 +26,14 @@ type MySQLDumpRequest struct {
 }
 
 type MySQLDumpResult struct {
-	Status         string          `json:"status"`
-	BackupFile     string          `json:"backupFile"`
-	FileSizeBytes  int64           `json:"fileSizeBytes"`
-	ChecksumSHA256 string          `json:"checksumSha256"`
-	CreatedAt      string          `json:"createdAt"`
-	Message        string          `json:"message"`
-	BinlogPosition *BinlogPosition `json:"binlogPosition,omitempty"`
+	SourceServerUUID string          `json:"sourceServerUuid,omitempty"`
+	Status           string          `json:"status"`
+	BackupFile       string          `json:"backupFile"`
+	FileSizeBytes    int64           `json:"fileSizeBytes"`
+	ChecksumSHA256   string          `json:"checksumSha256"`
+	CreatedAt        string          `json:"createdAt"`
+	Message          string          `json:"message"`
+	BinlogPosition   *BinlogPosition `json:"binlogPosition,omitempty"`
 }
 
 type BinlogPosition struct {
@@ -96,6 +97,17 @@ func (r *MySQLDumpRunner) Run(
 	}
 
 	defer os.Remove(defaultsFile)
+	var serverUUID string
+	if r.captureBinlogPosition {
+		value, err := exec.CommandContext(ctx, "mysql", "--defaults-extra-file="+defaultsFile, "--batch", "--skip-column-names", "-e", "SELECT @@server_uuid").Output()
+		if err != nil {
+			return MySQLDumpResult{}, fmt.Errorf("backup source UUID query failed")
+		}
+		serverUUID = strings.TrimSpace(string(value))
+		if !regexp.MustCompile(`^[a-fA-F0-9-]{36}$`).MatchString(serverUUID) {
+			return MySQLDumpResult{}, fmt.Errorf("invalid backup source UUID")
+		}
+	}
 
 	outputFile, err :=
 		os.Create(backupFile)
@@ -145,13 +157,14 @@ func (r *MySQLDumpRunner) Run(
 	}
 
 	return MySQLDumpResult{
-		Status:         "VERIFIED",
-		BackupFile:     backupFile,
-		FileSizeBytes:  verificationResult.FileSizeBytes,
-		ChecksumSHA256: verificationResult.ChecksumSHA256,
-		CreatedAt:      time.Now().Format(time.RFC3339),
-		Message:        verificationResult.Message,
-		BinlogPosition: position,
+		Status:           "VERIFIED",
+		SourceServerUUID: serverUUID,
+		BackupFile:       backupFile,
+		FileSizeBytes:    verificationResult.FileSizeBytes,
+		ChecksumSHA256:   verificationResult.ChecksumSHA256,
+		CreatedAt:        time.Now().Format(time.RFC3339),
+		Message:          verificationResult.Message,
+		BinlogPosition:   position,
 	}, nil
 }
 

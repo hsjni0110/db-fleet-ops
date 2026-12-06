@@ -70,3 +70,8 @@ __pycache__/
 /output/playwright/coupon-agents-overlap.png
 /output/playwright/coupon-job-16.png
 /output/playwright/docs-experiments-coupon-20261205-fault-captured-fault-jobs.png
+
+### Recovery deployment metadata backup ###
+
+
+/output/recovery-deployment/metadata-before.sql
