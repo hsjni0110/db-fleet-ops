@@ -2,6 +2,7 @@
 """Read-only evidence export for a deployed recovery. No source or candidate mutations."""
 import argparse
 import json
+from datetime import datetime, timezone
 import urllib.request
 from pathlib import Path
 
@@ -20,6 +21,9 @@ def get(path):
 run = get(f'/api/v1/database-instances/{args.database}/recoveries/{args.run}')
 plan = json.loads(run['planJson'])
 evidence = {
+    'capturedAt': datetime.now(timezone.utc).isoformat(),
+    'registeredRules': get(f'/api/v1/database-instances/{args.database}/recovery-rules'),
+    'backupVerification': get(f'/api/v1/jobs/{plan["backupSource"]["jobId"]}/restore-verification'),
     'database': get(f'/api/v1/database-instances/{args.database}'),
     'run': run,
     'job': get(f'/api/v1/jobs/{run["jobId"]}'),

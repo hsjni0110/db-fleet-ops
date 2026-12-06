@@ -8,6 +8,7 @@ export interface RecoveryPlan {
   purpose: RecoveryPurpose; incidentAt: string; requestId: string; approvalToken?: string;
   backup: { jobId: number; label: string; verification: string }; rangeFrom: string; rangeTo: string;
   continuity: boolean; logFile: string; blockers: string[]; expectations: Record<string, string>;
+  backupSource?: { tables: Record<string, number>; rules: Array<{code: string; name: string; query: string}> };
   schema: string; excludedTransactions: string[];
   transactions: Array<{ id: string; requestId: string; kind: string; at: string; tables: string; changes: number; start: number; end: number }>;
 }

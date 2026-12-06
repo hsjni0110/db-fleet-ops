@@ -458,7 +458,7 @@ func (r Runner) Execute(ctx context.Context, req Request) (map[string]any, error
 				return nil, err
 			}
 		}
-		if _, err = mysql(ctx, name, req.Schema, "SET GLOBAL super_read_only=ON", nil); err != nil {
+		if _, err = mysql(ctx, name, req.Schema, "DROP USER IF EXISTS 'fleetops_recovery_check'@'localhost'; CREATE USER 'fleetops_recovery_check'@'localhost'; GRANT SELECT ON "+quote(req.Schema)+".* TO 'fleetops_recovery_check'@'localhost'; SET GLOBAL super_read_only=ON", nil); err != nil {
 			return nil, err
 		}
 	case "verify":
@@ -516,25 +516,48 @@ func verify(ctx context.Context, name string, req Request) (map[string]any, erro
 		}
 	}
 	for _, rule := range req.Backup.Rules {
-		query := strings.TrimSpace(rule.Query)
-		if !strings.HasPrefix(strings.ToUpper(query), "SELECT ") || strings.Contains(query, ";") {
-			return nil, fmt.Errorf("업무 검증 SELECT 규칙 오류")
+		value, ruleErr := verifyRule(ctx, name, req.Schema, rule)
+		check := map[string]any{"key": "rule:" + rule.Code, "label": rule.Name, "actual": value}
+		if ruleErr != nil {
+			check["error"] = ruleErr.Error()
+			check["actual"] = nil
 		}
-		timeout := rule.TimeoutMillis
-		if timeout <= 0 || timeout > 30000 {
-			timeout = 5000
-		}
-		output, err := mysql(ctx, name, req.Schema, fmt.Sprintf("SET SESSION MAX_EXECUTION_TIME=%d; %s", timeout, query), nil)
-		if err != nil {
-			return nil, fmt.Errorf("업무 검증 실행 오류: %s", rule.Code)
-		}
-		value := strings.TrimSpace(string(output))
-		if _, err = strconv.ParseInt(value, 10, 64); err != nil {
-			return nil, fmt.Errorf("업무 검증 결과 형식 오류")
-		}
-		checks = append(checks, map[string]any{"key": "rule:" + rule.Code, "label": rule.Name, "actual": value})
+		checks = append(checks, check)
 	}
 	checks = append(checks, map[string]any{"key": "technical", "label": "테이블 무결성", "actual": "통과"})
 	encoded, _ := json.Marshal(map[string]any{"identity": string(identity), "data": snapshots})
 	return map[string]any{"candidateId": req.CandidateID, "fingerprint": hash(encoded), "checks": checks}, nil
+}
+
+var countQuery = regexp.MustCompile(`(?is)^SELECT\s+COUNT\s*\(`)
+var unsafeQuery = regexp.MustCompile(`(?is);|--|#|/\*|\b(INTO|OUTFILE|DUMPFILE|LOAD_FILE|SLEEP|BENCHMARK|GET_LOCK|RELEASE_LOCK|FOR\s+UPDATE|LOCK\s+IN)\b`)
+
+func validateRuleQuery(query string) error {
+	if len(query) > 8000 || !countQuery.MatchString(strings.TrimSpace(query)) || unsafeQuery.MatchString(query) {
+		return fmt.Errorf("SELECT COUNT(*) 단일 쿼리 필요")
+	}
+	return nil
+}
+func verifyRule(ctx context.Context, name, schema string, rule Rule) (string, error) {
+	query := strings.TrimSpace(rule.Query)
+	if err := validateRuleQuery(query); err != nil {
+		return "", err
+	}
+	timeout := rule.TimeoutMillis
+	if timeout <= 0 || timeout > 30000 {
+		timeout = 5000
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout+1000)*time.Millisecond)
+	defer cancel()
+	statement := fmt.Sprintf("SET SESSION MAX_EXECUTION_TIME=%d; START TRANSACTION READ ONLY; %s; ROLLBACK", timeout, query)
+	output, err := docker(ctx, nil, "exec", name, "mysql", "-ufleetops_recovery_check", "--batch", "--skip-column-names", "--binary-mode", schema, "-e", statement)
+	if err != nil {
+		return "", fmt.Errorf("규칙 SQL 실행 실패. 구문, 테이블, 컬럼 및 실행 시간 확인 필요")
+	}
+	value := strings.TrimSpace(string(output))
+	count, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || count < 0 {
+		return "", fmt.Errorf("0 이상 정수 한 개 반환 필요")
+	}
+	return value, nil
 }

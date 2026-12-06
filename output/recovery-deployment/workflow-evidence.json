@@ -1,4 +1,64 @@
 {
+  "capturedAt": "2026-12-06T08:23:04.160491+00:00",
+  "registeredRules": [
+    {
+      "id": "ec3320d5-b6d9-4efc-99b1-0083ec83ae63",
+      "name": "음수 주문 금액",
+      "query": "SELECT COUNT(*) FROM orders WHERE amount < 0"
+    }
+  ],
+  "backupVerification": {
+    "id": 19,
+    "operationJobId": 31,
+    "backupTaskId": 42,
+    "restoreVerifyTaskId": 43,
+    "databaseId": 1,
+    "sourceDatabaseName": "orders",
+    "backupFile": "/var/lib/db-fleet-agent/backups/orders-20261206-164720.sql",
+    "temporaryDatabaseName": "restore_verify_orders_31_20261206_164721",
+    "status": "VERIFIED",
+    "restoredTableCount": 2,
+    "checkedTableCount": 2,
+    "totalRowCount": 4,
+    "errorCode": null,
+    "errorMessage": null,
+    "startedAt": "2026-12-06T16:47:26.075858",
+    "completedAt": "2026-12-06T16:47:26.07589",
+    "createdAt": "2026-12-06T16:47:26.075849",
+    "items": [
+      {
+        "id": 37,
+        "verificationId": 19,
+        "tableName": "order_items",
+        "existsInRestoredDb": true,
+        "rowCount": 2,
+        "status": "VERIFIED",
+        "message": "table verified",
+        "createdAt": "2026-12-06T16:47:26.077557"
+      },
+      {
+        "id": 38,
+        "verificationId": 19,
+        "tableName": "orders",
+        "existsInRestoredDb": true,
+        "rowCount": 2,
+        "status": "VERIFIED",
+        "message": "table verified",
+        "createdAt": "2026-12-06T16:47:26.078591"
+      }
+    ],
+    "technicalStatus": "VERIFIED",
+    "cleanupStatus": "COMPLETED",
+    "cleanupErrorCode": null,
+    "cleanupErrorMessage": null,
+    "businessVerification": {
+      "profileKey": null,
+      "status": "NOT_APPLIED",
+      "checkedRuleCount": 0,
+      "failedRuleCount": 0,
+      "ruleResults": []
+    }
+  },
   "database": {
     "id": 1,
     "name": "target-mysql",
@@ -15,21 +75,22 @@
     "businessVerificationProfileKey": null
   },
   "run": {
-    "id": 2,
+    "id": 3,
     "version": 4,
     "databaseId": 1,
     "agentId": 1,
-    "jobId": 38,
+    "jobId": 53,
     "purpose": "INSPECT",
     "status": "PASSED",
-    "candidateId": "7e94999f-60fc-4236-9f10-56838805953f",
-    "candidateVersion": "e25969173a768622078813fd7e9a0059ef18ae8682943435a0b6f5fb04e3193d",
-    "createdAt": "2026-12-06T08:00:11.141643Z",
-    "summary": "필수 검증 통과 · 계획 기대값 일치",
-    "planJson": "{\"archiveId\":\"archive-640214071\",\"backup\":{\"jobId\":31,\"label\":\"백업 #31\",\"verification\":\"백업 검증 통과\"},\"backupSource\":{\"sourceServerUuid\":\"9837356a-7b78-11f1-a04f-f2afe9799250\",\"rules\":[],\"jobId\":31,\"taskId\":42,\"file\":\"/var/lib/db-fleet-agent/backups/orders-20261206-164720.sql\",\"checksum\":\"cc83da8fc53f722d9daefa3b2ca101c0ea425b7bfa94ea217019ad205414a33b\",\"createdAt\":\"2026-12-06T16:47:20+09:00\",\"position\":{\"file\":\"binlog.000017\",\"position\":4555},\"tables\":{\"order_items\":2,\"orders\":2}},\"blockers\":[],\"continuity\":true,\"excludedTransactions\":[],\"expectations\":{\"rows:order_items\":\"2\",\"rows:orders\":\"2\",\"technical\":\"통과\"},\"incidentAt\":\"2026-12-06T07:48:40.673Z\",\"logFile\":\"binlog.000017\",\"purpose\":\"INSPECT\",\"rangeFrom\":\"2026-12-06T16:47:20+09:00\",\"rangeTo\":\"2026-12-06T07:57:55.155675887Z\",\"ranges\":[],\"requestId\":\"\",\"schema\":\"orders\",\"serverUuid\":\"9837356a-7b78-11f1-a04f-f2afe9799250\",\"supportedPurposes\":[\"INSPECT\",\"RESUME_SERVICE\"],\"transactions\":[]}",
+    "candidateId": "07cfcad5-c409-47e1-b404-9cdf3f0a8a19",
+    "candidateVersion": "6c394d6e86e05c312063f7a80f44559453bd3e7b4f00e31e43c852d5f14616f5",
+    "createdAt": "2026-12-06T08:22:34.400371Z",
+    "summary": "필수 검증 통과. 계획 기대값 일치",
+    "planJson": "{\"archiveId\":\"archive-27746967\",\"backup\":{\"jobId\":31,\"label\":\"백업 #31\",\"verification\":\"백업 검증 통과\"},\"backupSource\":{\"sourceServerUuid\":\"9837356a-7b78-11f1-a04f-f2afe9799250\",\"rules\":[{\"code\":\"custom:ec3320d5-b6d9-4efc-99b1-0083ec83ae63\",\"name\":\"음수 주문 금액\",\"query\":\"SELECT COUNT(*) FROM orders WHERE amount < 0\",\"timeoutMillis\":5000}],\"jobId\":31,\"taskId\":42,\"file\":\"/var/lib/db-fleet-agent/backups/orders-20261206-164720.sql\",\"checksum\":\"cc83da8fc53f722d9daefa3b2ca101c0ea425b7bfa94ea217019ad205414a33b\",\"createdAt\":\"2026-12-06T16:47:20+09:00\",\"position\":{\"file\":\"binlog.000017\",\"position\":4555},\"tables\":{\"order_items\":2,\"orders\":2}},\"blockers\":[],\"continuity\":true,\"excludedTransactions\":[],\"expectations\":{\"rows:order_items\":\"2\",\"rows:orders\":\"2\",\"rule:custom:ec3320d5-b6d9-4efc-99b1-0083ec83ae63\":\"0\",\"technical\":\"통과\"},\"incidentAt\":\"2026-12-06T07:48:40.673Z\",\"logFile\":\"binlog.000017\",\"purpose\":\"INSPECT\",\"rangeFrom\":\"2026-12-06T16:47:20+09:00\",\"rangeTo\":\"2026-12-06T08:21:31.318977074Z\",\"ranges\":[],\"requestId\":\"\",\"schema\":\"orders\",\"serverUuid\":\"9837356a-7b78-11f1-a04f-f2afe9799250\",\"supportedPurposes\":[\"INSPECT\",\"RESUME_SERVICE\"],\"transactions\":[]}",
     "expectations": {
       "rows:orders": "2",
       "rows:order_items": "2",
+      "rule:custom:ec3320d5-b6d9-4efc-99b1-0083ec83ae63": "0",
       "technical": "통과"
     },
     "results": [
@@ -50,6 +111,14 @@
         "message": "일치"
       },
       {
+        "checkKey": "rule:custom:ec3320d5-b6d9-4efc-99b1-0083ec83ae63",
+        "label": "음수 주문 금액",
+        "expectedValue": "0",
+        "actualValue": "0",
+        "status": "PASSED",
+        "message": "일치"
+      },
+      {
         "checkKey": "technical",
         "label": "테이블 무결성",
         "expectedValue": "통과",
@@ -60,7 +129,7 @@
     ]
   },
   "job": {
-    "jobId": 38,
+    "jobId": 53,
     "jobType": "RECOVERY",
     "status": "SUCCEEDED",
     "targetDatabaseId": 1,
@@ -68,13 +137,13 @@
     "retryCount": 0,
     "maxRetryCount": 3,
     "leaseOwner": "compose-worker-1",
-    "leaseUntil": "2026-12-06T08:01:15.840197",
-    "availableAt": "2026-12-06T08:00:11.222479",
-    "startedAt": "2026-12-06T08:00:15.840197",
-    "finishedAt": "2026-12-06T08:00:37.601458",
+    "leaseUntil": "2026-12-06T08:23:36.5288",
+    "availableAt": "2026-12-06T08:22:34.434413",
+    "startedAt": "2026-12-06T08:22:36.5288",
+    "finishedAt": "2026-12-06T08:22:58.45034",
     "resultCode": "SUCCESS",
-    "resultMessage": "필수 검증 통과 · 계획 기대값 일치",
-    "createdAt": "2026-12-06T08:00:11.222479"
+    "resultMessage": "필수 검증 통과. 계획 기대값 일치",
+    "createdAt": "2026-12-06T08:22:34.434413"
   },
   "backupJob": {
     "jobId": 31,

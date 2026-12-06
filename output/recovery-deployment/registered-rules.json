@@ -1,0 +1,7 @@
+[
+  {
+    "id": "ec3320d5-b6d9-4efc-99b1-0083ec83ae63",
+    "name": "음수 주문 금액",
+    "query": "SELECT COUNT(*) FROM orders WHERE amount < 0"
+  }
+]

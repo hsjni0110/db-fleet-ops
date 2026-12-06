@@ -1,0 +1,55 @@
+{
+  "capturedAt": "2026-12-06T08:23:46.326900+00:00",
+  "runId": 3,
+  "candidateId": "07cfcad5-c409-47e1-b404-9cdf3f0a8a19",
+  "checks": [
+    {
+      "sql": "SELECT @@server_uuid, @@super_read_only",
+      "exitCode": 0,
+      "output": "363f2065-f14e-11f1-aabd-6398d2542de7\t1",
+      "error": ""
+    },
+    {
+      "sql": "SELECT COUNT(*) FROM orders",
+      "exitCode": 0,
+      "output": "2",
+      "error": ""
+    },
+    {
+      "sql": "SELECT COUNT(*) FROM order_items",
+      "exitCode": 0,
+      "output": "2",
+      "error": ""
+    },
+    {
+      "sql": "CHECK TABLE orders",
+      "exitCode": 0,
+      "output": "orders.orders\tcheck\tstatus\tOK",
+      "error": ""
+    },
+    {
+      "sql": "CHECK TABLE order_items",
+      "exitCode": 0,
+      "output": "orders.order_items\tcheck\tstatus\tOK",
+      "error": ""
+    },
+    {
+      "sql": "SELECT COUNT(*) FROM orders WHERE amount < 0",
+      "exitCode": 0,
+      "output": "0",
+      "error": ""
+    },
+    {
+      "sql": "SHOW GRANTS FOR CURRENT_USER",
+      "exitCode": 0,
+      "output": "GRANT USAGE ON *.* TO `fleetops_recovery_check`@`localhost`\nGRANT SELECT ON `orders`.* TO `fleetops_recovery_check`@`localhost`",
+      "error": ""
+    },
+    {
+      "sql": "UPDATE orders SET amount=amount WHERE 1=0",
+      "exitCode": 1,
+      "output": "",
+      "error": "ERROR 1290 (HY000) at line 1: The MySQL server is running with the --read-only option so it cannot execute this statement"
+    }
+  ]
+}

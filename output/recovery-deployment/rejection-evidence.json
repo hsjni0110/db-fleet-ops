@@ -1,0 +1,40 @@
+{
+  "runId": 3,
+  "sourceDataUnchanged": true,
+  "sourceSHA256": "e6cf82d0a894b015d0f997304d8b890ea2fe2b26e3dddcc1918e9463adb6d6e7",
+  "requests": [
+    {
+      "action": "reverify",
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "데이터 불일치 · 계획 수정 후 재복구 필요",
+        "instance": "/api/v1/database-instances/1/recoveries/3/reverify"
+      }
+    },
+    {
+      "action": "approve",
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "전환 승인 대상 아님",
+        "instance": "/api/v1/database-instances/1/recoveries/3/approve"
+      }
+    },
+    {
+      "action": "switch",
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "전환 차단 · 현재 인스턴스 검증·승인 필요",
+        "instance": "/api/v1/database-instances/1/recoveries/3/switch"
+      }
+    }
+  ]
+}

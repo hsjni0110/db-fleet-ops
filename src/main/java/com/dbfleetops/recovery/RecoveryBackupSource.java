@@ -15,11 +15,13 @@ public class RecoveryBackupSource {
     private final BackupRestoreVerificationItemRepository items;
     private final TaskStore tasks;
     private final ObjectMapper json;
+    private final RecoveryRules rules;
     private final com.dbfleetops.database.infra.ManagedDatabaseRepository databases;
     public RecoveryBackupSource(BackupRestoreVerificationRepository verifications,
-            BackupRestoreVerificationItemRepository items,TaskStore tasks,ObjectMapper json,com.dbfleetops.database.infra.ManagedDatabaseRepository databases) {
-        this.verifications=verifications;this.items=items;this.tasks=tasks;this.json=json;this.databases=databases;
+            BackupRestoreVerificationItemRepository items,TaskStore tasks,ObjectMapper json,com.dbfleetops.database.infra.ManagedDatabaseRepository databases,RecoveryRules rules) {
+        this.verifications=verifications;this.items=items;this.tasks=tasks;this.json=json;this.databases=databases;this.rules=rules;
     }
+    public boolean rulesMatch(Long databaseId,com.fasterxml.jackson.databind.JsonNode saved) { return rules.matches(databaseId,saved); }
     public ObjectNode latest(Long databaseId,Long agentId) {
         var current=databases.findById(databaseId).orElseThrow();
         for(var verified:verifications.findByDatabaseIdAndStatusOrderByCreatedAtDesc(databaseId,BackupRestoreVerificationStatus.VERIFIED)) {
@@ -38,7 +40,9 @@ public class RecoveryBackupSource {
                         .put("sourceServerUuid",result.path("sourceServerUuid").asText()).put("checksum",result.path("checksumSha256").asText()).put("createdAt",result.path("createdAt").asText());
                 backup.set("position",result.path("binlogPosition"));
                 var validationTask=tasks.findById(verified.getRestoreVerifyTaskId()).orElseThrow();
-                backup.set("rules",json.readTree(validationTask.getParametersJson()).path("businessRules"));
+                var combined=backup.putArray("rules");
+                for(var rule:json.readTree(validationTask.getParametersJson()).path("businessRules")) combined.add(rule);
+                for(var rule:rules.snapshot(databaseId)) combined.add(json.valueToTree(rule));
                 var tables=backup.putObject("tables");
                 for(var item:items.findByVerificationIdOrderByTableNameAsc(verified.getId())) {
                     state(item.getRowCount()!=null,"백업 테이블 행 수 검증 필요");

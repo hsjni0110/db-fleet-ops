@@ -65,4 +65,12 @@ class RecoveryRunTest {
         run.finishApproval(run.getCandidateId(),"v2",checks("10002"));
         assertThat(run.getStatus()).isEqualTo("STALE");
     }
+    @Test void ruleExecutionErrorKeepsSuccessfulTechnicalChecks() {
+        var run=new RecoveryRun(1L,"INSPECT","{}",Map.of("technical","통과","rule:custom:id","0"));
+        run.start();run.verifying();
+        run.complete(run.getCandidateId(),"hash",List.of(new RecoveryRun.Check("technical","테이블 무결성","통과",null),new RecoveryRun.Check("rule:custom:id","금액 검사",null,"컬럼 확인 필요")));
+        assertThat(run.getStatus()).isEqualTo("CHECK_ERROR");
+        assertThat(run.getSummary()).contains("금액 검사", "컬럼 확인 필요");
+        assertThat(run.getResults()).hasSize(2);
+    }
 }

@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import RecoveryRuleEditor from '../components/RecoveryRuleEditor.vue';
 import { getApiErrorMessage, getDatabaseInstance } from '../api';
-import { createRecovery, getRecovery, getRecoveryCatalog, getRecoveries, previewRecovery, recoveryAction } from '../api/recoveryApi';
+import { createRecovery, getRecovery, getRecoveryCatalog, previewRecovery, recoveryAction } from '../api/recoveryApi';
 import type { RecoveryCatalog, RecoveryPlan, RecoveryPurpose, RecoveryRun } from '../api/recoveryApi';
 const props=withDefaults(defineProps<{ verificationOnly?: boolean }>(), { verificationOnly: false });
 const route=useRoute(), router=useRouter();
 const db=Number(route.params.databaseId);
 const name=ref('데이터베이스'), catalog=ref<RecoveryCatalog|null>(null), plan=ref<RecoveryPlan|null>(null), run=ref<RecoveryRun|null>(null);
-const history=ref<RecoveryRun[]>([]), purpose=ref<RecoveryPurpose>('INSPECT'), incidentAt=ref(''), excluded=ref<string[]>([]);
+const purpose=ref<RecoveryPurpose>('INSPECT'), incidentAt=ref(''), excluded=ref<string[]>([]);
+const rulesDirty=ref(false);
+function rulesChanged() { plan.value=null; confirmed.value=false; }
 const busy=ref(false), loading=ref(true), error=ref(''), confirmed=ref(false), reviewing=ref(false);
 const choices: Array<{value: RecoveryPurpose; title: string; description: string}>=[
   {value:'INSPECT',title:'오류 이전 데이터 확인',description:'별도 DB에 복구. 원본 DB 변경 없음.'},
@@ -18,11 +21,14 @@ const choices: Array<{value: RecoveryPurpose; title: string; description: string
 const running=computed(()=>!!run.value && ['RESTORING','REPLAYING','VERIFYING','APPROVING'].includes(run.value.status));
 const step=computed(()=>props.verificationOnly?2:reviewing.value || !run.value || run.value.status==='PLANNED'?0:running.value?1:2);
 const visiblePlan=computed(()=>reviewing.value || !run.value?plan.value:JSON.parse(run.value.planJson) as RecoveryPlan);
+const verificationMethod=(key: string)=>key.startsWith('rows:')?'SELECT COUNT(*)':key==='technical'?'CHECK TABLE':key.startsWith('rule:')?'등록 SQL':'계획 기준 비교';
 const progress=computed(()=>run.value?.status==='RESTORING'?0:run.value?.status==='REPLAYING'?1:2);
 const success=computed(()=>['PASSED','APPROVED'].includes(run.value?.status??''));
 const time=(value?: string)=>value?new Date(value).toLocaleString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,fractionalSecondDigits:3}):'확인되지 않음';
 const purposeName=(value: string)=>choices.find(c=>c.value===value)?.title??value;
-const stateName=(value: string)=>({PLANNED:'계획 확인',RESTORING:'백업 복원 중',REPLAYING:'binlog 재생 중',APPROVING:'전환 승인 검증 중',VERIFYING:'데이터 검증 중',PASSED:'검증 통과',APPROVED:'전환 승인됨',DATA_FAILED:'데이터 불일치',CHECK_ERROR:'검증 실행 오류',EXECUTION_FAILED:'복구 실행 중단',STALE:'이전 검증 무효'}[value]??value);
+const timezone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+const checkValue=(key: string,value: unknown)=>value===null || value===undefined?'미실행':key.startsWith('rows:')?`${value}행`:key.startsWith('rule:') || key==='business'?`${value}건`:String(value);
+
 let timer: ReturnType<typeof setTimeout>|undefined;
 let disposed=false;
 function schedule() { clearTimeout(timer); if(running.value && !disposed) timer=setTimeout(poll,2000); }
@@ -36,7 +42,7 @@ async function action(fn:()=>Promise<void>) { busy.value=true; error.value=''; t
 function input() { return {purpose:purpose.value,incidentAt:new Date(incidentAt.value).toISOString(),requestId:'',excludedTransactions:excluded.value}; }
 async function preview() {
   if(!incidentAt.value) {error.value='복구 시각 필수';return;}
-  await action(async()=>{plan.value=await previewRecovery(db,input());confirmed.value=false;history.value=await getRecoveries(db);});
+  await action(async()=>{plan.value=await previewRecovery(db,input());confirmed.value=false;});
 }
 async function execute() {
   if(!plan.value || !confirmed.value) return;
@@ -48,7 +54,6 @@ async function execute() {
   });
 }
 async function invoke(command:string) { await action(async()=>{run.value=await recoveryAction(db,run.value!.id,command);}); }
-async function openRun(id:number) { await action(async()=>{run.value=await getRecovery(db,id);reviewing.value=false;if(run.value.status==='PLANNED') revise();await router.replace({query:{run:id}});}); }
 function toggleExclusion(id:string) { excluded.value=excluded.value.includes(id)?excluded.value.filter(v=>v!==id):[...excluded.value,id];confirmed.value=false; }
 function revise() {
   const prior=visiblePlan.value;
@@ -68,8 +73,8 @@ onMounted(async()=>{
       name.value = database.name; run.value = result;
       return;
     }
-    const [database,previous]=await Promise.all([getDatabaseInstance(db),getRecoveries(db)]);
-    name.value=database.name;history.value=previous;
+    const database=await getDatabaseInstance(db);
+    name.value=database.name;
     if(route.query.run) {run.value=await getRecovery(db,Number(route.query.run));if(run.value.status==='PLANNED' || route.query.edit==='1') revise();}
   });loading.value=false;
   if (!props.verificationOnly) {
@@ -96,45 +101,32 @@ onUnmounted(()=>{disposed=true;clearTimeout(timer);});
     <el-alert v-if="error" type="error" :title="error.replaceAll(' · ', '. ')" :closable="false" show-icon role="alert"/>
     <template v-if="step===0">
       <el-card shadow="never">
-        <h3>복구 목적 선택</h3>
-        <fieldset class="purpose-options" :disabled="busy"><legend class="sr-only">복구 목적</legend>
-          <label v-for="choice in choices" :key="choice.value" :class="['purpose-option',{selected:purpose===choice.value}]">
-            <input type="radio" v-model="purpose" :value="choice.value" :disabled="choice.value!=='INSPECT' || !catalog?.supportedPurposes?.includes(choice.value)" name="recovery-purpose"/>
-            <span><strong>{{choice.title}}</strong><small>{{choice.description}}</small></span>
-          </label>
-        </fieldset>
-        <details class="recovery-example" open>
-          <summary>복구 예시</summary>
-          <p>설명용 예시. 실제 DB 기록과 무관.</p>
-          <table>
-            <thead><tr><th>시각</th><th>변경 내용</th><th>13:59:59까지 복구 시</th></tr></thead>
-            <tbody>
-              <tr><td>13:50</td><td>정상 변경: 주문 101 결제 금액 30,000원</td><td>포함</td></tr>
-              <tr><td>14:00</td><td>오류 변경: 주문 101 결제 금액 0원으로 변경</td><td>미포함</td></tr>
-              <tr><td>14:05</td><td>정상 변경: 주문 102 신규 접수</td><td>미포함</td></tr>
-            </tbody>
-          </table>
-          <p><strong>복구 결과: 주문 101 결제 금액 30,000원. 주문 102 없음.</strong></p>
-          <p>주문 102 보존 시 오류 트랜잭션 제외 및 후속 거래 의존성 확인 필요.</p>
-        </details>
+        <h3>오류 이전 데이터 확인</h3>
+        <p>지정 시각까지 별도 DB에 복구. 원본 DB 변경 없음.</p>
+        <aside class="recovery-example" aria-label="복구 예시">
+          <strong>예시: 14:00 오류 발생 → 13:59:59 복구</strong>
+          <p>오류 이전 값 보존. 14:05 신규 주문 미포함.</p>
+        </aside>
+        <p v-if="!catalog" role="status">백업 및 복구 가능 구간 조회 중</p>
         <div v-if="catalog?.available" class="backup-summary">
           <strong>{{catalog.backup?.label}} ({{catalog.backup?.verification}})</strong>
           <p>복구 가능 구간: {{time(catalog.rangeFrom)}} ~ {{time(catalog.rangeTo)}}</p>
 
         </div>
         <el-alert v-else-if="catalog" type="warning" :title="catalog.message.replaceAll(' · ', '. ')" :closable="false" show-icon/>
+        <RecoveryRuleEditor :database-id="db" :disabled="busy" @saved="rulesChanged" @dirty="rulesDirty=$event; rulesChanged()"/>
         <el-form label-position="top" @submit.prevent="preview" class="incident-form">
-          <el-form-item label="복구 시각 (현재 시간대)"><input aria-label="복구 시각" class="native-input" type="datetime-local" step="0.001" v-model="incidentAt" :disabled="busy" required/></el-form-item>
-          <el-button native-type="submit" :loading="busy" :disabled="!catalog?.available">계획 생성</el-button>
+          <el-form-item :label="`복구 시각 (${timezone})`"><input aria-label="복구 시각" class="native-input" type="datetime-local" step="0.001" v-model="incidentAt" :disabled="busy" required/></el-form-item>
+          <el-button native-type="submit" :loading="busy" :type="plan ? 'default' : 'primary'" :disabled="!catalog?.available || rulesDirty">계획 확인</el-button>
         </el-form>
       </el-card>
       <el-card v-if="plan" shadow="never">
-        <h3>복구 후 검증 기준</h3>
+        <h3>복구 계획</h3>
         <p>복구 시각: {{time(plan.incidentAt)}}</p>
         <el-alert v-for="blocker in plan.blockers" :key="blocker" :title="blocker.replaceAll(' · ', '. ')" type="warning" :closable="false" show-icon/>
         <el-table :data="Object.entries(plan.expectations).map(([key,value])=>({key,value}))">
-          <el-table-column label="검증 항목"><template #default="{row}">{{row.key==='technical'?'테이블 무결성':row.key.startsWith('rows:')?`${row.key.slice(5)} 행 수`:row.key}}</template></el-table-column>
-          <el-table-column prop="value" label="기대값"/>
+          <el-table-column label="검증 항목"><template #default="{row}">{{row.key==='technical'?'테이블 무결성':row.key.startsWith('rows:')?`${row.key.slice(5)} 행 수`:plan.backupSource?.rules?.find(rule=>`rule:${rule.code}`===row.key)?.name ?? row.key}}</template></el-table-column>
+          <el-table-column label="기대값"><template #default="{row}">{{checkValue(row.key,row.value)}}</template></el-table-column>
         </el-table>
         <h3 class="transaction-title">백업 이후 변경 내역</h3>
         <el-table v-if="plan.transactions.length" :data="plan.transactions">
@@ -150,21 +142,36 @@ onUnmounted(()=>{disposed=true;clearTimeout(timer);});
         <el-checkbox v-model="confirmed" :disabled="busy || !!plan.blockers.length || JSON.stringify(excluded)!==JSON.stringify(plan.excludedTransactions)">적용할 변경과 검증 기준 확인</el-checkbox>
         <div class="recovery-actions"><el-button type="primary" :disabled="!confirmed || !!plan.blockers.length || JSON.stringify(excluded)!==JSON.stringify(plan.excludedTransactions)" :loading="busy" @click="execute">복구 실행</el-button></div>
       </el-card>
-      <el-card v-if="history.length && !reviewing" shadow="never"><h3>복구 이력</h3><div v-for="item in history" :key="item.id" class="history-row"><span>{{time(item.createdAt)}} — {{purposeName(item.purpose)}} ({{stateName(item.status)}})</span><el-button text @click="openRun(item.id)">상세</el-button></div></el-card>
+
     </template>
     <el-card v-else-if="step===1" shadow="never" aria-live="polite">
       <h3>복구 진행</h3>
-      <el-steps :active="progress" direction="vertical" :space="85" finish-status="success"><el-step title="백업 복원 중" description="백업 → 복구 인스턴스"/><el-step title="binlog 재생 중" description="계획 기준 트랜잭션 재생"/><el-step title="데이터 검증 중" description="복구 인스턴스 정합성 검사"/></el-steps>
+      <el-steps :active="progress" direction="vertical" :space="85" finish-status="success"><el-step title="백업 복원 중"/><el-step title="binlog 재생 중"/><el-step title="데이터 검증 중"/></el-steps>
 
     </el-card>
     <el-card v-else-if="run" shadow="never">
       <el-alert :title="run.summary.replaceAll(' · ', '. ')" :type="success?'success':running?'info':'error'" :closable="false" show-icon role="status"/>
-      <h3>{{stateName(run.status)}}</h3><p>{{purposeName(run.purpose)}}</p>
-      <el-table v-if="run.results.length" :data="run.results">
-        <el-table-column prop="label" label="검증 항목" min-width="150"/><el-table-column label="기대값"><template #default="{row}">{{row.checkKey==='business'?`${row.expectedValue}건`:row.expectedValue}}</template></el-table-column><el-table-column label="실제값"><template #default="{row}">{{row.actualValue===null?'미실행':row.checkKey==='business'?`${row.actualValue}건`:row.actualValue}}</template></el-table-column>
-        <el-table-column label="결과"><template #default="{row}">{{row.status==='PASSED'?'통과':row.status==='FAILED'?'데이터 불일치':'검증 실행 오류'}}</template></el-table-column>
-      </el-table>
+
+      <p v-if="run.results.length">검사 대상: 복구 인스턴스의 {{visiblePlan?.schema}} 스키마</p>
+      <table v-if="run.results.length" class="result-table" aria-label="복구 검증 결과">
+        <thead><tr><th>검증 항목</th><th>검사 방법</th><th>기대값</th><th>실제값</th><th>결과</th></tr></thead>
+        <tbody><tr v-for="result in run.results" :key="result.checkKey">
+          <th scope="row">{{result.label}}</th>
+          <td data-label="검사 방법">{{verificationMethod(result.checkKey)}}</td>
+          <td data-label="기대값">{{checkValue(result.checkKey,result.expectedValue)}}</td>
+          <td data-label="실제값">{{checkValue(result.checkKey,result.actualValue)}}</td>
+          <td data-label="결과">{{result.status==='PASSED'?'통과':result.status==='FAILED'?'데이터 불일치':'검증 실행 오류'}}</td>
+        </tr></tbody>
+      </table>
+      <p v-if="run.results.length && !visiblePlan?.backupSource?.rules?.length">업무 규칙 미등록. 행 수와 테이블 무결성만 검사.</p>
+      <details v-if="visiblePlan?.backupSource?.rules?.length" class="evidence">
+        <summary>검증 SQL 및 판정 기준</summary>
+        <p>행 수 기준: 백업 행 수 + INSERT − DELETE. SQL 규칙: 위반 0건.</p>
+        <div v-for="rule in visiblePlan.backupSource.rules" :key="rule.code"><strong>{{rule.name}}</strong><pre class="rule-sql">{{rule.query}}</pre></div>
+      </details>
+      <p v-for="result in run.results.filter(r=>r.status==='ERROR')" :key="result.checkKey">{{result.label}}: {{result.message.replaceAll(' · ', '. ')}}</p>
       <div class="recovery-actions">
+        <RouterLink v-if="run.status==='CHECK_ERROR'" :to="{path:`/jobs/recovery/${db}`,query:{run:run.id,edit:'1'}}" class="el-button">검증 규칙 수정</RouterLink>
         <template v-if="verificationOnly">
           <el-button v-if="run.status==='CHECK_ERROR'" type="primary" :loading="busy" @click="invoke('reverify')">재검증</el-button>
           <el-button v-else-if="success" type="primary" @click="deliver">검증 결과 내보내기</el-button>
@@ -180,13 +187,16 @@ onUnmounted(()=>{disposed=true;clearTimeout(timer);});
         </template>
       </div>
       <p v-if="run.status==='EXECUTION_FAILED'">재시도 정책: 신규 인스턴스 백업 복원</p>
-      <p v-if="!success">전환 차단: 필수 검증 미통과</p>
+      <p v-if="!success && run.purpose==='RESUME_SERVICE'">전환 차단: 필수 검증 미통과</p>
       <p v-if="run.purpose==='RESUME_SERVICE'">서비스 연결 변경 미지원</p>
 
-      <details class="evidence"><summary>복구 명세</summary><p>복구 인스턴스: {{run.candidateId}} / {{visiblePlan?.schema}}</p><p>백업: {{visiblePlan?.backup.label}}</p></details>
+      <details class="evidence"><summary>복구 명세</summary><p>복구 인스턴스: {{run.candidateId}} / {{visiblePlan?.schema}}</p><p>백업: {{visiblePlan?.backup.label}}</p><p>적용 트랜잭션: {{visiblePlan?.transactions.filter(t=>t.kind==='INCLUDED').length ?? 0}}건</p><p v-if="run.candidateVersion">검증 결과 해시: <code class="fingerprint">{{run.candidateVersion}}</code></p><p v-if="run.candidateVersion">용도: 검증 이후 데이터 및 스키마 변경 감지. 원본 데이터와의 일치 판정에는 사용하지 않음.</p></details>
     </el-card>
   </section>
 </template>
 <style scoped>
-.recovery-page{max-width:1100px;margin:0 auto;width:100%}.recovery-page h2{margin:0}.recovery-page h3{margin:0 0 16px}.recovery-page p{color:var(--el-text-color-regular);line-height:1.65}.purpose-options{border:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}.purpose-option{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--el-border-color);border-radius:8px;padding:16px;cursor:pointer}.purpose-option.selected{border-color:var(--el-color-primary);background:var(--el-color-primary-light-9)}.purpose-option small{display:block;margin-top:8px;line-height:1.6;color:var(--el-text-color-regular)}.recovery-example{margin:20px 0}.recovery-example summary{cursor:pointer;font-weight:600}.recovery-example table{width:100%;border-collapse:collapse;text-align:left}.recovery-example th,.recovery-example td{padding:10px;border-bottom:1px solid var(--el-border-color-lighter)}.purpose-option input{margin-top:4px}.backup-summary,.next-action{background:var(--el-fill-color-light);padding:18px;border-radius:8px;margin:20px 0}.backup-summary p{margin:6px 0}.incident-form{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:24px}.native-input{font:inherit;border:1px solid var(--el-border-color);border-radius:4px;padding:7px 10px;color:var(--el-text-color-primary);background:var(--el-bg-color)}.evidence{margin-top:24px}.evidence summary{cursor:pointer;color:var(--el-color-primary)}.recovery-actions{margin-top:24px}.transaction-title{margin-top:24px!important}.el-alert+h3{margin-top:20px}.history-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--el-border-color-lighter)}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}@media(max-width:760px){.purpose-options{grid-template-columns:1fr}.history-row{align-items:flex-start;flex-direction:column}.incident-form{display:block}.recovery-page :deep(.el-step__title){font-size:13px}.recovery-page :deep(.el-checkbox){white-space:normal;height:auto}}
+.rule-sql{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:var(--el-fill-color-light)}.fingerprint{overflow-wrap:anywhere}.recovery-page{min-width:0;overflow-wrap:anywhere;max-width:1100px;margin:0 auto;width:100%}.recovery-page h2{margin:0}.recovery-page h3{margin:0 0 16px}.recovery-page p{color:var(--el-text-color-regular);line-height:1.65}.recovery-example{margin:16px 0;padding-left:12px;border-left:3px solid var(--el-border-color)}.recovery-example p{margin:4px 0}.backup-summary,.next-action{background:var(--el-fill-color-light);padding:18px;border-radius:8px;margin:20px 0}.backup-summary p{margin:6px 0}.incident-form{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:24px}.native-input{box-sizing:border-box;max-width:100%;font:inherit;border:1px solid var(--el-border-color);border-radius:4px;padding:7px 10px;color:var(--el-text-color-primary);background:var(--el-bg-color)}.evidence{margin-top:24px}.evidence summary{cursor:pointer;color:var(--el-color-primary)}.recovery-actions{margin-top:24px}.transaction-title{margin-top:24px!important}.el-alert+h3{margin-top:20px}@media(max-width:760px){.incident-form{display:block}.recovery-page :deep(.el-step__title){font-size:13px}.recovery-page :deep(.el-checkbox){white-space:normal;height:auto}}
+@media(max-width:480px){.recovery-page :deep(.el-steps--simple){flex-direction:column;align-items:flex-start;gap:12px;padding:16px}.recovery-page :deep(.el-step.is-simple .el-step__title){max-width:none;white-space:nowrap}.recovery-page :deep(.el-step.is-simple .el-step__arrow){display:none}}
+.result-table{width:100%;border-collapse:collapse;text-align:start;font-size:14px;line-height:1.6}.result-table th,.result-table td{padding:12px;border-bottom:1px solid var(--el-border-color-lighter);overflow-wrap:anywhere}.result-table thead{background:var(--el-fill-color-light)}.result-table tbody th{font-weight:500}.result-table td{font-variant-numeric:tabular-nums}
+@media(max-width:600px){.result-table thead{display:none}.result-table,.result-table tbody,.result-table tr,.result-table th,.result-table td{display:block}.result-table tr{padding:12px 0;border-bottom:1px solid var(--el-border-color)}.result-table th,.result-table td{border:0;padding:4px 0}.result-table tbody th{font-weight:600}.result-table td{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px}.result-table td::before{content:attr(data-label);color:var(--el-text-color-regular)}}
 </style>

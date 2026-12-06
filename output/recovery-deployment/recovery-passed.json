@@ -1,19 +1,20 @@
 {
-  "id": 1,
+  "id": 3,
   "version": 4,
   "databaseId": 1,
   "agentId": 1,
-  "jobId": 34,
+  "jobId": 53,
   "purpose": "INSPECT",
   "status": "PASSED",
-  "candidateId": "2f4612de-5c41-48cc-8745-0c9e36dae0eb",
-  "candidateVersion": "afb776e0bedf1f6a8dc8033991484baf3cfd894b33c8f8a387a1646f248d4800",
-  "createdAt": "2026-12-06T07:49:30.984222Z",
-  "summary": "필수 검증 통과 · 계획 기대값 일치",
-  "planJson": "{\"archiveId\":\"archive-2404225916\",\"backup\":{\"jobId\":31,\"label\":\"백업 #31\",\"verification\":\"백업 검증 통과\"},\"backupSource\":{\"sourceServerUuid\":\"9837356a-7b78-11f1-a04f-f2afe9799250\",\"rules\":[],\"jobId\":31,\"taskId\":42,\"file\":\"/var/lib/db-fleet-agent/backups/orders-20261206-164720.sql\",\"checksum\":\"cc83da8fc53f722d9daefa3b2ca101c0ea425b7bfa94ea217019ad205414a33b\",\"createdAt\":\"2026-12-06T16:47:20+09:00\",\"position\":{\"file\":\"binlog.000017\",\"position\":4555},\"tables\":{\"order_items\":2,\"orders\":2}},\"blockers\":[],\"continuity\":true,\"excludedTransactions\":[],\"expectations\":{\"rows:order_items\":\"2\",\"rows:orders\":\"2\",\"technical\":\"통과\"},\"incidentAt\":\"2026-12-06T07:48:40.673Z\",\"logFile\":\"binlog.000017\",\"purpose\":\"INSPECT\",\"rangeFrom\":\"2026-12-06T16:47:20+09:00\",\"rangeTo\":\"2026-12-06T07:49:05.667125133Z\",\"ranges\":[],\"requestId\":\"\",\"schema\":\"orders\",\"serverUuid\":\"9837356a-7b78-11f1-a04f-f2afe9799250\",\"supportedPurposes\":[\"INSPECT\",\"RESUME_SERVICE\"],\"transactions\":[]}",
+  "candidateId": "07cfcad5-c409-47e1-b404-9cdf3f0a8a19",
+  "candidateVersion": "6c394d6e86e05c312063f7a80f44559453bd3e7b4f00e31e43c852d5f14616f5",
+  "createdAt": "2026-12-06T08:22:34.400371Z",
+  "summary": "필수 검증 통과. 계획 기대값 일치",
+  "planJson": "{\"archiveId\":\"archive-27746967\",\"backup\":{\"jobId\":31,\"label\":\"백업 #31\",\"verification\":\"백업 검증 통과\"},\"backupSource\":{\"sourceServerUuid\":\"9837356a-7b78-11f1-a04f-f2afe9799250\",\"rules\":[{\"code\":\"custom:ec3320d5-b6d9-4efc-99b1-0083ec83ae63\",\"name\":\"음수 주문 금액\",\"query\":\"SELECT COUNT(*) FROM orders WHERE amount < 0\",\"timeoutMillis\":5000}],\"jobId\":31,\"taskId\":42,\"file\":\"/var/lib/db-fleet-agent/backups/orders-20261206-164720.sql\",\"checksum\":\"cc83da8fc53f722d9daefa3b2ca101c0ea425b7bfa94ea217019ad205414a33b\",\"createdAt\":\"2026-12-06T16:47:20+09:00\",\"position\":{\"file\":\"binlog.000017\",\"position\":4555},\"tables\":{\"order_items\":2,\"orders\":2}},\"blockers\":[],\"continuity\":true,\"excludedTransactions\":[],\"expectations\":{\"rows:order_items\":\"2\",\"rows:orders\":\"2\",\"rule:custom:ec3320d5-b6d9-4efc-99b1-0083ec83ae63\":\"0\",\"technical\":\"통과\"},\"incidentAt\":\"2026-12-06T07:48:40.673Z\",\"logFile\":\"binlog.000017\",\"purpose\":\"INSPECT\",\"rangeFrom\":\"2026-12-06T16:47:20+09:00\",\"rangeTo\":\"2026-12-06T08:21:31.318977074Z\",\"ranges\":[],\"requestId\":\"\",\"schema\":\"orders\",\"serverUuid\":\"9837356a-7b78-11f1-a04f-f2afe9799250\",\"supportedPurposes\":[\"INSPECT\",\"RESUME_SERVICE\"],\"transactions\":[]}",
   "expectations": {
     "rows:orders": "2",
     "rows:order_items": "2",
+    "rule:custom:ec3320d5-b6d9-4efc-99b1-0083ec83ae63": "0",
     "technical": "통과"
   },
   "results": [
@@ -30,6 +31,14 @@
       "label": "order_items 행 수",
       "expectedValue": "2",
       "actualValue": "2",
+      "status": "PASSED",
+      "message": "일치"
+    },
+    {
+      "checkKey": "rule:custom:ec3320d5-b6d9-4efc-99b1-0083ec83ae63",
+      "label": "음수 주문 금액",
+      "expectedValue": "0",
+      "actualValue": "0",
       "status": "PASSED",
       "message": "일치"
     },

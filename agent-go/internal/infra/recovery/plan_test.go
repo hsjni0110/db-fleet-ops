@@ -86,3 +86,14 @@ func TestUnparsedSourceTransactionsAreBlocked(t *testing.T) {
 		}
 	}
 }
+
+func TestRuleSQLRejectsSideEffects(t *testing.T) {
+	if err := validateRuleQuery("SELECT COUNT(*) FROM orders WHERE total<0"); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{"DELETE FROM orders", "SELECT COUNT(*) FROM orders; DELETE FROM orders", "SELECT COUNT(*) INTO OUTFILE '/tmp/a' FROM orders", "SELECT COUNT(*) FROM orders WHERE GET_LOCK('a',30)=1"} {
+		if validateRuleQuery(query) == nil {
+			t.Fatalf("unsafe query accepted: %s", query)
+		}
+	}
+}

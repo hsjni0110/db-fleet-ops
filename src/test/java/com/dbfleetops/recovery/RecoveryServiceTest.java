@@ -16,9 +16,11 @@ class RecoveryServiceTest {
     private final RecoveryRunRepository runs=mock(RecoveryRunRepository.class);
     private final RecoveryWorkRepository works=mock(RecoveryWorkRepository.class);
     private final ManagedDatabaseRepository databases=mock(ManagedDatabaseRepository.class);
-    private final RecoveryService service=new RecoveryService(runs,works,databases,mock(AgentReader.class),mock(JobStore.class),new ObjectMapper(),Clock.systemUTC(),mock(RecoveryBackupSource.class));
+    private final RecoveryBackupSource backups=mock(RecoveryBackupSource.class);
+    private final RecoveryService service=new RecoveryService(runs,works,databases,mock(AgentReader.class),mock(JobStore.class),new ObjectMapper(),Clock.systemUTC(),backups);
     private final ManagedDatabase db=ManagedDatabase.register(new RegisterManagedDatabaseRequest("coupon","localhost",3306,"coupon_lab",DatabaseEngine.MYSQL,"DEV",null,null,null));
     private RecoveryRun prepare() {
+        when(backups.rulesMatch(anyLong(),any())).thenReturn(true);
         db.assignAgent(2L);when(databases.findById(1L)).thenReturn(Optional.of(db));
         var run=new RecoveryRun(1L,"RESUME_SERVICE","{}",Map.of("technical","통과","business","0","request:102","10002"));
         run.bindAgent(2L);run.start();run.attachJob(5L);

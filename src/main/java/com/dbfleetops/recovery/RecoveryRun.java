@@ -46,7 +46,7 @@ public class RecoveryRun {
             checkKey=key; label=check==null ? key.replace("request:","요청 ") : check.label(); expectedValue=expected;
             actualValue=check==null ? null : check.actual();
             status=check==null || check.error()!=null || check.actual()==null ? "ERROR" : expected.equals(actualValue) ? "PASSED" : "FAILED";
-            message=status.equals("ERROR") ? "검증 실행 오류 · 연결·권한 확인 필요" :
+            message=status.equals("ERROR") ? check!=null && check.error()!=null ? check.error() : "검증 미실행. 연결 및 권한 확인 필요" :
                     status.equals("FAILED") ? label+" 불일치 · 기대값 "+expected+" / 실제값 "+actualValue+" · 계획 수정 후 재복구 필요" : "일치";
         }
     }
@@ -70,7 +70,7 @@ public class RecoveryRun {
         var failed=results.stream().filter(r->r.status.equals("FAILED")).findFirst();
         boolean errors=results.stream().anyMatch(r->r.status.equals("ERROR"));
         status=failed.isPresent()?"DATA_FAILED":errors?"CHECK_ERROR":"PASSED";
-        summary=failed.map(CheckResult::getMessage).orElse(errors ? "필수 검증 미실행 · 연결·권한 수정 후 재검증 필요" : "필수 검증 통과 · 계획 기대값 일치");
+        summary=failed.map(CheckResult::getMessage).orElseGet(()->results.stream().filter(r->r.status.equals("ERROR")).findFirst().map(r->r.label+": "+r.message).orElse("필수 검증 통과. 계획 기대값 일치"));
     }
     void beginApproval() {
         state(status.equals("PASSED"),"전환 차단 · 필수 검증 미통과");

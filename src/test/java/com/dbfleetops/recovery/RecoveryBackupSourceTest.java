@@ -18,7 +18,7 @@ class RecoveryBackupSourceTest {
   when(verifications.findByDatabaseIdAndStatusOrderByCreatedAtDesc(1L,BackupRestoreVerificationStatus.VERIFIED)).thenReturn(List.of(verified));
   for(String original:List.of("{\"host\":\"old-server\",\"port\":3306,\"databaseName\":\"new_schema\"}","{\"host\":\"new-server\",\"port\":3306,\"databaseName\":\"old_schema\"}")) {
    var task=OperationTask.create(3L,OperationTaskType.MYSQL_LOGICAL_BACKUP,original);when(tasks.findById(2L)).thenReturn(Optional.of(task));
-   var source=new RecoveryBackupSource(verifications,mock(BackupRestoreVerificationItemRepository.class),tasks,new ObjectMapper(),databases);
+   var source=new RecoveryBackupSource(verifications,mock(BackupRestoreVerificationItemRepository.class),tasks,new ObjectMapper(),databases,mock(RecoveryRules.class));
    assertThatThrownBy(()->source.latest(1L,3L)).hasMessageContaining("복구 가능 백업 없음");
   }
  }

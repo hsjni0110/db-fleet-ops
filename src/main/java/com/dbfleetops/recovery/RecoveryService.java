@@ -83,7 +83,7 @@ public class RecoveryService implements RecoveryCommands {
         state(input!=null && input.approvalToken()!=null && !input.approvalToken().isBlank(),"계획 분석 결과 토큰 필수");
         var work=works.findByToken(input.approvalToken()).orElseThrow(()->new IllegalStateException("계획 분석 결과 미확인"));
         state(work.getDatabaseId().equals(db) && work.getAction().equals("plan") && work.getStatus().equals("SUCCEEDED"),"DB·복구 계획 불일치");
-        state(bindingMatches(work),"DB·Agent 매핑 변경 · 계획 재생성 필요");
+        state(bindingMatches(work),"DB 연결 또는 검증 규칙 변경 · 계획 재생성 필요");
         var plan=read(work.getResultJson());
         state(plan.path("excludedTransactions").equals(json.valueToTree(input.excludedTransactions()==null?List.of():input.excludedTransactions())),"제외 트랜잭션 변경 · 계획 재생성 필요");
         state(plan.path("purpose").asText().equals(input.purpose()) && plan.path("incidentAt").asText().equals(input.incidentAt())
@@ -99,7 +99,7 @@ public class RecoveryService implements RecoveryCommands {
         var run=load(db,id);
         if(run.getJobId()!=null) works.findByJobId(run.getJobId()).ifPresent(work->{
             reconcile(work);
-            if(!run.running() && !bindingMatches(work)) run.invalidate("DB·Agent 매핑 변경 · 계획 재생성 필요");
+            if(!run.running() && !bindingMatches(work)) run.invalidate("DB 연결 또는 검증 규칙 변경 · 계획 재생성 필요");
         });
         if(run.getAgentId()==null && !run.getStatus().equals("STALE")) run.invalidate("이전 실행 경로 · 계획 재생성 필요");
         return run;
@@ -153,7 +153,7 @@ public class RecoveryService implements RecoveryCommands {
     @Override public Command start(Long jobId) {
         var work=works.findByJobId(jobId).orElseThrow();
         state(work.getStatus().equals("PENDING"),"복구 작업 종료 상태");
-        state(bindingMatches(work),"DB·Agent 매핑 변경");
+        state(bindingMatches(work),"DB 연결 또는 검증 규칙 변경");
         return new Command(work.getAgentId(),work.getAction(),work.getRequestJson());
     }
     @Override public Outcome complete(Long jobId,String action,String resultJson) {
@@ -192,6 +192,7 @@ public class RecoveryService implements RecoveryCommands {
             return Objects.equals(databases.findById(work.getDatabaseId()).orElseThrow().getAssignedAgentId(),work.getAgentId())
                     && current.path("databaseName").equals(saved.path("databaseName"))
                     && current.path("schema").equals(saved.path("schema"))
+                    && backups.rulesMatch(work.getDatabaseId(),saved.path("backup").path("rules"))
                     && current.path("host").equals(saved.path("host")) && current.path("port").equals(saved.path("port"));
         } catch(IllegalStateException | IllegalArgumentException e) { return false; }
     }
