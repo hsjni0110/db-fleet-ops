@@ -34,3 +34,24 @@
 - [SQL 목록](../../output/playwright/slow-query-ux/list.png)
 - [실행 상세](../../output/playwright/slow-query-ux/detail.png)
 - [Lock Wait](../../output/playwright/slow-query-ux/locks.png)
+
+## 적대적 리뷰 후 수정
+
+검토 범위: Slow Query 실행 목록 → 분석 요약 → Lock Wait / 실행계획 → Trace / 인덱스와 진단 근거. 다른 운영 화면은 수정 범위에서 제외.
+
+- 조회: 기간 내 스냅샷 통합, 동일 실행 중복 제거, 기간 밖 실행 제외. 현재 조회 전환 시 이전 결과 초기화 및 신규 수집. 조건 변경 시 재조회 필요 표시.
+- 목록: 실행 시각, Lock Wait 관측·과다 스캔 의심, 행별 분석 버튼. 진단 SQL 기본 제외, 최소 Duration 필터.
+- 요약: 완료 실행에서도 당시 차단 관계로 자동 이동. 실행계획의 전체 테이블·인덱스 스캔 해석. 추정과 관측 사실 구분.
+- Trace: 분석 대상 세션과 기준 SQL 세션 구분. 조회 대상 전환과 Lock Wait 복귀 버튼.
+- 근거: 선택한 실행·차단 관계 우선 표시, 전체 원본 결과 별도 펼침.
+- 표: 세로·가로 테두리, 헤더 배경, 교차 행 배경, 숫자 우측 정렬, 행 오른쪽 분석 버튼 통일.
+- 컴포넌트: 두 드롭다운을 기존 Element Plus Select로 통일. 36px 최소 높이, 명확한 입력 테두리와 포커스, 선택 상태 및 키보드 이동.
+
+검증: 실행 집계·시간 범위·식별자 재사용·SQL 분류 테스트 8개 통과. 콘솔 타입 검사 및 프로덕션 빌드 통과(기존 번들 크기 경고). 브라우저에서 Session 106 → 당시 Session 105 차단 관계 → 차단 세션 Trace, Session 125의 전체 인덱스 스캔 표시 확인. 320px Lock Wait 화면에서 문서 가로 넘침 없음, 표 내부 스크롤과 버튼 접근 확인. 조회 시점 드롭다운의 ArrowUp/Enter로 신규 관측 전환 확인.
+
+- [수정된 실행 목록](../../output/playwright/slow-query-ux/review-fixed-list.png)
+- [분석 요약](../../output/playwright/slow-query-ux/review-fixed-summary.png)
+- [Lock Wait](../../output/playwright/slow-query-ux/review-fixed-locks.png)
+- [차단 세션 Trace](../../output/playwright/slow-query-ux/review-fixed-trace.png)
+- [전체 인덱스 스캔](../../output/playwright/slow-query-ux/review-fixed-plan.png)
+- [통일된 드롭다운](../../output/playwright/slow-query-ux/review-fixed-dropdown.png)
