@@ -105,6 +105,8 @@ python3 scripts/mysql-pitr-rehearsal.py
 
 | 주제 | 문서 |
 |---|---|
+| 복구 실행 기록 | [MySQL 복구와 SQL 검증](docs/10-MySQL-복구와-SQL-검증.md) |
+| 자동 HA · 읽기 자동 확장 | [전체 계획 및 단계별 성공 기준](docs/11-Replication-HA-DR-확장-계획.md), [아키텍처 결정](docs/adr/README.md) |
 | 프로젝트 범위 | [해결하려는 문제](docs/1-DB-FleetOps가-해결하려는-문제.md), [도메인 정리](docs/도메인%20정리.md), [용어 정리](docs/용어%20정리.md) |
 | 비동기 작업과 실행권 | [Job 구조](docs/3-비동기-작업-처리를-위한-Job-구조.md), [중앙 관제 서버와 Go Agent](docs/4-중앙-관제-서버와-Go-Agent-분리-구조.md), [객체 관계](docs/diagram/유스케이스별-객체-관계.md) |
 | 배포와 관측 | [Compose와 Kubernetes 예제, 운영 지표](docs/9-DB-FleetOps-배포와-관측성.md), [운영 콘솔](db-fleetops-console/README.md) |

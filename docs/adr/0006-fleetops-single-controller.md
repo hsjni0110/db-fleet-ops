@@ -1,0 +1,22 @@
+# ADR-0006. FleetOps 단일 Controller와 실행기
+
+**상태:** 사용자 요구에 따른 재설계 제안 · 구현 검증 전
+
+## 배경과 결정
+
+사용자가 FleetOps의 관측 기반 직접 HA를 핵심으로 확정했다. 기존 Spring 내 Controller와 기존 Go Agent의 관리 실행기로 구성하며 Group Replication 자체 선출을 주 구현으로 두지 않는다.
+
+## 대안과 이유
+
+다중 Controller/etcd는 제어부 자체 HA가 필요한 경우 유효하지만 현재 Mac 실험에는 복잡도가 크다. 단일 프로세스 구성과 영속 Action·실제 상태 재조정을 먼저 선택한다.
+
+## 영향과 제약
+
+제어부 장애 중 자동화는 중단될 수 있다. 실행기 직렬화/배타 실행은 fencing을 대체하지 않는다. 잔존 원격 작업을 판정할 수 없으면 다음 변경을 중단한다.
+
+## 성공 기준
+
+v2 Step 02/04/07에서 중복 요청·재시작·지연 완료·fencing 불확실 시 상충 변경 0과 근거 표시.
+
+[현재 설계](../plans/replication-ha/design.md) · [현재 전체 계획](../11-Replication-HA-DR-확장-계획.md)
+
