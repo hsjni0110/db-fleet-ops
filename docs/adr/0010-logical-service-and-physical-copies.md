@@ -16,7 +16,7 @@ instanceId 하나만 논리 DB에 연결하면 승격 시 구 Primary를 계속 
 
 ## 성공 기준
 
-v2 Step 01/03/04에서 기존 ID 보존, 사본과 서비스 구분, 승격 후 접속과 과거 출처 기록 검증.
+Step 01/03/05/06에서 기존 ID 보존, 사본과 서비스 구분, 승격 후 접속과 과거 출처 기록 검증.
 
 [현재 설계](../plans/replication-ha/design.md) · [현재 전체 계획](../11-Replication-HA-DR-확장-계획.md)
 

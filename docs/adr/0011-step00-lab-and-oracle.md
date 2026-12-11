@@ -6,7 +6,7 @@
 
 Compose의 고정 3노드 GTID 비동기 복제와 Python 거래 판정기를 먼저 만든다. **자동 제어 성공을 테스트하려면 제어부와 독립적인 실패 판정 기준이 먼저 필요하다.**
 
-Compose는 이 단계의 고정 초기 환경만 소유한다. 동적 Replica 생성은 ADR-0007에 따라 이후 Agent 어댑터가 맡는다. 기존 Spring/Go/Vue 제품 코드에는 실험 전용 로직을 넣지 않는다. 표준 라이브러리와 MySQL 연결용 PyMySQL을 사용하고 실제 DB 수용 테스트는 Python unittest로 실행한다. Java 장애 테스트 source set은 Java 기능을 구현할 때 연결한다.
+Compose는 이 단계의 고정 초기 환경만 소유한다. 동적 Replica 생성은 ADR-0007에 따라 이후 Agent 어댑터가 맡는다. 기존 Spring/Go/Vue 제품 코드에는 실험 전용 로직을 넣지 않는다. 표준 라이브러리와 MySQL 연결용 PyMySQL을 사용하고 실제 DB 수용 테스트는 Python unittest로 실행한다. Java 장애 테스트 source set은 Java 기능을 구현할 때 연결한다. 이후 ADR-0013 재계획에 따라 Step 01의 `platformAcceptanceTest`가 제품 수용 진입점이며 Step 00 Python 도구 테스트는 유지한다.
 
 ## 대안과 비용
 

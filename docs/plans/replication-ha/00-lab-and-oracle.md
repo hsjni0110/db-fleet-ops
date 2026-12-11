@@ -25,7 +25,7 @@
 
 ## 직접 확인
 
-[실행 안내](../../../scripts/ha/README.md)에 환경 생성·설치·전체 테스트·부하 측정·원복 명령을 제공한다. 실제 MySQL 통합 테스트를 Python unittest로 실행한다. Java `haFailureTest` 등록은 Java 기능 구현 단계로 미룬다([ADR-0011](../../adr/0011-step00-lab-and-oracle.md)). 테스트 0개/필수 Docker 미실행/skip을 PASS로 처리하지 않는다.
+[실행 안내](../../../scripts/ha/README.md)에 환경 생성·설치·전체 테스트·부하 측정·원복 명령을 제공한다. 실제 MySQL 통합 테스트를 Python unittest로 실행한다. Java 제품 수용은 재계획의 Step 01에서 `platformAcceptanceTest`로 등록한다(기존 예정명 `haFailureTest`를 대체)([ADR-0011](../../adr/0011-step00-lab-and-oracle.md)). 테스트 0개/필수 Docker 미실행/skip을 PASS로 처리하지 않는다.
 
 ```bash
 .venv-ha/bin/python -m unittest discover -s scripts/ha/tests -v

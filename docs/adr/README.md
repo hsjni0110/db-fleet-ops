@@ -8,11 +8,12 @@
 | [0004](0004-consistency-evidence-and-unknown-commit.md) | 유지·보강 | 독립 원장, 재시도 전후 분리 |
 | [0006](0006-fleetops-single-controller.md) | 채택·구현 전 | FleetOps 단일 Controller와 호스트별 실행기 |
 | [0007](0007-compose-runtime-and-replica-lifecycle.md) | 채택·구현 전 | 플랫폼 기동과 PITR·Replica 공통 자원 관리 |
-| [0008](0008-strict-failover-proof.md) | v2 설계 제안 | 최종 거래 기준과 외부 차단에 근거한 자동 전환 |
-| [0009](0009-read-only-autoscaling.md) | v2 설계 제안 | 읽기 수요 기반 제한된 자동 증설과 연결 배출 |
-| [0010](0010-logical-service-and-physical-copies.md) | v2 설계 제안 | 논리 서비스 접속점과 물리 사본의 식별 |
+| [0008](0008-strict-failover-proof.md) | 설계 기준·구현 전 | 최종 거래 기준과 외부 차단에 근거한 자동 전환 |
+| [0009](0009-read-only-autoscaling.md) | 설계 기준·구현 전 | 읽기 수요 기반 제한된 자동 증설과 연결 배출 |
+| [0010](0010-logical-service-and-physical-copies.md) | 설계 기준·구현 전 | 논리 서비스 접속점과 물리 사본의 식별 |
 | [0011](0011-step00-lab-and-oracle.md) | 채택·실험 검증 | 격리 3노드와 독립 거래 판정기 |
 | [0012](0012-host-agent-docker-platform.md) | 채택·구현 전 | FleetOps + 호스트별 Agent + Docker, 대안 및 선택 근거 |
+| [0013](0013-platform-operation-contracts.md) | 채택·구현 전 | 전체 운영 공통 계약·업무 경계·PITR 명시적 전환·재계획 |
 
 ## 변경과 성공 기준
 

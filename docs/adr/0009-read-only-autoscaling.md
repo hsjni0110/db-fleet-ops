@@ -16,6 +16,6 @@
 
 ## 성공 기준
 
-v2 Step 06/07에서 읽기 증가/감소에 실제 증감, 쓰기-only 증설 0, 미동기화 편입 0, 자원/최소/최대/cooldown 준수.
+Step 07/08에서 읽기 증가/감소에 실제 증감, 쓰기-only 증설 0, 미동기화 편입 0, 자원/최소/최대/cooldown 준수.
 
 [현재 설계](../plans/replication-ha/design.md) · [현재 전체 계획](../11-Replication-HA-DR-확장-계획.md)

@@ -16,7 +16,7 @@ GTID/행 수만 비교하면 값 오류와 중복 업무 효과를 놓친다. �
 
 ## 성공 기준
 
-v2 Step 00에서 정상 대조군 통과와 누락·중복·값 오류·Unknown Commit 검출을 확인하고 v2 Step 07에서 원장만으로 판정을 재계산한다.
+Step 00에서 정상 대조군 통과와 누락·중복·값 오류·Unknown Commit 검출을 확인하고 Step 08에서 원장만으로 판정을 재계산한다.
 
 Step 00의 실제 결과는 [완료 보고서](../plans/replication-ha/00-result.md)와 [ADR-0011](0011-step00-lab-and-oracle.md)에 기록한다.
 

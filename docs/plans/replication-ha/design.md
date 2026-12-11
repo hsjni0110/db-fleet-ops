@@ -1,193 +1,149 @@
-# FleetOps 자동 HA·Replica 복원·읽기 자동 확장 설계
+# FleetOps DB 운영지원 플랫폼 설계 계약
 
-**상태:** 호스트별 Agent + Docker 아키텍처 채택 · Step 00 완료, 이후 제품 기능 구현 전
+**상태:** 사용자 확정 요구 반영 재계획 · Step 00 도구 검증 완료, 신규 제품 기능 구현 전
+**근거:** [수정 전 코드 검토와 전체 계획](../../11-Replication-HA-DR-확장-계획.md), [ADR-0012](../../adr/0012-host-agent-docker-platform.md), [ADR-0013](../../adr/0013-platform-operation-contracts.md)
 
-## 확정된 요구
+## 1. 목적·범위·전역 제약
 
-- Mac 한 대의 Docker 환경에서 여러 MySQL 컨테이너 종료·네트워크 분할·중복 장애를 재현한다. 물리 호스트 장애 대응은 증명하지 않는다.
-- FleetOps가 실제 관측을 근거로 장애 판단·쓰기 차단·승격·트래픽 전환을 수행한다. MySQL 자체 선출에 위임하지 않는다.
-- 장애 후 부족한 Replica를 새 컨테이너로 복원한다. 읽기 부하에 따라 Replica를 자동 증설·축소한다.
-- 성공한 거래 보존 또는 구 Primary 쓰기 차단을 확인하지 못하면 자동 전환을 중단한다.
-- 쓰기는 Primary, 분산 가능한 읽기는 Replica, 쓰기 직후 최신성이 필요한 읽기는 Primary로 보낸다. 쓰기 처리량 자동 확장은 제외한다.
-- 유지보수 가능한 단순 구조, 한글 주석, 단계별 한 줄 근거·실행 가능한 테스트/실제 UI·변경 전후 효과 보고가 필요하다.
+DB 등록/구축 → 관측/진단 → 백업 → 복구/검증 → 복제 → 전환 → 후속 보호 → 보존/정리를 연결한다. FleetOps + 호스트별 Agent + Docker를 사용하며 신규 범용 workflow 엔진·Kubernetes·별도 마이크로서비스는 추가하지 않는다. 기존 성능 진단·설정 관리·Recovery 업무 규칙은 보존한다.
 
-## 확정 아키텍처와 구현 기본안
+- Spring Controller 1개, 호스트별 활성 실행기 1개. 클러스터 변경은 중앙의 하나의 영속 조정 경로에서 직렬화한다. 로컬 잠금은 분산 합의/fencing이 아니다.
+- 외부 등록은 소유권 이전이 아니다. `EXTERNAL` DB에는 명시적으로 허용한 작업만, `FLEETOPS_MANAGED` 자원에는 생성/재구축/축소 정책을 적용한다.
+- Mac 한 대는 호스트 하나다. 다중 호스트 배치·백업 접근은 별도 Linux/VM 수용 환경에서 검증하고 물리 호스트 HA를 주장하지 않는다.
+- 기존 MySQL 8.0 복구 호환성을 유지한다. 신규 Docker 구축의 첫 지원 프로필은 Step 00의 MySQL 8.4.13 digest를 기준으로 검증하되 기존 볼륨의 자동 업그레이드는 금지한다. MySQL 간 버전/형식 호환성은 프로필별로 검사한다.
+- 쓰기/최신 읽기는 Primary, 분산 읽기는 적격 Replica로 보낸다. 쓰기 확장은 제외한다.
+- 주석·운영 설명은 한글로 쓴다. 자격 증명은 별도 암호화 참조로 전달하고 원장/명령 로그에 평문을 남기지 않는다.
+- 신규 영속 변경은 추가형 migration과 기존 데이터 복제본 검증을 거친다. 기존 전체 스키마를 전면 재작성하지 않는다.
+- 일반 Job/Task를 유지한다. Lease는 결과 수락 경계이며 외부 명령 취소나 DB 쓰기 권한의 증거가 아니다.
 
-기존 Spring Boot 안에 Controller를 두고 기존 Go Agent에 관측/실행 흐름을 추가한다. 처음에는 **Controller 1개 + 호스트별 활성 Agent 실행기 1개**를 사용한다. 클러스터 변경은 Controller에서 직렬 조정하고 각 단계의 명령은 자원을 소유한 호스트의 Agent로 전달한다. Mac 검증 환경은 호스트 하나이며 여러 컨테이너를 여러 물리 호스트로 계산하지 않는다. 구성 숫자, 타임아웃, 부하 임계값은 아래 실험 기본안이며 사용자 확정 요구가 아니다.
-
-| 방식 | 판단 |
-|---|---|
-| MySQL 자체 HA + FleetOps 관측 | FleetOps가 전환 판단을 담당한다는 요구와 다르므로 주 구현에서 제외 |
-| FleetOps 단일 Controller + 호스트별 Agent | 채택: 기존 코드 재사용, 상태 판단과 실행 경계 명확, 별도 합의 서비스 없음 |
-| 다중 Controller + etcd + 별도 운영 서비스 | 후속 확장: 제어부 자체 HA가 필요할 때; 현재 Mac 실험의 필수 구성으로 두지 않음 |
-
-단일 Controller/Agent/Proxy 장애 중에는 자동 제어가 중단될 수 있다. 이미 정상인 DB 트래픽은 가능한 범위에서 계속 처리하지만, 제어부 자체 고가용성은 이번 완료 조건이 아니다. 같은 클러스터에 두 변경 조정자를 활성화하지 않는다. 서로 다른 호스트의 Agent는 동일 클러스터를 관측·실행할 수 있지만 명령 단계는 하나의 영속 Action으로 조정한다. etcd를 제거했다고 Task lease가 DB fencing을 대신하는 것은 아니다.
-
-Compose는 Metadata DB·API/Worker·Agent·HAProxy·실험 클라이언트 등 기반 서비스만 기동한다. 관리 MySQL은 Agent의 `InstanceRuntime` 어댑터가 Docker CLI를 인자 배열로 호출하여 생성한다. 기존 recovery의 Docker 실행 코드를 공통 Runtime으로 추출하여 PITR 복구본과 Replica가 함께 사용한다. 복원·재생·검증과 복제·승격 절차는 각각 유지한다. Docker API 직접 사용으로 교체하더라도 도메인/정책은 유지한다.
-
-`docker compose --scale`만으로 DB를 증설하지 않는다. 인스턴스별 ID·UUID·볼륨·데이터 초기화·복제 편입 절차가 필요하다. Compose와 Agent가 같은 DB 컨테이너를 동시에 소유하지 않는다. Docker 접근 권한은 관리 실행기에만 주고 UI/API에 임의 명령 실행을 노출하지 않는다.
-
-## 운영지원 플랫폼의 자원 소유권
-
-[ADR-0012](../../adr/0012-host-agent-docker-platform.md)의 호스트 Agent + Docker 구성을 따른다. 기존 등록 DB는 `EXTERNAL`, 플랫폼이 생성한 인스턴스/볼륨은 `FLEETOPS_MANAGED`로 구분한다. 외부 DB의 관측·백업·명시적으로 허용한 작업은 유지하되 등록만으로 삭제·재생성·자동 승격을 허용하지 않는다. 초기 자동 HA/증설은 관리형 클러스터에 한정한다.
-
-PITR도 플랫폼 기능이다. 원본 DB와 별개로 복구본의 hostId/instanceId/volumeId, 출처·복구 시점·진행 작업·검증·보존 기간을 관리한다. 복구본은 격리 상태에서 검증하고 제공하며, 검증 통과만으로 원본을 대체하거나 읽기 풀에 편입하지 않는다. 자원 정리와 데이터 볼륨 삭제는 별도 작업이다.
-
-허용 호스트 목록과 CPU·메모리·디스크 예산에서 PITR/Replica의 예약을 함께 검사한다. 실패/중지 볼륨도 예산에 포함한다. 백업·Binlog의 출처/범위/저장 위치/호스트 접근 가능성과 버전 호환성을 실행 전에 확인한다. 처음부터 범용 스케줄러나 Kubernetes 어댑터를 추가하지 않는다. 기존 8.0 복구 경로를 8.4 실험 이미지로 일괄 변경하지 않는다.
-
-제품 사용자는 API/UI로 복구와 증설을 요청한다. 기능별 Compose는 fixture만 담당하며 Step 03 이후 신규 통합 시나리오는 제품 API를 호출한다. 기존 fixture 자원을 자동 인수하지 않고 제품 생성 자원과 식별·소유권을 구분한다.
-
-## 기반 정리의 선행 순서
-
-Step 01은 기존 PITR 회귀 기준 확보 → 최소 hostId/instanceId/소유권 계약 → 기존 PITR의 공통 Runtime 추출 및 실제 회귀 → 독립 관측 연결 순서다. 기존 동작을 검증한 실행 경계 위에 신규 기능을 쌓아 Recovery와 HA의 실행 방식이 갈라지는 것을 막는다. Step 02는 안전 명령·자원 예약, Step 03은 Replica 연결과 PITR/Replica의 전체 보존·정리 정책을 담당한다.
-
-## 구성과 모듈 경계
+## 2. 책임과 코드 경계
 
 ```mermaid
-flowchart LR
-    Client[업무 클라이언트] -->|쓰기·최신 읽기| Write[HAProxy 쓰기 접속점]
-    Client -->|분산 읽기| Read[HAProxy 읽기 접속점]
-    Write --> Primary[Primary]
-    Read --> Replicas[읽기 가능한 Replica]
-    Monitor[Agent 관측 루프] --> Primary
-    Monitor --> Replicas
-    Monitor --> Controller[FleetOps Controller]
-    Controller --> Executor[대상 호스트 Agent 관리 실행기]
-    Executor --> Docker[Docker 생성·격리·중지]
-    Executor --> SQL[MySQL 초기화·복제·승격]
-    Executor --> Proxy[HAProxy 라우팅 변경]
-    Executor --> Recovery[PITR 복구본 생성·보존·정리]
-    Controller --> UI[클러스터 상태·결정 근거·작업 이력]
+flowchart TD
+    UI[API / 운영 콘솔] --> ASSET[database / topology 자산·접속·소유권]
+    UI --> OP[operation 작업·권한·충돌·예약]
+    OP --> BACKUP[backup 백업 정책·산출물]
+    OP --> RECOVERY[recovery 계획·복원·검증]
+    OP --> HA[replication / ha 복제·전환·확장]
+    BACKUP --> AGENT[대상 호스트 Go Agent]
+    RECOVERY --> AGENT
+    HA --> AGENT
+    AGENT --> RUNTIME[InstanceRuntime / Docker]
+    AGENT --> SQL[MySQL 도구·관리 명령]
+    AGENT --> STORAGE[백업·Binlog 저장소]
+    AGENT --> OBS[독립 관측]
+    OBS --> ASSET
+    HA --> ROUTE[HAProxy 접속점]
 ```
 
-새 Java 업무 모듈은 `topology`, `replication`, `ha` 세 개만 먼저 추가한다. 자동 확장은 `ha` 안의 작은 정책으로 둔다. 서비스/범용 workflow engine/이벤트 버스/dr 모듈을 선제적으로 만들지 않는다.
+기존 `operation/workflow/backup`, `recovery`, `health`, `database`를 재사용한다. 신규 `topology`는 자산/구축, `replication`은 복제 관측/seed, `ha`는 전환/확장 정책을 담당한다. 동작별 코드가 너무 커질 때만 더 분리한다. API의 작업 이력은 기존 Job ID를 재사용하고 Action은 장기 제어의 단계 기록으로 연결한다. 두 개의 독립 작업 시스템을 만들지 않는다.
 
-| 책임 | 입력 → 출력 | 경계 |
+Runtime은 생성/조회/중지/제거/볼륨을 다루고 DB 업무 판단을 하지 않는다. 백업은 Docker 생성 없이 실행할 수 있다. 기존 임시 스키마 검증은 DB 작업이며 무조건 Runtime 호출로 감싸지 않는다. 신규 격리 검증 대상이 필요한 시점에 Runtime을 사용한다.
+
+## 3. 최소 공통 식별과 상태
+
+| 개념 | 필수 계약 | 추가 시점 |
 |---|---|---|
-| Topology | 구성 요청 → 클러스터·인스턴스·논리 DB 연결 | 관측 역할과 구성 의도를 구분 |
-| ReplicationMonitor | 물리 대상 → 시각·UUID·수신/적용 상태·GTID·오류 | 백업 Task와 별도 context/pool/timeout |
-| ClusterReconciler | 관측 + 정책 + 진행 작업 → 다음 행동 또는 보류 이유 | Spring 단일 주기 루프, 계산과 I/O 분리 |
-| FailoverPolicy / ReadScalePolicy | 불변 snapshot → 결정 사유 | Docker/SQL/HTTP 의존 없는 테스트 가능한 함수 |
-| ClusterActionExecutor | 명령 + 실행 전 조건 → 실제 결과 | Agent; 클러스터별 직렬 변경, 상태 조회 후 실행 |
-| InstanceRuntime / MySqlAdmin / TrafficRouter | 제한된 관리 의도 → 외부 명령 | Docker·MySQL·HAProxy별 작은 어댑터 |
+| ManagedHost | hostId, Agent 배정, daemon identity(해당 시), 장애 영역, 상태·관측 시각, 자원 한도 | 01; 예약은 02 |
+| DatabaseInstance | instanceId, hostId 또는 외부 접속 참조, serverUuid, ownership, purpose, runtimeRef, credentialRef | 01 |
+| ManagedVolume | volumeId, hostId, instanceId, runtimeRef, 보존 상태, 크기·예약·삭제 근거 | 01 식별; 정책은 04 |
+| ManagedDatabase | 기존 ID 유지, 논리 스키마/서비스 endpoint, 외부/관리 인스턴스 관계 | 01/03 |
+| DatabaseCluster | clusterId, 토폴로지 version, Primary ID, 목표/READY/예약 Replica 수, 정책 | 05 |
+| 작업 대상 | jobId/commandId, hostId, instanceId, sourceUuid, scope, topologyVersion(해당 시), operation kind, expected state | 01 계약; 02 검증 |
+| BackupArtifact / BinlogSegment | artifactId, 실제 출처·범위·버전·기준점, 저장 위치/hostId, checksum, 검증 상태, 보호 참조 | 01 계약; 04 영속 |
 
-기존 operation은 작업 표시·감사 이력을 재사용한다. HA 명령은 일반 백업 Task의 순차 대기열이나 무조건 lease 재시도로 보내지 않는다. 기존 백업/복구는 Replica 초기화에 적합한 계약만 재사용하고 코드가 비슷하다는 이유로 전체 RecoveryService를 호출하지 않는다.
+instanceId는 서버 UUID/주소/컨테이너 ID와 다르다. 같은 물리 사본의 컨테이너 재연결은 실제 UUID·볼륨을 확인한 후 기존 자산으로 대조하며, 새 seed/새 볼륨으로 만든 사본은 새 instanceId다. 라벨만으로 소유권을 인정하지 않고 중앙 기록과 대조한다. 다중 Agent가 같은 daemon을 별도 호스트로 위장 등록하지 못하게 한다.
 
-## 최소 데이터 모델
+실행 상태와 업무 적격 상태를 분리한다. 컨테이너 `RUNNING`은 DB `READY`가 아니다. 인스턴스는 PROVISIONING/AVAILABLE/STOPPED/QUARANTINED, DB 역할·복제 적격성·복구 검증 결과는 별도 필드다. 모든 작업을 하나의 거대한 enum/state machine으로 합치지 않는다.
 
-- `DatabaseCluster`: stable ID, 현재 Primary ID, 목표 Replica 수, 정책 버전, 진행 Action ID. 목표 수는 부하 정책이 정하는 희망값이다.
-- `ManagedHost`: stable hostId, Agent 배정, Docker daemon 식별, 관측 상태, 자원 한도·예약. Agent 재시작은 hostId를 바꾸지 않으며 동일 daemon의 중복 호스트 등록을 거부한다.
-- `ManagedVolume`: stable volumeId, hostId, 소유 instanceId, Docker volume ID/label, 보존 상태·정리 정책. 컨테이너 수명과 분리한다.
-- `DatabaseInstance`: stable ID, hostId, ownership, purpose(서비스/Replica/PITR 복구본), 확인된 serverUuid, Docker 자원 ID·소유 label, 접속정보, lifecycle. 컨테이너 재생성은 새 instance ID로 구분한다.
-- 논리 DB의 클러스터 연결: 기존 ManagedDatabase ID는 유지한다. 기존 standalone DB는 기존 물리 연결을 유지한다. 클러스터에 연결된 논리 DB는 **서비스 접속점**을 가리키고 각 노드의 스키마 사본은 관측 관계로 표현한다. 모든 사본마다 관리 DB를 중복 등록하지 않는다.
-- 실행 시 실제 출처: 백업/복구 Task가 시작할 때 instanceId·serverUuid·GTID/binlog 기준을 고정한다. 나중의 Primary 변경이 이전 출처를 바꾸지 못한다.
-- `InstanceObservation`: UUID, channel, receiver/applier 상태, GTID, lag, 오류, read_only, sampledAt/receivedAt/sequence/session, 수집 시간.
-- `ClusterAction`: actionId, requestId, clusterVersion, kind, targetId, phase, 실행 전 조건, 원격 결과, 판정 근거. 하나의 작은 영속 상태 전이를 사용한다.
+## 4. 작업의 입력·출력과 연결 조건
 
-새 테이블 및 nullable 클러스터 연결 변경은 기존 데이터 복제본에서 검증한다. 신규 영속 기능 배포 전에 명시적 SQL migration을 적용한다. 기존 전체 스키마를 Flyway로 전환하는 작업은 복제 실험의 선행 조건에서 분리한다.
+아래 API/형식은 신규 설계 계약이다. 기존 endpoint와 이력은 유지하고 신규 경로만 추가한다. 각 요청은 requestId를 받아 같은 ID/같은 내용이면 같은 Job을, 다른 내용이면 충돌을 반환한다. 응답의 jobId는 접수이며 사용 가능 성공이 아니다.
 
-## 실제 상태에 맞추는 제어 루프
-
-매 루프는 관측 신선도 확인 → 진행 Action 재조정 → HA 필요 판단 → 부족한 Replica 복원 → 읽기 증설/축소 순서로 동작한다. 관측이 없거나 시각/UUID가 불일치하면 정상으로 간주하지 않는다.
-
-한 클러스터에는 변경 Action 하나만 진행한다. 메타데이터의 조건부 갱신/유일 제약으로 중복 생성 요청을 막고, Agent 실행기도 동일 클러스터의 변경 명령을 직렬화한다. Controller 재시작 시 기존 Action부터 조회한다. 실행 중인 명령이 timeout됐다고 곧바로 새 반대 명령을 발행하지 않는다.
-
-각 호스트의 실행기는 해당 호스트의 영속 상태 디렉터리 배타 잠금으로 하나만 허용한다. 이 잠금은 다른 호스트의 Agent를 잠그지 않으므로 Controller의 클러스터 단위 Action/단계 조정과 구분한다. 새 실행기를 임의 다른 상태 디렉터리로 등록하는 것은 클러스터 재배정 작업이며 자동 허용하지 않는다. actionId와 명령 순서/예상 상태를 영속 기록한다. 재시작 시 `진행 중`은 재실행이 아니라 실제 DB·Docker·Proxy 조회로 복구한다. 외부 명령 완료를 확정하지 못하면 해당 클러스터 변경을 중단한다. 이 방식은 다중 호스트 분산 제어권 합의가 아니다.
-
-실행기 잠금을 얻어도 이전 외부 작업이 끝났다고 가정하지 않는다. journal에는 Docker 자원 ID/label, SQL connection ID·작업 phase, 자식 프로세스 그룹과 실행 식별자를 저장한다. 재시작 시 같은 자원에 대한 진행 여부를 조회하고 잔존 작업을 종료/격리한 뒤 실제 종료를 확인한다. PID 재사용만으로 작업을 식별하지 않는다. SQL 세션 소실만으로 commit 취소를 단정하지 않고 변경 후 상태를 확인한다. 중지/배출/생성/seed/승격/라우팅 각각의 완료·취소 증거를 테스트로 고정하고 판정 불가면 BLOCKED로 둔다. Docker daemon이 이미 접수한 비동기 변경은 CLI 종료만으로 취소됐다고 간주하지 않는다. 명령에는 대상 hostId·소유권·Action 단계·버전을 포함하고 할당이 다른 Agent는 거부한다. 이전 호스트의 실행 종료를 확인하지 못하면 다른 호스트로 작업을 자동 재배정하지 않는다.
-
-오래 걸리는 복제 초기화 중에도 관측은 계속한다. Primary 이상이 감지되면 초기화 취소를 요청하고, 자식 프로세스 종료 및 변경 작업 정지를 확인한 뒤 HA를 진행한다. 취소/중지 여부가 불명확하면 병렬로 승격하지 않고 보류한다. 단순한 안전성을 위해 초기 버전은 이 지연을 허용하고 수치로 공개한다.
-
-## 안전한 자동 전환의 범위
-
-첫 주 구현은 GTID 기반 단일 Primary 복제다. Async/Semisync 중 어떤 모드여도 **관측 snapshot이나 Semisync 활성 표시만으로 무손실을 증명하지 않는다.**
-
-1. 복수 경로(Proxy/업무 probe와 Agent DB probe)의 관측으로 장애를 의심한다. 다수결 자체를 DB quorum으로 부르지 않는다.
-2. 쓰기 접속점의 신규 연결을 차단하고 기존 연결 종료를 확인한다. 현재 서비스 쓰기를 중단한 사실을 기록한다.
-3. 구 Primary의 직접 쓰기 경로까지 격리하고 read-only 전환, 진행 transaction 정리와 timeout을 확인한다. **쓰기가 더 발생하지 않는 상태에서 최종 GTID 기준 F를 수집**한다. 최종 F 이전의 snapshot을 사용하지 않는다.
-4. Docker 컨테이너 ID를 확인해 구 Primary를 중지하고 재시작 정책을 해제한다. 정지 상태를 Docker 경로로 확인하고 별도 직접 write probe 결과도 확인한다. 권한 가진 수동 우회 재시작은 시험 중 금지한다.
-5. 후보가 신뢰된 초기화 이력과 동일 복제 범위를 갖고 실행 집합이 F를 포함하는지, 미적용 로그·독립 거래·필터/skip 등의 이상이 없는지 검사한다. 적용 대기는 제한 시간 내 수행한다. 새 Primary가 결정되기 전에는 workload retry를 보류한다.
-6. 후보를 승격하고 Proxy 쓰기 경로를 변경한 뒤 신규 연결의 실제 commit을 확인한다. 구 Primary 쓰기 거부와 재시도 전 ACK 보존을 별도 검증한다.
-7. 새 Primary 기준으로 나머지 Replica의 복제 소스를 재조정한다. 구 Primary는 격리 상태를 유지하고 데이터 확인 또는 새 볼륨 재구축 후 Replica로만 편입한다.
-
-**강제 종료·hang 등으로 F를 얻을 수 없는 경우 첫 버전은 BLOCKED로 멈춘다.** 성공 응답 거래를 보존했다고 추정해 자동 승격하지 않는다. 죽은 Primary 볼륨을 네트워크 격리 상태로 복구해 F를 얻는 자동 절차는 후속 설계 대상이다. 이는 사용자가 선택한 안전 우선 정책의 결과이며, 모든 컨테이너 장애에서 자동 서비스 복구를 보장하지 않는다. 제어 경로가 살아 있는 데이터 경로 장애에서는 위 절차의 자동 전환을 증명한다.
-
-호스트 또는 Agent 도달 불가를 DB 정지 증거로 사용하지 않는다. 해당 호스트와 독립된 차단 증거가 없고 구 Primary 중지 확인도 불가능하면 중단한다. 빈 Replica 새로 생성은 사라진 데이터의 증거를 대신하지 않는다. Docker/Metadata/Agent에 접근할 수 없을 때도 자동 변경을 멈춘다. 자동화가 중단된 이유와 운영자 확인에 필요한 자료를 UI에 표시한다.
-
-## Replica 생성·복원·제거
-
-컨테이너 lifecycle은 `CREATING → SEEDING → CATCHING_UP → READY → DRAINING → STOPPED`와 `FAILED/QUARANTINED`다. 실행 중이라는 이유로 READY로 올리지 않는다.
-
-- actionId/instanceId 소유 label과 고유 server_id·UUID·볼륨으로 생성한다. 명령 응답 유실 시 label로 기존 자원을 찾고 중복 생성하지 않는다.
-- 초기 범위는 동일 버전 InnoDB, 복제 필터/빈 GTID skip 없음, 초기화 중 DDL 없음으로 제한한다. 일관된 논리 덤프와 GTID 기준을 얻고 실제 동시 쓰기에서 그 기준이 맞는지 먼저 검증한다. Clone 등 다른 초기화 수단은 나중에 Seed 어댑터로 교체한다.
-- 최초 자동 관리 대상은 FleetOps 플랫폼이 생성한 동일 버전의 전용 클러스터다. 모든 업무 스키마가 하나의 복제 범위이며 일부 스키마만 덤프한 뒤 서버 전체 GTID를 적용 완료로 기록하지 않는다. 사용자 데이터 전체의 일관된 snapshot과 그 기준 GTID를 함께 복원하고, MySQL 시스템 계정/설정은 고정 bootstrap 계약으로 별도 대조한다. 실험 중 미관리 스키마 추가·계정 DDL·필터·빈 거래 skip·binlog 우회 쓰기·기존 외부 인스턴스 무검증 편입은 지원하지 않는다. 범위 밖 변경이 발견되면 자동 편입/승격을 차단한다.
-- Source와 후보의 내구성 설정(초기 `sync_binlog=1`, `innodb_flush_log_at_trx_commit=1`)과 crash 범위를 manifest로 고정한다. GTID 부여만 된 불완전한 사본을 막기 위해 seed 시 전체 업무 스키마 목록·기준 snapshot·행 데이터 대조·업무 불변식을 확인하고, 이후에는 통제된 쓰기/복제 경로만 허용한다. GTID 포함관계를 임의 외부 DB의 데이터 정합성 증명으로 일반화하지 않는다.
-- 데이터 복원 후 GTID auto-position으로 복제한다. 기준점·스키마/업무 표본·read-only·최근 관측·receiver/applier 정상 검사를 통과해야 READY다.
-- 초기화 도중 Primary가 바뀌면 출처 UUID와 topology version을 재검증한다. 증분 재사용의 안전성을 입증하지 못하면 새 출처로 재초기화하고 기존 실패 볼륨은 증거로 남긴다.
-- 목표 Replica 수에는 READY만 충족분으로 계산한다. 진행 중 생성은 예약 수로 계산해 중복 보충을 막는다. FAILED 무한 반복은 backoff와 실패 횟수 상한으로 차단한다.
-- 축소는 읽기 라우팅 제외 → 연결 배출 → 실행 중 read 종료 확인 → 복제 중지/컨테이너 중지다. drain timeout이면 축소를 취소하고 이유를 남긴다. 실험 첫 버전은 장기 조회를 강제 종료해 축소하지 않는다.
-- 볼륨은 자동 즉시 삭제하지 않는다. STOPPED 보존 자원도 디스크 상한에 포함하며 명시적 정리 작업으로 삭제한다. 모든 삭제는 소유 label을 검사한다.
-
-### 목표 수와 진행 작업
-
-| 사건 | 목표 수와 예약 처리 |
-|---|---|
-| 부하 증설 승인 | 기존 목표+1을 저장하고 생성 예약 1개를 같은 metadata transaction으로 기록 |
-| 생성 실패 | 목표는 유지, 예약 해제 후 제한된 복원 retry; 실패 상한이면 목표 미달/BLOCKED 표시 |
-| 축소 시작 | 목표는 아직 유지, removal 예약으로 repair가 중복 보충하지 않게 함 |
-| drain 취소 | 예약 해제, 목표 유지, cooldown 후 다시 판단; 즉시 반복 축소 금지 |
-| 안전 축소 완료 | 실제 중지 확인과 함께 목표-1 확정; 응답 유실은 action/실제 상태로 재조정 |
-| 장애/HA | 기존 목표 유지; 진행 Action을 재조정한 뒤 부족분 복원, 부하 판단은 안정화 뒤 재개 |
-
-이 희망 수/예약/관측 상태를 UI에 각각 표시한다. 목표를 낮췄다는 이유만으로 이미 진행된 원격 삭제를 취소했다고 표시하지 않는다.
-
-## 읽기 라우팅과 신선도
-
-HAProxy는 SQL을 분류하지 않는다. 클라이언트가 **쓰기/최신 읽기 접속점**과 **분산 읽기 접속점**을 선택한다. 읽기 계정에는 쓰기 권한을 주지 않는다. Proxy는 Controller가 편입한 대상에만 연결하며 자체 승격은 하지 않는다.
-
-READY이면서 적용 기준점 검증과 fresh 관측을 통과한 Replica만 신규 읽기 연결을 받는다. 주기적인 Primary 기준 GTID 확인과 적용 대기 시간을 사용해 읽기 후보를 갱신한다. lag=0만으로 적격을 판정하지 않는다. 이 검사는 Replica 읽기의 선형 일관성이나 모든 응답의 엄격한 시각 최신성을 보장하지 않는다. 엄격한 최신 읽기는 Primary를 사용한다.
-
-부적격/STALE/복제 오류 노드는 신규 읽기에서 제외하고 기존 read 연결도 종료해 재접속을 유도한다. 정상 축소의 drain과 오류 노드 격리는 다르게 처리한다. 읽기 후보가 없으면 명시적 오류로 반환하며 Primary로 무제한 fallback하지 않는다. Proxy 재시작 후에는 기본 비활성으로 시작해 Controller의 실제 상태 확인 후 활성화한다.
-
-**제어부 중단 시 제한:** 초기 HAProxy 구성은 살아 있는 TCP backend를 검사하지만 GTID 신선도를 독립적으로 판단하지 않는다. Controller 또는 관측 Agent가 멈추면 마지막 설정의 기존 읽기는 계속될 수 있고 stale 대상의 자동 제외를 보장하지 못한다. UI의 관측 만료는 명시하며 엄격한 최신 읽기는 Primary만 사용한다. 제어부 중단 중에도 읽기 적격성 만료를 자동 차단하는 Proxy 측 watchdog은 후속 범위다. 자동 제어가 계속 동작한다고 보고하지 않는다.
-
-TCP 연결 단위 분산이므로 Replica를 추가해도 기존 연결 풀은 자동 이동하지 않는다. 실험 클라이언트는 읽기 연결의 최대 수명/재연결 정책을 설정하고 새 Replica에 실제 연결과 쿼리가 전달되는지 측정한다. 완료 조건은 단순 컨테이너 수 증가가 아니다.
-
-## 읽기 자동 증설·축소 기본안
-
-CPU만 보고 확장하지 않는다. 실험 클라이언트가 측정한 읽기 p95·offered/completed RPS·오류율과 Replica 자원 사용량을 함께 사용한다. 이 측정 입력이 없으면 autoscale은 판단을 보류한다. 향후 실제 앱 telemetry는 같은 입력 계약에 연결한다.
-
-**실험 기본값 제안:** Primary 1개, 최소 Replica 2개, 최대 4개, 동시 생성 1개. Docker VM 예산에서 CPU/메모리/디스크 여유를 사전 예약하고 부족하면 `CAPACITY_BLOCKED`를 표시한다. 읽기 부하 지표와 다른 Mac 프로그램의 자원 경합을 구분해 결과에 남긴다.
-
-- 증설: 정상 복제/Primary/Proxy 상태에서 읽기 p95가 설정한 목표를 3개 연속 30초 창 동안 초과하고, 실제 읽기 유입과 Replica 처리 자원 포화 근거가 있을 때 1개 추가한다. 지연만으로 장애/lock/복제 병목을 증설로 숨기지 않는다.
-- 축소: 10분 동안 읽기 지연 목표 충족·오류율 정상·여유가 지속되고, 1개 제외 후 부하가 보수적 용량 기준 이하일 때 1개 줄인다. 최소 수와 진행 Action을 확인한다.
-- 증설 후 READY 및 트래픽 유입 확인 시점부터 5분 cooldown을 적용한다. 생성 중 추가 요청은 누적하지 않는다. 성능 개선이 없으면 최대 수까지 계속 늘리지 않고 원인 점검 상태로 둔다.
-- HA/복제 이상·새 Primary 안정화·관측 누락·호스트 여유 부족 시 부하 기반 확장/축소를 멈춘다. 장애로 부족한 최소 Replica 복원이 부하 최적화보다 우선한다.
-- p95 목표와 노드당 지속 처리량은 Step 00/01의 정상 부하 측정에서 설정 파일로 고정한다. 임의 수치를 운영 SLA로 선언하지 않는다. 모든 창·최소/최대 수는 구성 가능하게 한다.
-
-## 성공 기준과 사용자가 볼 결과
-
-| 사례 | 실제 확인 | 통과 조건 |
+| 요청/작업 | 입력 | 완료 출력과 다음 작업의 전제 |
 |---|---|---|
-| 읽기 증가 | 실제 컨테이너 수·초기화→READY·Replica별 읽기 수·p95 | 정책대로 1개 증설, 동기화 전 트래픽 0, 고정 개수 대조군보다 병목 완화 확인 또는 개선 없음 명시 |
-| 읽기 감소 | 신규 라우팅 제외·활성 연결·컨테이너 상태 | drain 완료 후 1개 축소, 최소 수 유지, 진행 읽기 유실 0 |
-| Replica 종료 | 장애 사유·새 instanceId/UUID·복제 적용·목표/현재 수 | 실패 노드 대신 새 컨테이너 생성, READY 검증 후 정상 수 복원 |
-| 전환 가능 장애 | 관측→F 확정→외부 차단→승격→라우팅→commit 타임라인 | 재시도 전 ACK 유실 0, 중복 업무 효과 0, 구 Primary commit 0 |
-| 전환 불가 장애 | 최종 기준점/차단 확인 불가 이유 | 자동 승격 0, Safety와 Availability 별도 판정 |
-| 제어부 재시작 | 진행 action 재조회와 실제 자원 대조 | 중복 생성/승격/삭제 0, 불명확 결과는 중단 |
-| 재시도 | commit 응답 차단 전후 requestId 대조 | 동일 요청 효과 1회, UNKNOWN 별도 기록 |
+| 등록(기존 API 유지) | endpoint, 스키마, credentialRef | EXTERNAL 자산. 소유권/자동 변경 권한 없음 |
+| `POST /api/instances` 구축 | requestId, hostId, profileId, databaseName, credentialRef | instanceId, 실제 UUID/볼륨, 검증된 endpoint. SQL/설정/관측 검증 후 AVAILABLE |
+| 백업(기존 Job 연결) | 논리 DB ID → 시작 시 고정된 실제 source, scope, 정책 version | BackupArtifact. checksum 통과와 restore-verified 상태 분리 |
+| 복구(기존 Recovery 연결) | artifactId, target point, targetHostId, purpose, 규칙 version | 독립 recoveryRunId/instanceId, 적용 범위·검증 근거. 원본 변경 없음 |
+| `POST /api/clusters` | requestId, 관리형 Primary instanceId, 정책 | 명시적인 클러스터 생성. 외부 DB의 자동 소유권 변경 없음 |
+| `POST /api/clusters/{id}/replicas` | requestId, targetHostId, seed source | 새 instanceId, seed lineage/GTID. 검증 전 읽기 0 |
+| 서비스 전환 | source/target, endpoint version, 검증/차단 근거, 전환 의도 | topology version, 실제 서비스 probe, 정책 재연결 상태. endpoint 변경만으로 성공 아님 |
+| `POST /api/instances/{id}/retire` | requestId, retainVolume=true, 예상 상태 | 트래픽/작업 배출 후 중지·제거. 볼륨은 별도 삭제 요청 |
+| 볼륨/백업 정리 | 대상 ID, 정책/명시적 요청, 기대 version | 참조·보존 조건 확인 후 삭제 결과. 이미 삭제됐어도 소유 기록과 조회로 판단 |
 
-판정은 PASS/FAIL/INCONCLUSIVE, 환경 미실행은 BLOCKED다. 각 단계에 한 줄 이유, 실행 명령/실제 UI 동선, 실제 변경 파일·전후 값·이유·효과/비용을 제공한다. 주석은 한글로 쓴다.
+백업은 `SCHEMA`와 `INSTANCE_USER_DATA` 범위를 구분한다. 기존 단일 스키마 덤프를 서버 전체 seed라고 표시하지 않는다. Replica seed는 모든 업무 스키마와 일관된 snapshot/GTID, bootstrap 계정/설정 검증을 요구한다. 백업 프로필에 GTID가 없으면 필요한 작업을 거부한다. 형식은 동일한 메타데이터 계약을 공유하되 데이터 내용이 같다고 가정하지 않는다.
 
-ACK 원장은 HA 판단에 쓰는 비밀스러운 정답 도구가 아니라 실험 검증 수단이다. `ACK_before - Survived_before_retry`로 내구성을 판정하고 재시도 이후 업무 결과는 별도 계산한다. 공통 기준점 없이 변경 중인 테이블을 checksum 비교하지 않는다.
+과거 백업 선택은 당시 sourceInstanceId/UUID와 lineage·호환성·저장소 접근성으로 판단한다. 현재 서비스 주소가 바뀌었다고 기록을 고치거나 다른 출처로 간주하지 않는다. 과거 결과에 증거가 없으면 UNKNOWN으로 보존하고 자동 seed/전환에 사용하지 않는다.
 
-## 후속 범위와 알려진 한계
+## 5. 좁은 실행 인터페이스
 
-Controller/Agent/Proxy 다중화, 물리 호스트 HA, 쓰기 샤딩, 온라인 범용 checksum, Group Replication 비교, 원격 DR 및 자동 격리 복구는 별도 후속 범위다. PITR의 저수준 실행 경계는 Step 01에서 공통 Runtime으로 추출하고, Step 03에서 Replica 연결과 전체 보존·정리 정책을 완성한다. 기존 복원·재생·검증 기능은 보존한다. 다중 호스트 배치/백업 접근의 구현 검증은 별도 Linux 호스트·VM 수용 환경이 필요하며 Mac 단일 호스트 결과로 대체하지 않는다. 장기적인 DR 목표를 없애는 것이 아니라 현재 자동 HA·읽기 확장의 완료 게이트에서 분리한다.
+Step 01에서 `agent-go/internal/port/instance_runtime.go`에 다음 경계를 정의하고 필요한 메서드만 구현한다. 타입도 같은 파일에 두되 DTO가 커지면 그때 분리한다.
 
-## 기술 근거
+```go
+// 식별·소유권과 실행 전 조건을 포함한 제한된 자원 명령이다.
+type InstanceRuntime interface {
+    Ensure(ctx context.Context, spec InstanceSpec) (RuntimeInstance, error)
+    Inspect(ctx context.Context, ref InstanceRef) (RuntimeInstance, error)
+    Stop(ctx context.Context, ref InstanceRef) error
+    Remove(ctx context.Context, ref InstanceRef) error
+}
+```
 
-- [Docker Compose 서비스 정의](https://docs.docker.com/reference/compose-file/services/): Compose scale은 서비스 인스턴스 수 관리이며 DB 초기화/복제 적격성은 별도 절차로 설계한다.
-- [HAProxy 서버 상태 변경](https://www.haproxy.com/documentation/haproxy-runtime-api/reference/set-server/) 및 [기존 연결 종료](https://www.haproxy.com/documentation/haproxy-runtime-api/reference/shutdown-sessions-server/): 신규 라우팅 차단과 기존 연결 처리를 분리한다. 실제 사용 버전의 기능을 통합 테스트로 확인한다.
-- [MySQL read_only/super_read_only](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html): 일반 SQL 쓰기 차단과 외부 fencing을 혼동하지 않고 진행 트랜잭션/권한/실패를 검사한다.
-- [GTID 함수](https://dev.mysql.com/doc/refman/8.0/en/gtid-functions.html): 초기 집합 비교는 내장 함수를 사용한다.
+`InstanceSpec`은 CommandID/HostID/InstanceID/VolumeID/ImageDigest/CPU/MemoryBytes/StorageBytes/NetworkMode/CredentialRef, `InstanceRef`는 HostID/InstanceID/RuntimeID/ExpectedVersion을 가진다. `RuntimeInstance`는 확인된 RuntimeID/VolumeID/State를 반환한다. Remove는 볼륨을 삭제하지 않는다. Ensure는 명령 ID·실제 소유 자원 대조 없이 생성하지 않는다. Step 01의 기존 PITR 경로에 필요한 최소 인자를 먼저 적용하고 예약·인가 검증은 Step 02에서 경계 밖의 조정 계층에 연결한다.
+
+백업/복구의 기존 Runner 인터페이스는 유지한다. Java의 신규 `OperationGuard.evaluate(OperationIntent, ResourceSnapshot): OperationDecision`는 충돌표·소유권·자원 조건을 순수 계산하고 실제 예약은 metadata transaction에서 다시 검증한다. OperationIntent는 kind/targetIds/expectedVersion/requestId/resourceRequest, ResourceSnapshot은 ownership/activeOperations/reservations/observations, OperationDecision은 ALLOW/BLOCKED와 reason이다. 파일은 `operation/workflow/application/service/OperationGuard.java` 및 인접 값 타입에 둔다. 이 계약을 실행기용 범용 명령 언어로 확장하지 않는다.
+
+## 6. 충돌·중단·재시작 계약
+
+| 동시 상황 | 규칙 | 소유 단계 |
+|---|---|---|
+| 백업 + 관측/진단 | 허용, 관측 pool/context/time budget 독립 | 01/02 |
+| 백업 + Primary 전환 | 신규 백업 일시 중지, 실행 중 백업은 고정 UUID만 사용. 전환이 해당 source를 중지해야 하면 취소/종료 확인 후 전환; 미완료 artifact는 사용 불가 | 02/06 |
+| 백업 + PITR/seed | 자원 예산 내 허용. 참조 artifact/구간을 pin하고 삭제와 경쟁하지 않음 | 02/04/05 |
+| 자동 HA + 수동 전환/설정 변경 | 같은 클러스터 변경은 직렬. read_only 해제 등 충돌 명령 거부 | 02/06 |
+| seed + HA | 취소·실제 종료 확인 후 전환. 확인 불가면 BLOCKED | 02/06 |
+| 인스턴스 정리 + 진행 작업 | 신규 작업 차단 → 실행 중 작업 종료/취소 확인 → 보존 정책 적용 | 02/04 |
+| 보존 정리 + 복구 참조 생성 | 동일 transaction으로 pin/정리 의도 경쟁을 제어. 실제 파일 삭제 직전 재확인 | 04 |
+
+Job/Task lease 만료만으로 승격/seed/재생/삭제를 재실행하지 않는다. 실행기 journal에 commandId·자원 ID·SQL session/원격 작업·프로세스 식별을 기록한다. 재시작하면 DB/Docker/Proxy/파일을 조회해 완료·미완료·불명을 구분한다. 이전 외부 작업이 살아 있는지 모르면 새 작업이나 호스트 재배정을 중단한다. 로컬 PID만으로 신원을 판단하지 않는다.
+
+관측과 시간에 민감한 관리 실행을 긴 백업 Task의 동기 대기열에서 분리하되 제한된 worker/연결/CPU 예산을 둔다. 진행 상태와 취소 결과를 API에서 구분한다. 무제한 retry/큐는 두지 않는다.
+
+## 7. 데이터 보호·복구와 정책 재연결
+
+정기 백업은 단순 interval/보존 정책부터 제공하고 policyId+dueAt으로 중복 기동을 막는다. Binlog는 관리형 소스의 연속 수집 구간과 공백을 기록한다. 외부 DB는 권한/보존 조건이 충족되는 범위만 표시하며 데이터가 없는 구간을 복구 가능하다고 표시하지 않는다. 요청 시 수집한 과거 자료를 연속 보호 정책으로 과장하지 않는다.
+
+저장소 첫 구현은 Agent가 접근 가능한 지정 경로와 host affinity다. 무분별한 경로/타 호스트 파일을 허용하지 않는다. 원본 DB 볼륨과 분리하며 Mac 로컬 저장이 사이트 장애를 보호한다고 주장하지 않는다. 다른 호스트로 복구할 때 공유/복사된 artifact와 checksum을 사전 검증하거나 BLOCKED로 둔다. object storage 제공자는 당장 늘리지 않는다.
+
+복구 가능한 구간은 완전한 base backup + 연속 Binlog + 호환 프로필 + 접근 가능한 artifact를 기준으로 계산한다. 기술 복원/업무 규칙 검증을 분리하고 규칙 version을 기록한다. 결과 만료/입력 변경 후 이전 승인을 재사용하지 않는다. 신규 복원 검증은 가능하면 격리된 관리 인스턴스를 사용하고 기존 임시 스키마 방식의 호환 경로를 명시적으로 유지한다.
+
+전환 후 정책의 논리 대상은 유지하고 다음 실행의 물리 출처만 새 topology version으로 해석한다. 이전 source의 백업/관측/복제 세션을 정리하고 새 source에 연결한다. 과거 artifact는 불변이다. 서비스 commit이 재개된 시점과 보호 재개 시점을 따로 기록한다. 후속 백업/복제가 실패하면 서비스 복구와 운영 보호 저하를 함께 표시하며 전체 정상으로 숨기지 않는다.
+
+PITR은 운영자가 검증 결과와 제외되는 데이터 범위를 확인한 뒤 명시적으로 전환 요청해야 한다(사용자 확정). 정책 충족만으로 자동 전환하지 않는다. 복구본 검증과 서비스 전환은 별도 작업이다. 과거 시점으로 전환하면 이후 데이터의 의도적 제외 범위·애플리케이션 재처리/중복 방지 영향을 명시해야 한다. HA의 ACK 무손실 기준을 그대로 적용하거나 강제 데이터 유실 전환을 자동 허용하지 않는다. 단일 SCHEMA 복구본으로 여러 스키마를 가진 클러스터 전체를 교체하지 않는다. 서비스 전체 범위·계정/설정·애플리케이션 접속 조건이 충족되지 않으면 복구본 제공만 허용하고 전환은 차단한다.
+
+## 8. HA·Replica 안전 계약
+
+GTID 단일 Primary 복제를 사용하며 snapshot/lag=0/Semisync 표시만으로 무손실을 추정하지 않는다. 최초 자동 관리 대상은 동일 지원 프로필·통제된 업무 스키마의 관리형 클러스터다. 복제 필터·빈 GTID skip·우회 쓰기·미관리 DDL은 감지 시 편입/승격을 차단한다.
+
+전환 순서: 관측 신선도/진행 작업 확인 → 서비스 쓰기 중단·기존 연결 처리 → 구 Primary의 모든 쓰기 경로 격리·진행 transaction 처리 → 최종 GTID F 확보 → 정확한 컨테이너 중지·재시작 정책 해제·독립 쓰기 probe → F를 포함하고 seed lineage가 검증된 후보 catch-up → 승격·endpoint 갱신 → 실제 commit → 재시도 전 ACK 검증 → 복제/백업/관측 재연결·부족한 Replica 보충.
+
+Primary 강제 종료/hang으로 F를 얻지 못하거나 호스트/Agent/Docker에 접근하지 못해 차단을 확인할 수 없으면 BLOCKED다. 물리 호스트 차단 장치가 없으면 해당 장애를 자동 복구한다고 주장하지 않는다. 죽은 볼륨 격리 복구로 F를 얻는 자동화는 후속이다. 이 제한은 Safety 통과와 Availability 복구 성공을 구분한다.
+
+GTID/행/업무 검증을 모두 적용한다. 전체 데이터 검증은 쓰기 중단과 공통 기준점에서 수행하고 온라인 범용 checksum은 후속이다. ACK 원장은 실험 판정용이며 Controller의 비공개 정답 입력으로 사용하지 않는다. UNKNOWN과 snapshot별 원장 cutoff, 재시도 전후 판정을 유지한다.
+
+Replica는 생성→seed→catch-up→적격→읽기 편입. 생성 중은 예약, READY만 목표 수 충족으로 계산한다. 실패는 상한/backoff 후 목표 미달로 표시한다. drain 취소 시 목표 수를 줄이지 않고, 실제 중지 확인 후 목표/예약을 갱신한다. 응답 유실은 실제 상태로 대조한다. PITR 복구본을 기존 Primary의 Replica로 자동 연결해 의도한 복구 시점을 파괴하지 않는다.
+
+## 9. 읽기·확장 계약
+
+HAProxy는 SQL을 분류하지 않는다. 클라이언트가 쓰기/최신 읽기와 분산 읽기 endpoint를 선택한다. 복제 적격성과 신선한 관측을 통과한 노드만 신규 읽기를 받고 오류/STALE는 제외한다. 후보 0이면 명시적 오류이며 Primary로 무제한 fallback하지 않는다. 정상 축소는 drain timeout 시 취소하고 오류 격리의 연결 종료와 구분한다.
+
+Controller 중단 시 마지막 경로의 TCP 상태는 확인할 수 있어도 GTID 신선도 자동 제외는 보장하지 않는다. Proxy 재시작 기본값은 비활성이며 재조정 후 편입한다. 이 제약을 UI에 표시하고 엄격한 최신 읽기는 Primary로 보낸다.
+
+초기 실험 기본값은 Replica 최소 2/최대 4, 1회 1개, 증설 판단 창 60초·축소 10분·성공 편입 후 cooldown 5분이다. 모두 설정 가능하며 운영 SLA가 아니다. p95/수요/완료 처리량/오류/복제/공통 자원 예산으로 판단한다. PITR 예약·보존 볼륨도 포함한다. 00의 단일 측정으로 용량을 확정하지 말고 07에서 warm-up/반복 baseline을 고정한다. 기존 연결 풀을 재연결해 새 Replica에 실제 요청이 도달하는지 검사한다. 개선이 없으면 무한 증설하지 않는다.
+
+## 10. 수용 및 범위의 끝
+
+각 단계는 구현 파일·입출력·실패 assertion·사용자 동선·변경 전후 결과를 가진다. 신규 Gradle `platformAcceptanceTest`는 Step 01에서 기존 failureTest source set에 등록하며 필수 Docker 부재/선택 테스트 0개/skip을 완료로 세지 않는다. 예정 테스트명과 현재 구현을 구분한다.
+
+최종 산출물은 재현 가능한 구축→관측→백업→복구→복제→전환→다음 백업→정리와 차단 대조군이다. Metadata/Agent 상태/암호화 키의 독립 보관·복구 순서도 검증한다. 자동 제어부 HA·원격 DR·쓰기 샤딩·무중단 업그레이드·범용 스케줄링은 후속이다. Docker/Compose 단일 Mac 실험을 모든 물리 장애·운영 규모 보장으로 일반화하지 않는다.

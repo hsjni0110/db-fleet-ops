@@ -16,6 +16,6 @@
 
 ## 성공 기준
 
-v2 Step 04/07에서 허용 전환 ACK 유실 0, F/fencing 미확인 승격 0; 재시도 전후 데이터 별도 판정.
+Step 06/08에서 허용 전환 ACK 유실 0, F/fencing 미확인 승격 0; 재시도 전후 데이터 별도 판정.
 
 [현재 설계](../plans/replication-ha/design.md) · [현재 전체 계획](../11-Replication-HA-DR-확장-계획.md)

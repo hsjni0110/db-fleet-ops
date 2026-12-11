@@ -18,7 +18,7 @@
 
 ## 성공 기준
 
-v2 Step 02/04/07에서 중복 요청·재시작·지연 완료·fencing 불확실 시 상충 변경 0과 근거 표시.
+Step 02/06/08에서 중복 요청·재시작·지연 완료·fencing 불확실 시 상충 변경 0과 근거 표시.
 
 [현재 설계](../plans/replication-ha/design.md) · [현재 전체 계획](../11-Replication-HA-DR-확장-계획.md)
 

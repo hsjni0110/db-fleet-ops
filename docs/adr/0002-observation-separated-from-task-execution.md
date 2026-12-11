@@ -16,7 +16,7 @@ goroutine뿐 아니라 pool·timeout·동시성·buffer 상한을 둔다. 관측
 
 ## 성공 기준
 
-v2 Step 01/07에서 백업 중 관측, API 중단, stale/역순/중복 보고 및 lag=0 오판 방지 검사를 통과한다.
+Step 01/05/08에서 백업 중 관측, API 중단, stale/역순/중복 보고 및 lag=0 오판 방지 검사를 통과한다.
 
 ## 검증 및 상태 갱신
 
