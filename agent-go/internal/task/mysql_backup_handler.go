@@ -97,6 +97,7 @@ func (h *MySQLBackupHandler) Handle(
 		return "", err
 	}
 
+	result.Scope = "SCHEMA"
 	resultBytes, err :=
 		json.Marshal(result)
 

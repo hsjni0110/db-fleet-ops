@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { operationalLabel } from "../labels";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import {
@@ -38,6 +38,18 @@ import type {
 
 const route = useRoute();
 const router = useRouter();
+
+import { http } from "../api/http";
+
+const topology = ref<{instanceId:string|null;hostId:string|null;observerHostId:string|null;ownership:string;serverUuid:string|null;status:string;observedAt:string|null}|null>(null);
+const topologyError = ref(false);
+async function loadTopology() {
+ try { topology.value=(await http.get(`/api/v1/database-instances/${databaseId.value}/topology`)).data;topologyError.value=false; }
+ catch { topologyError.value=true; }
+}
+let topologyTimer: ReturnType<typeof setInterval> | undefined;
+onMounted(() => { void loadTopology(); topologyTimer=setInterval(() => void loadTopology(),5000); });
+onUnmounted(() => { if(topologyTimer) clearInterval(topologyTimer); });
 
 const databaseId = computed(() => Number(route.params.databaseId));
 
@@ -404,6 +416,19 @@ onMounted(() => {
     </el-card>
 
 
+
+    <el-card class="section-card">
+      <template #header>물리 인스턴스 · 독립 관측</template>
+      <el-descriptions :column="2" border>
+        <el-descriptions-item label="인스턴스 ID">{{ topology?.instanceId ?? "관측 대기" }}</el-descriptions-item>
+        <el-descriptions-item label="소유권">{{ topology?.ownership === "EXTERNAL" ? "외부 등록 · 자동 변경 권한 없음" : topology?.ownership ?? "미확인" }}</el-descriptions-item>
+        <el-descriptions-item label="실제 서버 UUID">{{ topology?.serverUuid ?? "미확인" }}</el-descriptions-item>
+        <el-descriptions-item label="DB 호스트 ID">{{ topology?.hostId ?? "외부 DB · 미확인" }}</el-descriptions-item>
+        <el-descriptions-item label="관측 호스트 ID">{{ topology?.observerHostId ?? "관측 대기" }}</el-descriptions-item>
+        <el-descriptions-item label="DB 관측 상태">{{ topologyError ? "조회 실패 · 상태 미확인" : topology?.status === "UP" ? "SQL 응답 정상" : topology?.status === "DOWN" ? "SQL 관측 실패" : "관측 만료 또는 미수신" }}</el-descriptions-item>
+        <el-descriptions-item label="마지막 관측">{{ topology?.observedAt ?? "없음" }}</el-descriptions-item>
+      </el-descriptions>
+    </el-card>
 
     <el-tabs type="border-card" class="detail-tabs" @tab-change="onDetailTabChange">
       <el-tab-pane label="기본 정보">

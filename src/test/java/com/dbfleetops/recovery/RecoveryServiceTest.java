@@ -30,7 +30,7 @@ class RecoveryServiceTest {
                     jobs,
                     new ObjectMapper(),
                     Clock.systemUTC(),
-                    backups);
+                    backups, mock(com.dbfleetops.topology.application.TopologyService.class));
     private final ManagedDatabase db =
             ManagedDatabase.register(
                     new RegisterManagedDatabaseRequest(

@@ -25,6 +25,8 @@ public class RecoveryService implements RecoveryCommands {
     private final RecoveryWorkRepository works;
     private final RecoveryWorkCoordinator coordinator;
     private final RecoveryPreparation preparations;
+    private final com.dbfleetops.topology.application.TopologyService topology;
+    private final ObjectMapper json;
 
     public RecoveryService(
             RecoveryRunRepository runs,
@@ -34,7 +36,10 @@ public class RecoveryService implements RecoveryCommands {
             JobStore jobs,
             ObjectMapper json,
             Clock clock,
-            RecoveryBackupSource backups) {
+            RecoveryBackupSource backups,
+            com.dbfleetops.topology.application.TopologyService topology) {
+        this.topology=topology;
+        this.json=json;
         this.runs = runs;
         this.works = works;
         coordinator =
@@ -161,6 +166,18 @@ public class RecoveryService implements RecoveryCommands {
     /** Agent 결과 하나를 반영하고 다음 명령 또는 최종 복구 결과를 반환합니다. */
     @Override
     public Outcome complete(Long jobId, String action, String resultJson) {
-        return coordinator.complete(jobId, action, resultJson);
+        var outcome=coordinator.complete(jobId, action, resultJson);
+        if ("restore".equals(action)) {
+            try {
+                var result=json.readTree(resultJson);
+                // 이전 Agent 결과에는 resource가 없으므로 기존 이력은 그대로 유지한다.
+                if(result.has("resource")) {
+                    var work=works.findByJobId(jobId).orElseThrow();
+                    var run=runs.findById(work.getRunId()).orElseThrow();
+                    topology.recordRecovery(work.getAgentId(),run.getCandidateId(),json.treeToValue(result.get("resource"),com.dbfleetops.topology.application.TopologyService.RecoveryResource.class));
+                }
+            } catch(com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("복구 자원 결과 형식 오류",e); }
+        }
+        return outcome;
     }
 }

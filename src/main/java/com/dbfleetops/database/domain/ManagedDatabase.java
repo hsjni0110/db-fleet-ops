@@ -49,6 +49,10 @@ public class ManagedDatabase {
 
     private Long assignedAgentId;
 
+    private String instanceId;
+
+    public void linkInstance(String instanceId) { this.instanceId = instanceId; }
+
     private String businessVerificationProfileKey;
 
     private LocalDateTime createdAt;
@@ -84,6 +88,7 @@ public class ManagedDatabase {
             DatabaseEngine engine) {
         validateConnection(host, port, databaseName, engine);
 
+        this.instanceId = null;
         this.host = host;
         this.port = port;
         this.databaseName = databaseName;

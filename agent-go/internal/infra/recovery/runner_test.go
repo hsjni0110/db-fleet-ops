@@ -2,6 +2,8 @@ package recovery
 
 import (
 	"context"
+	"db-fleetops-agent/internal/port"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -74,7 +76,38 @@ func TestRestoreStartsCandidateBeforeReadingDump(t *testing.T) {
 	}
 	t.Setenv("PATH", commands)
 	err := (Runner{}).restore(context.Background(), "candidate", Request{})
-	if err == nil || err.Error() != "Agent 실행 오류 · Docker·복구 DB 연결 및 권한 확인 필요" {
+	if err == nil || err.Error() != "Agent 실행 오류 · Docker·복구 DB 연결 및 권한 확인 필요 (info)" {
 		t.Fatalf("expected container startup failure before dump access, got %v", err)
 	}
 }
+
+func TestRestoreFailureKeepsResourceReceipt(t *testing.T) {
+	commands := t.TempDir()
+	if err := os.WriteFile(filepath.Join(commands, "docker"), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", commands)
+	id := "12345678-1234-1234-1234-123456789abc"
+	r := Runner{BackupDirectory: t.TempDir(), Runtime: receiptRuntime{}, HostID: "host"}
+	err := r.restore(context.Background(), "candidate", Request{CandidateID: id})
+	var failure *resourceFailure
+	if !errors.As(err, &failure) {
+		t.Fatalf("생성 후 실패의 자원 누락: %v", err)
+	}
+	result := failure.result()
+	resource := result["resource"].(map[string]any)
+	if resource["volumeId"] != id || resource["runtimeId"] != "container" || result["candidateId"] != id {
+		t.Fatalf("실패 자원 불일치: %v", result)
+	}
+}
+
+type receiptRuntime struct{}
+
+func (receiptRuntime) Ensure(_ context.Context, s port.InstanceSpec) (port.RuntimeInstance, error) {
+	return port.RuntimeInstance{RuntimeID: "container", VolumeID: s.VolumeID, Created: true, State: "running"}, nil
+}
+func (receiptRuntime) Inspect(context.Context, port.InstanceRef) (port.RuntimeInstance, error) {
+	return port.RuntimeInstance{}, nil
+}
+func (receiptRuntime) Stop(context.Context, port.InstanceRef) error   { return nil }
+func (receiptRuntime) Remove(context.Context, port.InstanceRef) error { return nil }

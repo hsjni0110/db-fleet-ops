@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	agentmysql "db-fleetops-agent/internal/infra/mysql"
+	runtimeadapter "db-fleetops-agent/internal/infra/runtime"
 	"log"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"db-fleetops-agent/internal/application"
 	"db-fleetops-agent/internal/config"
@@ -46,6 +49,7 @@ func main() {
 	linuxStatusCollector :=
 		agentlinux.NewLinuxStatusCollector()
 
+	recoveryHandler := task.NewMySQLRecoveryHandler(cfg.BackupDirectory)
 	dispatcher :=
 		task.NewDispatcher(
 			[]task.Handler{
@@ -57,7 +61,7 @@ func main() {
 					cfg.BackupCaptureBinlogPosition,
 				),
 				task.NewMySQLRestoreVerifyHandler(),
-				task.NewMySQLRecoveryHandler(cfg.BackupDirectory),
+				recoveryHandler,
 			},
 		)
 
@@ -79,6 +83,19 @@ func main() {
 		)
 	}
 
+	hostID, dockerAvailable, err := prepareHost(ctx, runtimeadapter.DaemonIdentity, controlPlaneClient.BindHost)
+	if err != nil {
+		log.Fatalf("호스트 식별 등록 실패: %v", err)
+	}
+	runtime := &runtimeadapter.Docker{}
+	if dockerAvailable {
+		runtime.HostID = hostID
+	} else {
+		log.Print("Docker 식별 미확인 · PITR 생성 차단, 관측·일반 작업 계속")
+	}
+	recoveryHandler.ConfigureRuntime(cfg.BackupDirectory, runtime, hostID)
+	log.Printf("managed_host_ready hostId=%s", hostID)
+	service.Monitor = &application.InstanceMonitor{Source: controlPlaneClient, Probe: agentmysql.InstanceProbe{}, Interval: 5 * time.Second, Timeout: 3 * time.Second}
 	log.Print("agent_runtime_started")
 
 	if err := service.Run(
@@ -95,4 +112,18 @@ func main() {
 	}
 
 	log.Print("agent_runtime_exited")
+}
+
+// Docker 조회 실패가 일반 작업의 등록 컨텍스트를 소진하지 않도록 분리한다.
+func prepareHost(ctx context.Context, probe func(context.Context) (string, error), bind func(context.Context, string) (string, error)) (string, bool, error) {
+	probeCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+	daemon, probeErr := probe(probeCtx)
+	stop()
+	if probeErr != nil {
+		daemon = ""
+	}
+	bindCtx, finish := context.WithTimeout(ctx, 5*time.Second)
+	defer finish()
+	host, err := bind(bindCtx, daemon)
+	return host, probeErr == nil && daemon != "", err
 }

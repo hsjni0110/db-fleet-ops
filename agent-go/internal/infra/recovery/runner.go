@@ -3,9 +3,12 @@ package recovery
 
 import (
 	"context"
+	"db-fleetops-agent/internal/port"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -51,7 +54,23 @@ func (r Runner) Execute(ctx context.Context, req Request) (map[string]any, error
 		return nil, fmt.Errorf("미지원 복구 Task")
 	}
 	if err != nil {
+		var resourceErr *resourceFailure
+		if errors.As(err, &resourceErr) {
+			return resourceErr.result(), nil
+		}
 		return nil, err
 	}
-	return map[string]any{"candidateId": req.CandidateID}, nil
+	result := map[string]any{"candidateId": req.CandidateID}
+	if req.Action == "restore" && r.Runtime != nil {
+		resource, err := r.Runtime.Inspect(ctx, port.InstanceRef{HostID: r.HostID, InstanceID: req.CandidateID, RuntimeID: name})
+		if err != nil {
+			return (&resourceFailure{cause: err, hostID: r.HostID, instanceID: req.CandidateID, resource: port.RuntimeInstance{RuntimeID: name, VolumeID: req.CandidateID}}).result(), nil
+		}
+		uuid, err := mysql(ctx, name, req.Schema, "SELECT @@server_uuid", nil)
+		if err != nil {
+			return (&resourceFailure{cause: err, hostID: r.HostID, instanceID: req.CandidateID, resource: resource}).result(), nil
+		}
+		result["resource"] = map[string]any{"hostId": r.HostID, "instanceId": req.CandidateID, "volumeId": resource.VolumeID, "runtimeId": resource.RuntimeID, "serverUuid": strings.TrimSpace(string(uuid)), "state": resource.State}
+	}
+	return result, nil
 }

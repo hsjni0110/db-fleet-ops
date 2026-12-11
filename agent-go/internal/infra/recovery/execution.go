@@ -2,6 +2,8 @@ package recovery
 
 import (
 	"context"
+	runtimeadapter "db-fleetops-agent/internal/infra/runtime"
+	"db-fleetops-agent/internal/port"
 	"encoding/json"
 	"fmt"
 	"os/exec"
@@ -23,8 +25,23 @@ func candidate(id string) (string, error) {
 	return "fleetops-recovery-" + id, nil
 }
 
-func (r Runner) restore(ctx context.Context, name string, req Request) error {
-	_, err := docker(ctx, nil, "run", "-d", "--name", name, "--label", "db-fleetops.recovery=true", "--label", fmt.Sprintf("db-fleetops.database-id=%d", req.DatabaseID), "--network", "none", "--platform", "linux/amd64", "--memory", "1g", "--cpus", "1", "-e", "MYSQL_ALLOW_EMPTY_PASSWORD=yes", "-e", "MYSQL_DATABASE="+req.Schema, recoveryImage, "--skip-log-bin")
+func (r Runner) restore(ctx context.Context, name string, req Request) (failure error) {
+	runtime := r.Runtime
+	hostID := r.HostID
+	if runtime == nil {
+		daemon, err := runtimeadapter.DaemonIdentity(ctx)
+		if err != nil {
+			return err
+		}
+		hostID = daemon
+		runtime = &runtimeadapter.Docker{HostID: hostID}
+	}
+	resource, err := runtime.Ensure(ctx, port.InstanceSpec{CommandID: req.CandidateID, HostID: hostID, InstanceID: req.CandidateID, VolumeID: req.CandidateID, ImageDigest: recoveryImage, DatabaseName: req.Schema, NetworkMode: "none", CPU: "1", MemoryBytes: 1 << 30})
+	defer func() {
+		if failure != nil && resource.VolumeID != "" {
+			failure = &resourceFailure{cause: failure, hostID: hostID, instanceID: req.CandidateID, resource: resource}
+		}
+	}()
 	if err != nil {
 		return err
 	}

@@ -1,5 +1,10 @@
 package recovery
 
+import (
+	"db-fleetops-agent/internal/port"
+	"fmt"
+)
+
 // Position은 MySQL 바이너리 로그의 바이트 위치를 나타냅니다.
 type Position struct {
 	File     string `json:"file"`
@@ -47,4 +52,23 @@ type Request struct {
 }
 
 // Runner는 복구 근거를 수집하고 로컬 파일과 Docker로 격리된 MySQL 복구 후보를 운영합니다.
-type Runner struct{ BackupDirectory string }
+type Runner struct {
+	BackupDirectory string
+	Runtime         port.InstanceRuntime
+	HostID          string
+}
+
+// resourceFailure는 실패해도 남아 있을 수 있는 자원과 확인 상태를 작업 결과로 보존한다.
+type resourceFailure struct {
+	cause              error
+	hostID, instanceID string
+	resource           port.RuntimeInstance
+}
+
+func (e *resourceFailure) Error() string {
+	return fmt.Sprintf("%v · 복구 자원 확인 필요 hostId=%s instanceId=%s volumeId=%s runtimeId=%s", e.cause, e.hostID, e.instanceID, e.resource.VolumeID, e.resource.RuntimeID)
+}
+func (e *resourceFailure) Unwrap() error { return e.cause }
+func (e *resourceFailure) result() map[string]any {
+	return map[string]any{"error": e.Error(), "candidateId": e.instanceID, "resource": map[string]any{"hostId": e.hostID, "instanceId": e.instanceID, "volumeId": e.resource.VolumeID, "runtimeId": e.resource.RuntimeID, "state": "REQUIRES_INSPECTION"}}
+}

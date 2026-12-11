@@ -33,6 +33,7 @@ type MySQLDumpRequest struct {
 
 // MySQLDumpResult는 저장된 덤프와 체크섬을 나타내며, 수집을 활성화한 경우 원본 식별 정보와 로그 위치를 포함합니다.
 type MySQLDumpResult struct {
+	Scope            string          `json:"scope"`
 	SourceServerUUID string          `json:"sourceServerUuid,omitempty"`
 	Status           string          `json:"status"`
 	BackupFile       string          `json:"backupFile"`
@@ -169,6 +170,7 @@ func (r *MySQLDumpRunner) Run(
 	}
 
 	return MySQLDumpResult{
+		Scope:            "SCHEMA",
 		Status:           "VERIFIED",
 		SourceServerUUID: serverUUID,
 		BackupFile:       backupFile,

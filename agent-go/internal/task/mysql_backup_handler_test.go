@@ -94,6 +94,9 @@ func TestMySQLBackupHandlerRunsBackupAndReturnsResult(t *testing.T) {
 		t.Fatal("expected password to be passed to runner")
 	}
 
+	if !strings.Contains(result, `"scope":"SCHEMA"`) {
+		t.Fatalf("단일 스키마 범위 누락: %s", result)
+	}
 	if !strings.Contains(result, `"status":"VERIFIED"`) {
 		t.Fatalf("expected CREATED status, got %s", result)
 	}

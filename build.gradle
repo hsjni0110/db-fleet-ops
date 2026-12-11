@@ -122,3 +122,39 @@ tasks.register('architectureTest', Test) {
         showStandardStreams = true
     }
 }
+
+// 플랫폼 수용은 Docker와 실제 실행 결과를 필수로 요구한다.
+tasks.register('foundationGoTests', Exec) {
+    workingDir 'agent-go'
+    environment 'GOOS', 'linux'
+    environment 'GOARCH', 'amd64'
+    environment 'CGO_ENABLED', '0'
+    commandLine 'go', 'test', '-c', '-o', '../build/foundation-recovery.test', './internal/infra/recovery'
+}
+tasks.register('foundationMonitorTests', Exec) {
+    workingDir 'agent-go'
+    environment 'GOOS', 'linux'
+    environment 'GOARCH', 'amd64'
+    environment 'CGO_ENABLED', '0'
+    commandLine 'go', 'test', '-c', '-o', '../build/foundation-monitor.test', './internal/application'
+}
+tasks.register('foundationAgentImage', Exec) {
+    commandLine 'docker', 'build', '--platform', 'linux/amd64', '-t', 'fleetops-foundation-agent:step01', '-f', 'agent-go/Dockerfile', 'agent-go'
+}
+tasks.register('platformAcceptanceTest', Test) {
+    group = 'verification'
+    dependsOn tasks.named('foundationGoTests'), tasks.named('foundationMonitorTests'), tasks.named('foundationAgentImage')
+    testClassesDirs = sourceSets.failureTest.output.classesDirs
+    classpath = sourceSets.failureTest.runtimeClasspath
+    useJUnitPlatform { includeTags 'platform-acceptance' }
+    systemProperty 'db-fleetops.credential.encryption-key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+    systemProperty 'failureTest.requireDocker', 'true'
+    filter { failOnNoMatchingTests = true }
+    outputs.upToDateWhen { false }
+    afterSuite { descriptor, result ->
+        if (!descriptor.parent && (result.testCount == 0 || result.skippedTestCount > 0)) {
+            throw new GradleException('플랫폼 수용은 0개 실행 또는 skip을 허용하지 않습니다.')
+        }
+    }
+    testLogging { events 'passed', 'failed', 'skipped'; exceptionFormat 'full'; showStandardStreams = true }
+}

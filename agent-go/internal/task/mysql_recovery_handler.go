@@ -55,3 +55,8 @@ func (h *MySQLRecoveryHandler) Handle(ctx context.Context, task port.Task) (stri
 	encoded, err := json.Marshal(result)
 	return string(encoded), err
 }
+
+// ConfigureRuntime은 Agent 등록 후 확보한 호스트 식별을 실행 시작 전에 연결한다.
+func (h *MySQLRecoveryHandler) ConfigureRuntime(directory string, runtime port.InstanceRuntime, hostID string) {
+	h.runner = recovery.Runner{BackupDirectory: directory, Runtime: runtime, HostID: hostID}
+}
