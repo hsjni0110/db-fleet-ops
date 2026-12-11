@@ -1,9 +1,0 @@
-{
-  "question": "현재 조건으로 다시 구한 예상 계획",
-  "status": "ERROR",
-  "message": "MySQL 1792: Cannot execute statement in a READ ONLY transaction.",
-  "observedAt": "2026-12-06T05:43:51.957301Z",
-  "sql": "EXPLAIN UPDATE coupon SET note=note+1 WHERE owner_id=98000",
-  "parameters": [],
-  "rows": []
-}

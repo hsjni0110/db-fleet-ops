@@ -2,7 +2,7 @@
 
 DB FleetOps는 운영자가 MySQL 성능 저하 원인을 진단하고, 잘못된 데이터 변경 후 복구 시점과 복구본의 정합성을 검증하도록 돕는 운영 도구입니다.
 
-기본 배포 관리 DB의 화면별 복구 절차와 확인 결과는 [MySQL 복구 워크플로](docs/experiments/coupon-recovery.md)에서 관리합니다.
+기본 배포의 복구 구조와 실행 조건은 [MySQL 복구 API](docs/api/recovery-api.md)에서 설명합니다.
 
 ## MySQL 운영 사례
 
@@ -22,11 +22,11 @@ Go 테스트에서 값을 바꾼 덤프는 `BACKUP_INTEGRITY_CHECK_FAILED`로 �
 
 ### 기본 배포의 데이터 복구
 
-기본 Compose의 `target-mysql / orders`를 기존 Go Agent가 복구했습니다. 실제 검증된 백업 #31, 원본 UUID, 수집한 ROW binlog를 사용하며 DB·테이블명과 과거 실험 파일을 코드에 고정하지 않습니다. `복구 계획 → 복구 실행 → 검증 결과` 화면과 등록 SQL에 따른 위반 데이터 차단은 [현재 워크플로 문서](docs/experiments/coupon-recovery.md)에 있습니다. [API·배포 설정](docs/api/recovery-api.md)
+기본 Compose의 Go Agent가 검증된 백업과 ROW binlog를 사용해 별도 인스턴스에 복구하고 데이터를 검증합니다. DB·테이블명과 과거 실험 파일을 코드에 고정하지 않습니다. 복구 계획, 실행, 검증 규칙과 배포 조건은 [복구 API 문서](docs/api/recovery-api.md)에 있습니다.
 
 ### 이전 일반 행 잠금 실험
 
-아래 화면과 수치는 이전 실험의 증거입니다. 현재 Slow Query 분석 화면은 [진단 화면 기록](docs/experiments/slow-query-workflow.md)에서 확인합니다.
+아래 화면과 수치는 이전 잠금 실험의 결과입니다. 진단 항목과 조회 조건은 [진단 API 문서](docs/api/diagnostics-api.md)에서 확인합니다.
 
 한 세션이 행을 수정한 뒤 커밋을 미루자, 같은 행을 수정하려던 세션이 멈췄습니다. MySQL의 `data_lock_waits`와 `threads`를 연결해 누가 누구를 기다리는지 조회했습니다. 콘솔에서 **대기 세션 2267이 보유 세션 2266에 막힌 것**을 확인했고, 잠금을 해제하자 대기 항목이 사라졌습니다. [잠금 조회 SQL](src/main/java/com/dbfleetops/health/infra/MySqlDiagnosticAdapter.java)과 [해제 후 화면](docs/9-DB-FleetOps-배포와-관측성.md#실행-결과-3-잠금-해제)
 

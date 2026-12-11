@@ -65,6 +65,6 @@
 [{"name":"음수 주문 금액","query":"SELECT COUNT(*) FROM orders WHERE amount < 0"}]
 ```
 
-## 확인 근거
+## 테스트
 
-실제 기본 배포의 화면별 절차와 확인 범위는 [운영 DB 복구 워크플로](../experiments/coupon-recovery.md)를 기준으로 한다. 테스트는 `./gradlew test`, `cd agent-go && go test ./...`, `npm run build --prefix db-fleetops-console`로 실행한다.
+테스트는 `./gradlew test`, `cd agent-go && go test ./...`, `npm run build --prefix db-fleetops-console`로 실행한다.

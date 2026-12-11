@@ -21,7 +21,7 @@ API 명세에 없는 화면 기능은 임의로 endpoint를 만들지 않는다.
 - Vite
 - TypeScript
 - Vue Router
-- Pinia 사용 가능, 단 현재는 전역 상태가 꼭 필요한 경우에만 도입
+- 현재 전역 상태 저장소는 사용하지 않는다.
 - Axios 기반 API client
 - Element Plus UI component
 - `@element-plus/icons-vue` 아이콘
@@ -158,7 +158,7 @@ onMounted(loadItems);
 1. 같은 페이지 전용 섹션 컴포넌트: `src/components`에 `DatabaseDiagnosticsPanel.vue` 같은 이름으로 추가
 2. 재사용 formatter/helper: `src/utils`가 필요해질 때 추가하고, 먼저 기존 중복을 정리
 3. 반복되는 API loading 패턴: composable이 필요해질 때 `src/composables` 추가
-4. 라우트를 넘는 상태 공유: Pinia store
+4. 라우트를 넘는 상태 공유가 필요해지면 별도 상태 저장소 도입을 검토한다.
 
 새 디렉토리는 실제로 2개 이상 파일이 필요할 때 만든다. 한 번만 쓰는 추상화는 만들지 않는다.
 

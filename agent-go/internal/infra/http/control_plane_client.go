@@ -347,40 +347,6 @@ func (c *ControlPlaneClient) FailTask(
 	)
 }
 
-func (c *ControlPlaneClient) getJSON(
-	ctx context.Context,
-	path string,
-	responseBody any,
-) error {
-	request, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodGet,
-		c.baseURL+path,
-		nil,
-	)
-
-	if err != nil {
-		return err
-	}
-
-	response, err := c.httpClient.Do(request)
-
-	if err != nil {
-		return err
-	}
-
-	defer response.Body.Close()
-
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf(
-			"control plane returned non-2xx status: %d",
-			response.StatusCode,
-		)
-	}
-
-	return json.NewDecoder(response.Body).Decode(responseBody)
-}
-
 func (c *ControlPlaneClient) SetAgentIdentity(
 	agentID int64,
 	agentToken string,

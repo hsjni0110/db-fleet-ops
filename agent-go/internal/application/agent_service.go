@@ -313,24 +313,6 @@ func (s *AgentService) maintainTaskLease(ctx context.Context, task port.Task,
 	}
 }
 
-func NewStaticAgentInfo(
-	agentName string,
-	hostname string,
-	ipAddress string,
-	osName string,
-	architecture string,
-	agentVersion string,
-) domain.AgentInfo {
-	return domain.AgentInfo{
-		AgentName:    agentName,
-		Hostname:     hostname,
-		IPAddress:    ipAddress,
-		OSName:       osName,
-		Architecture: architecture,
-		AgentVersion: agentVersion,
-	}
-}
-
 func (s *AgentService) Run(
 	ctx context.Context,
 	heartbeatInterval time.Duration,

@@ -1,9 +1,0 @@
-{
-  "at": "2026-12-05T06:14:05.930092+00:00",
-  "waitingConnection": 209,
-  "blockingConnection": 210,
-  "elapsedSeconds": 150.07791741611436,
-  "response": "completed",
-  "lockWaits": [],
-  "grants": 1
-}
