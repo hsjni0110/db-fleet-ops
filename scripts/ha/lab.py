@@ -203,7 +203,7 @@ def restore_poisoned_replica(service, original):
         conn.begin()
         for row in original['requests']:
             sql(conn, 'INSERT IGNORE INTO processed_requests VALUES (%s,%s,%s,%s)',
-                (row['request_id'], row['payload_hash'], row['quantity'], json.dumps({'quantity': row['quantity']})))
+                (row['request_id'], row['payload_hash'], row['quantity'], json.dumps(row['result_json'])))
         sql(conn, 'DELETE FROM effects')
         for row in original['effects']:
             sql(conn, 'INSERT INTO effects(effect_id,request_id,quantity) VALUES (%s,%s,%s)',

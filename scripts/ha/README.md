@@ -13,7 +13,7 @@ python3 -m venv .venv-ha
 .venv-ha/bin/python scripts/ha/lab.py status
 ```
 
-고정 프로젝트 `fleetops-ha-step00`만 사용하며 기존 앱 Compose·DB·볼륨과 분리된다. 노드마다 1 CPU/768 MiB 상한, 임의의 loopback 포트를 사용한다. 비밀번호는 Compose와 스크립트의 **공개된 로컬 실험 전용 값**이다. 실제 데이터/운영 자격 증명을 넣지 않는다. MySQL 8.4.13 digest를 고정했고 이번 검증은 Mac arm64에서 수행했다.
+고정 프로젝트 `fleetops-ha-step00`만 사용하며 기존 앱 Compose·DB·볼륨과 분리된다. 노드마다 1 CPU/768 MiB 상한, 임의의 loopback 포트를 사용한다. 비밀번호는 Compose와 스크립트의 **공개된 로컬 실험 전용 값**이다. 실제 데이터/운영 자격 증명을 넣지 않는다. 이전 Step 00 스키마의 볼륨이 있다면 증거를 보존하고 `lab.py down` → `lab.py up`으로 재생성한다. `CREATE TABLE IF NOT EXISTS`는 기존 컬럼의 collation을 변경하지 않는다. MySQL 8.4.13 digest를 고정했고 이번 검증은 Mac arm64에서 수행했다.
 
 정상 출력: 서로 다른 UUID 3개, `gtid_mode=ON`, Replica의 I/O/SQL 스레드 `Yes`, `super_read_only=1`. 이 시점의 `Seconds_Behind_Source`가 0이라는 사실만으로 정합성을 판정하지 않는다. 이미지 초기화 거래 때문에 Replica 자체 UUID의 GTID도 존재한다. 엄격한 후보 선출용 GTID 기준은 후속 단계에서 별도로 정한다.
 
@@ -34,6 +34,9 @@ Docker가 없거나 복제가 비정상이면 통합 테스트가 실패한다. 
 | `test_commit_reply_is_dropped_then_retry_reuses_result` | COMMIT 응답을 읽지 않고 연결을 닫아 UNKNOWN → 재시도 후 효과 1건 |
 | `test_frozen_snapshot_retains_loss_after_data_is_recreated` | 성공 거래 1건 삭제 → FAIL; 다시 복원해도 이전 FAIL 보존 |
 | `test_snapshot_records_real_write_fence_and_restores_primary` | 실제 쓰기 차단 후 비교, 종료 후 정상 쓰기 복원 |
+| `test_request_ids_are_case_and_accent_sensitive` | 대소문자·악센트·끝 공백이 다른 ID를 별개 거래로 처리 |
+| `test_unknown_before_retry_is_not_counted_as_acknowledged_loss` | 재시도 후 ACK를 과거 ACK 유실로 잘못 계산하지 않음 |
+| `test_result_json_corruption_is_detected` | 저장 결과 JSON만 손상돼도 FAIL |
 | 검증기 fixture 테스트 | 누락·중복·값 오류 FAIL, 원장 누락 INCONCLUSIVE |
 
 응답 유실 실험은 PyMySQL의 COMMIT 전송 후 응답을 읽지 않는 테스트 훅이며, 네트워크 프록시가 패킷을 유실시키는 실험은 아니다. 유실 실험도 실제 장애 승격이 아니라 Replica에서 binlog를 남기지 않고 데이터를 삭제하는 **판정기 대조군**이다.
@@ -52,6 +55,8 @@ Docker가 없거나 복제가 비정상이면 통합 테스트가 실패한다. 
   <실험경로>/workload.jsonl <실험경로>/before-retry.json \
   --after <실험경로>/after-retry.json
 ```
+
+각 snapshot의 `ledger_position`은 그 시점까지 기록한 요청/결과 이벤트 수다. 나중에 추가된 ACK는 이전 snapshot의 ACK 집합에 포함하지 않는다. 결과 JSON도 비교하며 필드가 없으면 증거 부족이다.
 
 종료 코드: PASS `0`, FAIL `1`, INCONCLUSIVE `2`. 위 의도적 유실 사례는 **1이 예상 결과**다. DB 외부 원장도 같은 Mac 디스크이므로 물리 호스트 손실까지 보호하지는 않는다.
 

@@ -11,14 +11,14 @@ CREATE TABLE IF NOT EXISTS inventory (
   stock INT NOT NULL
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS processed_requests (
-  request_id VARCHAR(64) PRIMARY KEY,
+  request_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin PRIMARY KEY,
   payload_hash CHAR(64) NOT NULL,
   quantity INT NOT NULL,
   result_json JSON NOT NULL
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS effects (
   effect_id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  request_id VARCHAR(64) NOT NULL,
+  request_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
   quantity INT NOT NULL,
   INDEX (request_id)
 ) ENGINE=InnoDB;

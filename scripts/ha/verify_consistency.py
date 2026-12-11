@@ -29,6 +29,16 @@ def _verify(events, snapshot):
             raise ValueError('알 수 없는 원장 항목')
     if not requests or set(requests) != set(results) or len(requests) != events[-1]['attempts']:
         raise ValueError('원장 시도/응답 누락')
+    position = snapshot['ledger_position']
+    if type(position) is not int or not 0 <= position <= len(events) - 2:
+        raise ValueError('원장 경계 없음/범위 오류')
+    prefix = events[1:1 + position]
+    captured_requests = {e['attempt_id'] for e in prefix if e['type'] == 'request'}
+    captured_results = {e['attempt_id'] for e in prefix if e['type'] == 'result'}
+    if captured_requests != captured_results:
+        raise ValueError('스냅샷 시점에 미완료 요청 존재')
+    requests = {key: requests[key] for key in captured_requests}
+    results = {key: results[key] for key in captured_results}
     ack, unknown, expected = set(), set(), {}
     for attempt, request in requests.items():
         status, rid = results[attempt], request['request_id']
@@ -50,6 +60,8 @@ def _verify(events, snapshot):
         effect_qty[row['request_id']] += row['quantity']
     lost = sorted(ack - actual.keys())
     changed = sorted(rid for rid in expected.keys() & actual.keys() if expected[rid] != actual[rid])
+    changed_results = sorted(row['request_id'] for row in rows
+                             if row['result_json'] != {'quantity': row['quantity']})
     duplicates = sorted(rid for rid in row_counts.keys() | effect_counts.keys()
                         if row_counts[rid] > 1 or effect_counts[rid] > 1)
     violations = []
@@ -64,10 +76,10 @@ def _verify(events, snapshot):
     if snapshot['stock'] < 0 or snapshot['stock'] != snapshot['initial_stock'] - sum(effect_qty.values()):
         violations.append('STOCK_INVARIANT')
     unresolved = sorted(unknown - actual.keys() - ack)
-    failed = bool(lost or changed or duplicates or violations)
+    failed = bool(lost or changed or changed_results or duplicates or violations)
     return {'verdict': 'FAIL' if failed else ('INCONCLUSIVE' if unresolved else 'PASS'),
             'acknowledged_requests': len(ack), 'lost_request_ids': lost,
-            'changed_request_ids': changed, 'duplicate_effect_ids': duplicates,
+            'changed_request_ids': changed, 'changed_result_ids': changed_results, 'duplicate_effect_ids': duplicates,
             'business_violations': violations, 'unresolved_request_ids': unresolved,
             'resolved_unknown_ids': sorted(unknown & actual.keys()), 'evidence_errors': []}
 

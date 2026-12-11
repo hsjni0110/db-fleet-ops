@@ -34,7 +34,8 @@ class Ledger:
             self.closed = True
 
     def events(self):
-        return [json.loads(line) for line in self.path.read_text().splitlines()]
+        with self.lock:
+            return [json.loads(line) for line in self.path.read_text().splitlines()]
 
 
 def purchase(conn, ledger, request_id, quantity, commit=None):
@@ -55,8 +56,10 @@ def purchase(conn, ledger, request_id, quantity, commit=None):
                 raise
             # 중복 INSERT가 잡은 공유 잠금을 먼저 해제하고 확정된 불변 결과를 읽는다.
             conn.rollback()
-            row = lab.sql(conn, 'SELECT payload_hash FROM processed_requests WHERE request_id=%s', (request_id,))[0]
+            row = lab.sql(conn, 'SELECT payload_hash,result_json FROM processed_requests WHERE request_id=%s', (request_id,))[0]
             status = 'ACK' if row['payload_hash'] == digest else 'REJECTED'
+            if status == 'ACK' and json.loads(row['result_json']) != {'quantity': quantity}:
+                status = 'UNKNOWN'
         else:
             with conn.cursor() as cursor:
                 cursor.execute('UPDATE inventory SET stock=stock-%s WHERE id=1 AND stock>=%s', (quantity, quantity))
@@ -80,7 +83,7 @@ def purchase(conn, ledger, request_id, quantity, commit=None):
     return status
 
 
-def snapshot(service, run_id, frozen_gtid=None):
+def snapshot(service, run_id, ledger, frozen_gtid=None):
     # 전용 실험에서만 사용한다. 쓰기를 차단한 시점의 GTID까지 적용하고 비교한다.
     with lab.connect('primary') as source:
         previous = lab.sql(source, 'SELECT @@GLOBAL.read_only AS ro, @@GLOBAL.super_read_only AS sro')[0]
@@ -89,6 +92,8 @@ def snapshot(service, run_id, frozen_gtid=None):
             lab.sql(source, 'SET GLOBAL super_read_only=ON')
             fence = lab.sql(source, 'SELECT @@GLOBAL.super_read_only AS fenced, @@GLOBAL.gtid_executed AS gtid')[0]
             required = frozen_gtid or fence['gtid']
+            # 이후 재시도 ACK가 과거 유실 판정에 섞이지 않도록 원장의 위치를 고정한다.
+            position = sum(e['type'] in ('request', 'result') for e in ledger.events())
             with lab.connect(service) as conn:
                 ready = lab.sql(conn, 'SELECT WAIT_FOR_EXECUTED_GTID_SET(%s, 30) AS ready', (required,))[0]['ready']
                 lab.sql(conn, 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
@@ -96,11 +101,13 @@ def snapshot(service, run_id, frozen_gtid=None):
                 meta = lab.sql(conn, 'SELECT run_id,initial_stock FROM experiment WHERE id=1')[0]
                 if meta['run_id'] != run_id:
                     raise RuntimeError('다른 실험의 데이터')
-                result = dict(meta, required_gtid=required, gtid_wait=ready,
+                result = dict(meta, required_gtid=required, gtid_wait=ready, ledger_position=position,
                               quiesced=fence['fenced'] == 1, primary_super_read_only_at_capture=fence['fenced'],
                               stock=lab.sql(conn, 'SELECT stock FROM inventory WHERE id=1')[0]['stock'],
-                              requests=lab.sql(conn, 'SELECT request_id,quantity,payload_hash FROM processed_requests ORDER BY request_id'),
+                              requests=lab.sql(conn, 'SELECT request_id,quantity,payload_hash,result_json FROM processed_requests ORDER BY request_id'),
                               effects=lab.sql(conn, 'SELECT effect_id,request_id,quantity FROM effects ORDER BY effect_id'))
+                for row in result['requests']:
+                    row['result_json'] = json.loads(row['result_json'])
                 conn.commit()
                 return result
         finally:

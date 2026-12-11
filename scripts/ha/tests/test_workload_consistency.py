@@ -16,8 +16,8 @@ def evidence():
         {'type': 'end', 'attempts': 1},
     ]
     snapshot = {'run_id': 'run-1', 'quiesced': True, 'required_gtid': 'uuid:1-8', 'gtid_wait': 0,
-                'initial_stock': 10, 'stock': 8,
-                'requests': [{'request_id': 'order-1', 'quantity': 2, 'payload_hash': 'h1'}],
+                'initial_stock': 10, 'stock': 8, 'ledger_position': 2,
+                'requests': [{'request_id': 'order-1', 'quantity': 2, 'payload_hash': 'h1', 'result_json': {'quantity': 2}}],
                 'effects': [{'request_id': 'order-1', 'quantity': 2}]}
     return events, snapshot
 
@@ -57,7 +57,7 @@ class ConsistencyTest(unittest.TestCase):
         self.assertEqual(['order-1'], result['unresolved_request_ids'])
 
     def test_incomplete_or_mismatched_evidence_never_passes(self):
-        for mutation in ['no_end', 'missing_result', 'count', 'run', 'wait', 'not_quiesced', 'negative', 'unknown_status']:
+        for mutation in ['no_end', 'missing_result', 'count', 'run', 'wait', 'not_quiesced', 'negative', 'unknown_status', 'missing_boundary', 'partial_boundary', 'invalid_boundary']:
             with self.subTest(mutation=mutation):
                 events, snapshot = evidence()
                 if mutation == 'no_end': events.pop()
@@ -66,6 +66,9 @@ class ConsistencyTest(unittest.TestCase):
                 if mutation == 'run': snapshot['run_id'] = 'other'
                 if mutation == 'wait': snapshot['gtid_wait'] = 1
                 if mutation == 'not_quiesced': snapshot['quiesced'] = False
+                if mutation == 'missing_boundary': del snapshot['ledger_position']
+                if mutation == 'partial_boundary': snapshot['ledger_position'] = 1
+                if mutation == 'invalid_boundary': snapshot['ledger_position'] = 999
                 if mutation == 'negative': events[1]['quantity'] = -2
                 if mutation == 'unknown_status': events[2]['status'] = 'SUCCESSISH'
                 self.assertEqual('INCONCLUSIVE', verify(events, snapshot)['verdict'])
@@ -79,9 +82,30 @@ class ConsistencyTest(unittest.TestCase):
             {'type': 'result', 'attempt_id': 'c', 'status': 'REJECTED'},
         ]
         events[-1]['attempts'] = 3
+        snapshot['ledger_position'] = 6
         result = verify(events, snapshot)
         self.assertEqual('PASS', result['verdict'])
         self.assertEqual(1, result['acknowledged_requests'])
+
+    def test_retry_ack_does_not_turn_earlier_unknown_into_ack_loss(self):
+        events, after = evidence()
+        events[2]['status'] = 'UNKNOWN'
+        events[-1:-1] = [dict(events[1], attempt_id='retry'),
+                         {'type': 'result', 'attempt_id': 'retry', 'status': 'ACK'}]
+        events[-1]['attempts'] = 2
+        before = dict(after, requests=[], effects=[], stock=10, ledger_position=2)
+        after['ledger_position'] = 4
+        result = verify(events, before, after)
+        self.assertEqual('INCONCLUSIVE', result['verdict'])
+        self.assertEqual([], result['lost_request_ids'])
+        self.assertEqual('PASS', result['after_retry']['verdict'])
+
+    def test_stored_result_corruption_fails_and_missing_result_is_inconclusive(self):
+        events, snapshot = evidence()
+        snapshot['requests'][0]['result_json'] = {'quantity': 999}
+        self.assertEqual('FAIL', verify(events, snapshot)['verdict'])
+        del snapshot['requests'][0]['result_json']
+        self.assertEqual('INCONCLUSIVE', verify(events, snapshot)['verdict'])
 
     def test_empty_and_malformed_evidence_is_inconclusive(self):
         self.assertEqual('INCONCLUSIVE', verify([], {})['verdict'])

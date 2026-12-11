@@ -16,7 +16,7 @@
 
 ## 검증 결과
 
-- Python 검증기/측정 테스트 9개 + 실제 MySQL 수용 테스트 6개: **15개 통과**, skip 0.
+- Python 검증기/측정 테스트 11개 + 실제 MySQL 수용 테스트 9개: **20개 통과**, skip 0.
 - 동일 requestId 8회 동시 요청: 성공 응답 8회, 실제 효과 **1건**, 재고 **10000 → 9998**. 다른 수량으로 동일 ID 사용 시 거절.
 - COMMIT 응답을 읽기 전 연결 차단: UNKNOWN 기록 후 재시도 ACK, 효과 **1건**.
 - 의도적 삭제 대조군: `lost_request_ids=["lost"]`, **FAIL**. 데이터 재생성 후 `after_retry.verdict=PASS`여도 바깥 FAIL 유지.
@@ -24,6 +24,12 @@
 - 기존 `./gradlew test`, `agent-go`의 `go test ./...`, 콘솔 `npm run build`: 기준 커밋에서 통과. 콘솔의 기존 500 kB chunk 경고는 남아 있다. 제품 코드는 동일하다.
 
 개발 중 실제로 드러난 오류도 수정했다. 중복 INSERT 후 `FOR UPDATE`의 공유→배타 잠금 전환이 교착을 일으켜, 중복 INSERT 트랜잭션을 rollback하고 확정된 결과를 읽도록 바꿨다. 대조군 데이터 복원에서 effect PK를 새로 만들면 다음 ROW 복제가 1032 오류로 멈추므로 원래 PK를 보존했다. 최종 수용 테스트가 두 경로와 그 이후 복제까지 실행한다.
+
+최종 독립 리뷰에서 발견한 세 결함은 실패 테스트 5개를 먼저 재현한 뒤 수정했다.
+
+- 요청 ID를 `utf8mb4_0900_bin`으로 비교해 대소문자·악센트·끝 공백이 다른 ID가 충돌하지 않게 했다.
+- snapshot에 `ledger_position`을 기록해 재시도 이후 ACK가 재시도 전 유실 집합에 섞이지 않게 했다. 최초 UNKNOWN/미커밋 → 재시도 ACK는 이전 INCONCLUSIVE/이후 PASS로 판정한다.
+- 저장된 `result_json`도 대조해 내용 손상은 FAIL, 증거 필드 누락은 INCONCLUSIVE로 판정한다. 중복 요청에서 손상된 결과를 읽으면 ACK를 반환하지 않는다.
 
 ## 실제 읽기 기준선
 
@@ -43,7 +49,7 @@
 
 1. [실행 안내](../../../scripts/ha/README.md)의 설치와 `lab.py up`을 실행한다.
 2. `lab.py status`의 서로 다른 UUID와 두 Replica의 I/O/SQL `Yes`를 확인한다.
-3. 전체 테스트를 실행해 15개 테스트의 `OK`를 확인한다. 테스트 내부의 의도적 FAIL 검출까지 통과해야 OK다.
+3. 전체 테스트를 실행해 20개 테스트의 `OK`를 확인한다. 테스트 내부의 의도적 FAIL 검출까지 통과해야 OK다.
 4. 생성된 `consistency-result.json`에서 바깥 FAIL/안쪽 PASS를 확인하고 오프라인 CLI로 재계산한다.
 5. 읽기 부하 명령을 실행해 rate별 p95와 `dropped`를 비교한다. 결과는 장비 상태에 따라 달라진다.
 6. `lab.py down`으로 이 실험의 볼륨만 정리한다. 원장/JSON은 남는다.
