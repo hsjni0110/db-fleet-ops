@@ -46,17 +46,6 @@ export interface AgentTaskResponse {
   createdAt: DateTimeString;
 }
 
-export interface NextAgentTaskResponse {
-  hasTask: boolean;
-  taskId: Nullable<number>;
-  taskType: Nullable<OperationTaskType>;
-  parametersJson: Nullable<string>;
-}
-
-export interface StartAgentTaskRequest {
-  agentToken: string;
-}
-
 export interface CompleteAgentTaskRequest {
   agentToken: string;
   resultPayloadJson: string;

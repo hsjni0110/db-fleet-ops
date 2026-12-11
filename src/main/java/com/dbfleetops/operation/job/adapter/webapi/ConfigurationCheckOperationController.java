@@ -16,6 +16,7 @@ public class ConfigurationCheckOperationController {
         this.operationJobService = operationJobService;
     }
 
+    /** 설정 기준과 실제 값을 비교할 Job을 등록합니다. 중복 방지 키가 같으면 기존 Job을 반환합니다. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public OperationJobResponse createConfigurationCheckJob(@PathVariable Long databaseId,

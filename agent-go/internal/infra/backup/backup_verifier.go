@@ -7,6 +7,7 @@ import (
 	"strings"
 )
 
+// BackupVerificationResult는 덤프 파일 검증 결과와 SHA-256 체크섬을 기록하며, 복원 가능성을 보증하지 않습니다.
 type BackupVerificationResult struct {
 	Status         string `json:"status"`
 	BackupFile     string `json:"backupFile"`
@@ -15,6 +16,8 @@ type BackupVerificationResult struct {
 	Message        string `json:"message"`
 }
 
+// VerifyBackupOrError는 비어 있지 않은 파일이 MySQL 덤프 형태인지 확인하고 SHA-256 체크섬을 계산합니다.
+// 읽기 전에 취소 여부를 확인하며, SQL 내용을 실행하거나 완전히 구문 분석하지 않습니다.
 func VerifyBackupOrError(
 	ctx context.Context,
 	backupFile string,

@@ -19,12 +19,14 @@ public class AgentInternalController {
                 this.agentService = agentService;
         }
 
+        /** 새 Agent를 등록하고 이후 인증에 사용할 ID와 토큰을 발급합니다. */
         @PostMapping("/register")
         public ResponseEntity<RegisterAgentResponse> register(
                         @RequestBody RegisterAgentRequest request) {
                 return ResponseEntity.ok(agentService.register(request));
         }
 
+        /** Agent 토큰을 검증한 뒤 마지막 생존 보고 시각과 상태를 갱신합니다. */
         @PostMapping("/{agentId}/heartbeats")
         public ResponseEntity<AgentHeartbeatResponse> heartbeat(@PathVariable Long agentId,
                         @RequestBody AgentHeartbeatRequest request) {

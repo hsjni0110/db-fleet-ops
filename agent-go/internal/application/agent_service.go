@@ -11,6 +11,12 @@ import (
 	"db-fleetops-agent/internal/port"
 )
 
+const (
+	defaultLeaseRenewalInterval = 20 * time.Second
+	defaultTaskLeaseDuration    = 60 * time.Second
+)
+
+// TaskDispatcher는 할당받은 작업을 실행하고 JSON 결과 또는 실행 오류를 반환합니다.
 type TaskDispatcher interface {
 	Dispatch(
 		ctx context.Context,
@@ -18,6 +24,7 @@ type TaskDispatcher interface {
 	) (string, error)
 }
 
+// AgentService는 등록, 하트비트, 작업 임대, 실행, 결과 보고를 조정합니다.
 type AgentService struct {
 	registrationPort     port.RegistrationPort
 	heartbeatPort        port.HeartbeatPort
@@ -30,6 +37,7 @@ type AgentService struct {
 	taskLeaseDuration    time.Duration
 }
 
+// NewAgentService는 기본 임대 시간 설정으로 에이전트 포트를 연결하며 입출력을 수행하지 않습니다.
 func NewAgentService(
 	registrationPort port.RegistrationPort,
 	heartbeatPort port.HeartbeatPort,
@@ -47,11 +55,12 @@ func NewAgentService(
 		taskDispatcher:       taskDispatcher,
 		stateStorePort:       stateStorePort,
 		identityPort:         identityPort,
-		leaseRenewalInterval: 20 * time.Second,
-		taskLeaseDuration:    60 * time.Second,
+		leaseRenewalInterval: defaultLeaseRenewalInterval,
+		taskLeaseDuration:    defaultTaskLeaseDuration,
 	}
 }
 
+// Register는 호스트 정보를 수집해 등록하며, 반환된 식별 정보를 영구 저장하지 않습니다.
 func (s *AgentService) Register(
 	ctx context.Context,
 ) error {
@@ -79,6 +88,7 @@ func (s *AgentService) Register(
 	return nil
 }
 
+// RegisterIfNeeded는 기존 식별 정보를 읽거나 새로 등록해 저장한 뒤 인증 정보를 설정합니다.
 func (s *AgentService) RegisterIfNeeded(
 	ctx context.Context,
 ) error {
@@ -143,6 +153,7 @@ func (s *AgentService) RegisterIfNeeded(
 	return nil
 }
 
+// SendHeartbeat는 호스트 정보를 수집해 하트비트를 전송하며, 수집 또는 통신 오류를 반환합니다.
 func (s *AgentService) SendHeartbeat(
 	ctx context.Context,
 ) error {
@@ -171,6 +182,8 @@ func (s *AgentService) SendHeartbeat(
 	return nil
 }
 
+// PollAndHandleTask는 최대 한 개의 작업을 할당받아 실행 중 임대를 갱신하고 결과를 보고합니다.
+// 실행 권한을 잃으면 실행을 취소하고 해당 실행 시도의 결과를 보고하지 않습니다.
 func (s *AgentService) PollAndHandleTask(
 	ctx context.Context,
 ) error {
@@ -313,6 +326,8 @@ func (s *AgentService) maintainTaskLease(ctx context.Context, task port.Task,
 	}
 }
 
+// Run은 하트비트와 작업 폴링을 시작하고 취소될 때까지 실행합니다.
+// 첫 폴링에서 발생한 오류는 반환하고, 이후 폴링과 하트비트 오류는 로그에 기록합니다.
 func (s *AgentService) Run(
 	ctx context.Context,
 	heartbeatInterval time.Duration,

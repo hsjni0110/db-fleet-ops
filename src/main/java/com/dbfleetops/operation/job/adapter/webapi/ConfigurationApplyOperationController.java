@@ -16,6 +16,7 @@ public class ConfigurationApplyOperationController {
         this.operationJobService = operationJobService;
     }
 
+    /** 요청 값을 검증한 뒤 설정 변경 Job을 등록합니다. 실제 적용은 Worker가 수행합니다. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public OperationJobResponse createConfigurationApplyJob(@PathVariable Long databaseId,

@@ -71,24 +71,29 @@ func transactions(decoded string) []transaction {
 	return out
 }
 
+// LogRange는 Start부터 End 직전까지의 바이너리 로그 바이트 범위를 지정합니다.
 type LogRange struct {
 	File  string `json:"file"`
 	Start int    `json:"start"`
 	End   int    `json:"end"`
 }
+
+// PlanInput은 해석된 근거, 기준 행 수, 요청한 복구 기준 시각과 제외 대상을 제공합니다.
 type PlanInput struct {
 	Schema, Purpose, At string
 	Excluded            []string
 	Tables              map[string]int64
 	Logs                []DecodedLog
 }
+
+// DecodedLog는 mysqlbinlog 해석 결과와 복구에 사용할 수 있는 검증된 바이트 범위를 연결합니다.
 type DecodedLog struct {
 	Name, Text string
 	Start, End int
 }
 
-// Plan computes expectations from the verified backup and complete ROW transactions.
-// It has no table names or business identifiers built into its policy.
+// Plan은 검증된 백업과 완결된 ROW 트랜잭션을 바탕으로 기대값을 계산합니다.
+// 정책에 특정 테이블 이름이나 업무 식별자를 내장하지 않습니다.
 func Plan(input PlanInput) (map[string]any, error) {
 	at, err := time.Parse(time.RFC3339Nano, input.At)
 	if err != nil {
@@ -117,7 +122,7 @@ func Plan(input PlanInput) (map[string]any, error) {
 		}
 		blockers = append(blockers, s)
 	}
-	// Business dependencies can cross tables; subsequent changes require explicit review.
+	// 업무 의존성은 여러 테이블에 걸칠 수 있으므로 이후 변경에는 명시적인 검토가 필요합니다.
 	skippedAny := false
 	currentSchema := ""
 	usePattern := regexp.MustCompile("(?im)^use (?:`([^`]+)`|([a-zA-Z0-9_$]+))")

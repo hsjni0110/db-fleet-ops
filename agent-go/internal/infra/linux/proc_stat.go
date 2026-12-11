@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// CPUStat는 /proc/stat의 전체 CPU 행에서 읽은 누적 CPU 시간 카운터를 담습니다.
 type CPUStat struct {
 	User    uint64
 	Nice    uint64
@@ -17,10 +18,13 @@ type CPUStat struct {
 	Steal   uint64
 }
 
+// ParseCPUStat는 전체 CPU 행을 해석하며, steal 시간까지 여덟 개의 카운터를 요구합니다.
+// 카운터가 누락되거나 전체 CPU 행이 아니거나 숫자 형식이 잘못되면 오류를 반환합니다.
 func ParseCPUStat(line string) (CPUStat, error) {
 	fields := strings.Fields(line)
 
-	if len(fields) < 8 || fields[0] != "cpu" {
+	const requiredCPUFields = 9 // cpu 표시와 그 뒤의 시간 카운터 여덟 개를 포함합니다.
+	if len(fields) < requiredCPUFields || fields[0] != "cpu" {
 		return CPUStat{}, fmt.Errorf("invalid cpu stat line")
 	}
 
@@ -48,10 +52,12 @@ func ParseCPUStat(line string) (CPUStat, error) {
 	}, nil
 }
 
+// IdleTime은 유휴 시간과 입출력 대기 시간 카운터의 합을 반환합니다.
 func (s CPUStat) IdleTime() uint64 {
 	return s.Idle + s.IOWait
 }
 
+// TotalTime은 기록된 CPU 시간 카운터의 합을 반환합니다.
 func (s CPUStat) TotalTime() uint64 {
 	return s.User +
 		s.Nice +
@@ -63,6 +69,7 @@ func (s CPUStat) TotalTime() uint64 {
 		s.Steal
 }
 
+// CalculateCPUUsagePercent는 두 측정값 사이의 CPU 사용률을 계산하며, 전체 시간이 같으면 0을 반환합니다.
 func CalculateCPUUsagePercent(
 	before CPUStat,
 	after CPUStat,

@@ -11,8 +11,10 @@ import (
 	"time"
 )
 
+// BackupIntegrityCheckFailed는 백업 복원 전에 감지한 체크섬 불일치를 식별합니다.
 const BackupIntegrityCheckFailed = "BACKUP_INTEGRITY_CHECK_FAILED"
 
+// MySQLRestoreRequest는 덤프, 대상 연결, 임시 스키마와 선택적인 체크섬 검사 및 정리 설정을 지정합니다.
 type MySQLRestoreRequest struct {
 	Host                   string
 	Port                   int
@@ -24,6 +26,7 @@ type MySQLRestoreRequest struct {
 	Cleanup                bool
 }
 
+// MySQLRestoreCleanupRequest는 삭제할 임시 스키마와 삭제에 사용할 연결 정보를 지정합니다.
 type MySQLRestoreCleanupRequest struct {
 	Host                  string
 	Port                  int
@@ -33,6 +36,7 @@ type MySQLRestoreCleanupRequest struct {
 	TemporaryDatabaseName string
 }
 
+// MySQLRestoreResult는 복원 진행 상태와 복원 또는 정리 실패를 기록합니다.
 type MySQLRestoreResult struct {
 	Status                string `json:"status"`
 	BackupFile            string `json:"backupFile"`
@@ -44,6 +48,7 @@ type MySQLRestoreResult struct {
 	ErrorMessage          string `json:"errorMessage,omitempty"`
 }
 
+// CommandRunner는 전달받은 컨텍스트와 표준 스트림으로 프로세스를 실행하고 실행 오류를 반환합니다.
 type CommandRunner interface {
 	Run(
 		ctx context.Context,
@@ -55,9 +60,11 @@ type CommandRunner interface {
 	) error
 }
 
+// ExecCommandRunner는 명령을 로컬 운영체제 프로세스로 실행합니다.
 type ExecCommandRunner struct {
 }
 
+// Run은 전달받은 스트림으로 명령을 실행하고 컨텍스트가 취소되면 프로세스를 종료합니다.
 func (r ExecCommandRunner) Run(
 	ctx context.Context,
 	name string,
@@ -80,16 +87,19 @@ func (r ExecCommandRunner) Run(
 	return command.Run()
 }
 
+// MySQLRestoreRunner는 mysql 명령줄 클라이언트로 덤프를 임시 스키마에 가져옵니다.
 type MySQLRestoreRunner struct {
 	commandRunner CommandRunner
 }
 
+// NewMySQLRestoreRunner는 로컬 프로세스를 호출하는 복원 실행기를 생성합니다.
 func NewMySQLRestoreRunner() *MySQLRestoreRunner {
 	return &MySQLRestoreRunner{
 		commandRunner: ExecCommandRunner{},
 	}
 }
 
+// NewMySQLRestoreRunnerWithCommandRunner는 테스트나 대체 프로세스 어댑터를 위해 명령 실행 의존성을 주입합니다.
 func NewMySQLRestoreRunnerWithCommandRunner(
 	commandRunner CommandRunner,
 ) *MySQLRestoreRunner {
@@ -98,6 +108,8 @@ func NewMySQLRestoreRunnerWithCommandRunner(
 	}
 }
 
+// Run은 덤프와 선택적인 체크섬을 검증한 뒤 임시 스키마를 생성하고 덤프를 가져옵니다.
+// 정리를 요청한 경우 가져오기 이후에 수행하며, 정리 실패는 결과 상태로 구분해 반환합니다.
 func (r *MySQLRestoreRunner) Run(
 	ctx context.Context,
 	request MySQLRestoreRequest,
@@ -220,6 +232,7 @@ func verifyBackupChecksum(file *os.File, expected string) error {
 	return err
 }
 
+// Cleanup은 임시 스키마를 검증해 삭제하며, 연결 또는 명령 실행 오류를 반환합니다.
 func (r *MySQLRestoreRunner) Cleanup(
 	ctx context.Context,
 	request MySQLRestoreCleanupRequest,
@@ -524,6 +537,7 @@ func isSafeDatabaseName(
 	return true
 }
 
+// SanitizeDatabaseName은 ASCII 영문자, 숫자, 밑줄 이외의 문자를 바꾸며, 빈 입력에는 기본 이름을 사용합니다.
 func SanitizeDatabaseName(
 	value string,
 ) string {

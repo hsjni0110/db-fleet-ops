@@ -20,11 +20,13 @@ public class AgentQueryController {
         this.agentQueryService = agentQueryService;
     }
 
+    /** 등록된 Agent 목록과 마지막 Heartbeat를 기준으로 계산한 표시 상태를 조회합니다. */
     @GetMapping
     public List<AgentConsoleResponse> findAll() {
         return agentQueryService.findAll();
     }
 
+    /** Agent 상세 정보와 수집된 호스트 지표를 조회합니다. */
     @GetMapping("/{agentId}")
     public AgentDetailResponse findById(@PathVariable Long agentId) {
         return agentQueryService.findById(agentId);

@@ -29,7 +29,7 @@ public record AgentConsoleResponse(
     public static AgentConsoleResponse from(Agent agent, LocalDateTime now) {
         Long delaySeconds = heartbeatDelaySeconds(agent.getLastHeartbeatAt(), now);
         AgentStatus observedStatus = agent.getStatus();
-        // A read must not overwrite a concurrent heartbeat or an explicit DISABLED state.
+        // 조회가 동시에 들어온 Heartbeat나 명시적으로 지정한 DISABLED 상태를 덮어쓰지 않도록 합니다.
         if (observedStatus == AgentStatus.ONLINE
                 && (delaySeconds == null || delaySeconds >= HEARTBEAT_TIMEOUT_SECONDS)) {
             observedStatus = AgentStatus.OFFLINE;

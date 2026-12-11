@@ -6,6 +6,7 @@ import (
 	"time"
 )
 
+// Config는 환경 변수에서 읽은 연결, 저장 경로, 실행 주기 설정을 담습니다.
 type Config struct {
 	ControlPlaneURL             string
 	AgentID                     string
@@ -21,6 +22,7 @@ type Config struct {
 	TaskLeaseDurationSeconds    int
 }
 
+// Load는 환경 변수를 읽으며, 누락된 값이나 잘못된 정수에는 기본값을 사용합니다.
 func Load() Config {
 	return Config{
 		ControlPlaneURL:             getEnv("CONTROL_PLANE_URL", "http://localhost:8080"),
@@ -38,18 +40,22 @@ func Load() Config {
 	}
 }
 
+// LeaseRenewalInterval은 초 단위 임대 갱신 설정을 시간 간격으로 변환합니다.
 func (c Config) LeaseRenewalInterval() time.Duration {
 	return time.Duration(c.LeaseRenewalIntervalSeconds) * time.Second
 }
 
+// TaskLeaseDuration은 초 단위 작업 임대 설정을 시간 간격으로 변환합니다.
 func (c Config) TaskLeaseDuration() time.Duration {
 	return time.Duration(c.TaskLeaseDurationSeconds) * time.Second
 }
 
+// HeartbeatInterval은 초 단위 하트비트 설정을 시간 간격으로 변환합니다.
 func (c Config) HeartbeatInterval() time.Duration {
 	return time.Duration(c.HeartbeatIntervalSeconds) * time.Second
 }
 
+// PollInterval은 초 단위 작업 폴링 설정을 시간 간격으로 변환합니다.
 func (c Config) PollInterval() time.Duration {
 	return time.Duration(c.PollIntervalSeconds) * time.Second
 }

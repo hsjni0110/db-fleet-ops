@@ -148,7 +148,7 @@ a:focus-visible, button:focus-visible {
   flex-wrap: wrap;
 }
 .card-header { font-size: 15px; font-weight: 700; }
-/* Navigation stays lightweight beside commands that change a record. */
+/* 데이터를 변경하는 명령 옆에서 탐색 요소가 지나치게 강조되지 않도록 합니다. */
 .card-header h2 { margin: 0; font: inherit; }
 .section-link {
   display: inline-flex;
@@ -242,7 +242,7 @@ a.table-link:hover { text-decoration: underline; }
 .agent-summary-row + .agent-summary-row { border-top: 1px solid var(--line); }
 .agent-summary-row strong { font-size: 16px; }
 
-/* The dashboard reads as one work surface, with rules separating its sections. */
+/* 대시보드를 하나의 작업 영역으로 보이게 하고 구분선으로 각 영역을 나눕니다. */
 .dashboard { gap: 28px; }
 .dashboard .el-card { background: transparent; border: 0; border-radius: 0; }
 .dashboard .el-card__header {

@@ -4,10 +4,16 @@ import { useRoute, useRouter } from 'vue-router';
 import { getDatabaseInstance } from '../api/databaseApi';
 import { getApiErrorMessage } from '../api/http';
 import { captureObservation, loadObservation, searchObservations, loadPlans, matchRequestExecutions, loadSavedIndexes, explainExecution, inspectIndexes, loadRequestTraces } from '../api/investigationApi';
-import type { DiagnosticRow, Observation, Evidence, RequestTrace } from '../types/investigation';
+import type { DiagnosticRow, ExecutionRow, Observation, Evidence, RequestTrace } from '../types/investigation';
 import { diagnosticNumber as number, diagnosticDuration as duration, diagnosticTime as time } from '../utils/diagnosticFormat';
 import { aggregateExecutions, snapshotExecutions, executionStart, locksFor, isDiagnosticSql, scanFinding } from '../utils/investigationView';
 import DiagnosticEvidence from '../components/DiagnosticEvidence.vue';
+
+const KOREA_TIME_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DEFAULT_SEARCH_WINDOW_MS = 60 * 60 * 1000;
+const MAX_SEARCH_RANGE_MS = 7 * 24 * 60 * 60 * 1000;
+const REQUEST_MATCH_CONCURRENCY = 6;
+const BOOT_ESTIMATE_TOLERANCE_MS = 2000;
 
 const route = useRoute(), router = useRouter();
 const db = Number(route.params.databaseId);
@@ -17,9 +23,9 @@ const dbName = ref(`DB ${db}`);
 const mode = ref(String(route.query.mode ?? 'live'));
 const filter = ref(String(route.query.q ?? ''));
 const requestFilter = ref(String(route.query.request ?? ''));
-const localDate = (d: Date) => new Date(d.getTime() + 9*3600000).toISOString().slice(0,19);
+const localDate = (d: Date) => new Date(d.getTime() + KOREA_TIME_OFFSET_MS).toISOString().slice(0,19);
 const rangeTime = (value: string) => new Date(`${value}+09:00`).getTime();
-const from = ref(String(route.query.from ?? localDate(new Date(Date.now()-3600000))));
+const from = ref(String(route.query.from ?? localDate(new Date(Date.now()-DEFAULT_SEARCH_WINDOW_MS))));
 const to = ref(String(route.query.to ?? localDate(new Date())));
 const observations = ref<Observation[]>([]);
 const observation = ref<Observation>();
@@ -32,7 +38,7 @@ const traceTarget = ref('');
 const blockerThread = ref<number>();
 const chain = ref<number[]>([]);
 const refreshEvidence = ref<Observation>();
-const baseline = ref<{ row: DiagnosticRow; observationId: number; at: string; db: number; serverUuid: string; bootAt: string }>();
+const baseline = ref<{ row: DiagnosticRow; observationId: number; at: string; db: number; serverUuid?: string | null; bootAt?: string | null }>();
 const compareRows = ref<DiagnosticRow[]>([]);
 const requestMatches = ref<Set<string> | null>(null);
 const minimumDuration = ref(0);
@@ -61,7 +67,7 @@ const candidates = computed(() => rangeExecutions.value.filter(r =>
   String(r.sqlText ?? '').toLowerCase().includes(filter.value.toLowerCase())
   && Number(r.seconds ?? 0) >= minimumDuration.value
   && (includeDiagnostics.value || !isDiagnosticSql(r.sqlText))
-  && (!requestMatches.value || requestMatches.value.has(r.identity))));
+  && (!requestMatches.value || r.samples?.some(sample => requestMatches.value!.has(sample.identity)))));
 const page = ref(1);
 const pageSize = 15;
 const pageCount = computed(() => Math.max(1, Math.ceil(candidates.value.length / pageSize)));
@@ -70,8 +76,8 @@ watch([filter, requestMatches, observations, minimumDuration, includeDiagnostics
 function backToList() { selectionVersion++; executionKey.value = ''; panel.value = 'execution'; sync(); void focusHeading(false); }
 function executionStatus(r: DiagnosticRow) { return running(r) ? '관측 당시 실행 중' : r.mysqlError ? '실패' : '완료'; }
 const selected = computed(() => executions.value.find(r => key(r) === executionKey.value));
-const selectedAggregate = computed(() => selected.value ? collectedExecutions.value.find(r => r.identity === selected.value!.identity) : undefined);
-const selectedSamples = computed<DiagnosticRow[]>(() => selectedAggregate.value?.samples ?? []);
+const selectedAggregate = computed(() => selected.value ? collectedExecutions.value.find(r => r.samples?.some(sample => sample.identity === selected.value!.identity)) : undefined);
+const selectedSamples = computed<ExecutionRow[]>(() => selectedAggregate.value?.samples ?? []);
 const selectedLocks = computed(() => selected.value ? locksFor(selected.value, observation.value) : []);
 const lockSample = computed(() => selectedSamples.value.find(r => r.lockRows.length));
 const lockSummary = computed(() => {
@@ -118,7 +124,7 @@ async function changeMode() {
 }
 async function search() { await task(async () => {
   const query = { mode:mode.value, from:from.value, to:to.value, request:requestFilter.value.trim() };
-  if (query.mode==='past' && (!Number.isFinite(rangeTime(query.from)) || !Number.isFinite(rangeTime(query.to)) || rangeTime(query.from)>=rangeTime(query.to) || rangeTime(query.to)-rangeTime(query.from)>7*86400000)) throw new Error('조회 시작과 종료 시각 확인 필요. 최대 조회 범위 7일.');
+  if (query.mode==='past' && (!Number.isFinite(rangeTime(query.from)) || !Number.isFinite(rangeTime(query.to)) || rangeTime(query.from)>=rangeTime(query.to) || rangeTime(query.to)-rangeTime(query.from)>MAX_SEARCH_RANGE_MS)) throw new Error('조회 시작과 종료 시각 확인 필요. 최대 조회 범위 7일.');
   const result = query.mode==='live' ? [await captureObservation(db)] : await searchObservations(db,new Date(rangeTime(query.from)).toISOString(),new Date(rangeTime(query.to)).toISOString());
   observations.value=result; observation.value=undefined; executionKey.value='';
   if(result[0]) setObservation(result[0]);
@@ -130,9 +136,9 @@ async function filterRequests(request = requestFilter.value.trim()) {
   if (!request) return;
   const matches = new Set<string>();
   requestMatches.value=matches;
-  // Bound concurrency for larger historical ranges; failure is surfaced, never a partial success.
-  for (let offset=0; offset<observations.value.length; offset+=6) {
-    const results = await Promise.all(observations.value.slice(offset,offset+6).map(async o => {
+  // 넓은 이력 구간에서도 동시 요청 수를 제한합니다. 실패를 부분 성공으로 처리하지 않고 오류로 표시합니다.
+  for (let offset=0; offset<observations.value.length; offset+=REQUEST_MATCH_CONCURRENCY) {
+    const results = await Promise.all(observations.value.slice(offset,offset+REQUEST_MATCH_CONCURRENCY).map(async o => {
       const keys = new Set(await matchRequestExecutions(db,o.id,request));
       return snapshotExecutions(o).filter(r => keys.has(key(r))).map(r => r.identity as string);
     }));
@@ -140,7 +146,7 @@ async function filterRequests(request = requestFilter.value.trim()) {
   }
   requestMatches.value=new Set(matches);
 }
-async function choose(r: DiagnosticRow) {
+async function choose(r: ExecutionRow) {
   const target=observations.value.find(o=>o.id===r.observationId) ?? observation.value;
   if (!target) return;
   setObservation(target);
@@ -155,18 +161,22 @@ async function plan(estimate: boolean) { await task(async () => {
   if(version!==selectionVersion) return;
   plans.value.push(result); openPanel('plan');
 }); }
-async function indexes(schema: string, table: string) { indexReturnPanel.value=panel.value==='locks' ? 'locks' : 'plan';
+async function indexes(schema: string | null | undefined, table: string | null | undefined) {
+  if (!schema || !table) return;
+  indexReturnPanel.value=panel.value==='locks' ? 'locks' : 'plan';
   if(indexEvidence.value?.status==='OK' && indexEvidence.value.parameters?.[0]===schema && indexEvidence.value.parameters?.[1]===table) { openPanel('indexes'); return; }
   await task(async () => {
   const version=selectionVersion;
   const result=await inspectIndexes(db,observation.value!.id,executionKey.value,schema,table); if(version!==selectionVersion) return; indexEvidence.value=result; openPanel('indexes');
 }); }
-async function logs(thread: number, session: number, label: string, selectedExecution?: string, transaction?: string) { await task(async () => {
+async function logs(thread: number | null | undefined, session: number | null | undefined, label: string, selectedExecution?: string, transaction?: string) {
+  if (thread == null || session == null) return;
+  await task(async () => {
   const version=selectionVersion;
   const result=await loadRequestTraces(db,observation.value!.id,thread,session,selectedExecution,transaction); if(version!==selectionVersion) return; traces.value=result; tracesLoaded.value=true; traceTarget.value=label; traceSession.value=session; traceTransaction.value=transaction; traceIsBlocker.value=transaction!=null; openPanel('logs');
 }); }
 function nextBlocker(r: DiagnosticRow) { chain.value.push(Number(r.waitingSessionId)); blockerThread.value=Number(r.blockingThreadId); }
-function historyFor(thread: number) { return executions.value.filter(r => Number(r.threadId)===Number(thread)).sort((a,b) => Number(a.timerStart)-Number(b.timerStart)); }
+function historyFor(thread: number | null | undefined) { if (thread == null) return []; return executions.value.filter(r => Number(r.threadId)===Number(thread)).sort((a,b) => Number(a.timerStart)-Number(b.timerStart)); }
 function startTime(r: DiagnosticRow) { return r.executionStart ?? executionStart(r, observation.value); }
 function released(r: DiagnosticRow) {
   const current=refreshEvidence.value?.evidence.locks;
@@ -181,7 +191,7 @@ async function compare() { await task(async () => {
   if(!selected.value || !baseline.value) return;
   const history=await searchObservations(db,new Date(rangeTime(from.value)).toISOString(),new Date(rangeTime(to.value)).toISOString());
   const found=new Map<string,DiagnosticRow>();
-  for(const o of history.filter(o => { const identity=o.evidence.identity?.rows[0]; return identity?.serverUuid===baseline.value!.serverUuid && Math.abs(new Date(identity.bootAt).getTime()-new Date(baseline.value!.bootAt).getTime())<=2000; })) for(const source of ['current','history','history_long']) for(const r of o.evidence[source]?.rows ?? []) {
+  for(const o of history.filter(o => { const identity=o.evidence.identity?.rows[0]; return identity?.serverUuid===baseline.value!.serverUuid && Math.abs(new Date(identity.bootAt ?? '').getTime()-new Date(baseline.value!.bootAt ?? '').getTime())<=BOOT_ESTIMATE_TOLERANCE_MS; })) for(const source of ['current','history','history_long']) for(const r of o.evidence[source]?.rows ?? []) {
     if(r.endEventId!=null && key(r)!==key(baseline.value.row) && Number(r.timerStart)>Number(baseline.value.row.timerEnd) && r.sqlText===baseline.value.row.sqlText && r.schemaName===baseline.value.row.schemaName && o.observedAt>baseline.value.at) found.set(key(r),{...r,at:o.observedAt});
   }
   compareRows.value=[...found.values()]; openPanel('compare');

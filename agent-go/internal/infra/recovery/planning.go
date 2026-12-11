@@ -1,0 +1,55 @@
+package recovery
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+)
+
+func catalog(m manifest) map[string]any {
+	names := []string{}
+	for _, log := range m.Logs {
+		names = append(names, log.Name)
+	}
+	return map[string]any{"available": true, "backup": map[string]any{"jobId": m.Backup.JobID, "label": fmt.Sprintf("백업 #%d", m.Backup.JobID), "verification": "백업 검증 통과"}, "rangeFrom": m.Backup.CreatedAt, "rangeTo": m.CapturedAt, "continuity": true, "logFile": strings.Join(names, ", "), "message": "담당 Agent 백업·binlog", "schema": m.Schema, "supportedPurposes": []string{"INSPECT", "RESUME_SERVICE"}}
+}
+func (r Runner) makePlan(ctx context.Context, req Request, m manifest) (map[string]any, error) {
+	at, err := time.Parse(time.RFC3339Nano, req.IncidentAt)
+	if err != nil {
+		return nil, fmt.Errorf("복구 시각 형식 오류")
+	}
+	from, err := time.Parse(time.RFC3339Nano, m.Backup.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	to, _ := time.Parse(time.RFC3339Nano, m.CapturedAt)
+	if at.Before(from) || at.After(to) {
+		return nil, fmt.Errorf("백업·binlog 복구 가능 구간 이탈")
+	}
+	logs, err := r.decode(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	p, err := Plan(PlanInput{Schema: req.Schema, Purpose: req.Purpose, At: req.IncidentAt, Excluded: req.Excluded, Tables: m.Backup.Tables, Logs: logs})
+	if err != nil {
+		return nil, err
+	}
+	for key, value := range catalog(m) {
+		if key != "available" && key != "message" {
+			p[key] = value
+		}
+	}
+	p["archiveId"] = m.ID
+	p["backupSource"] = m.Backup
+	p["schema"] = m.Schema
+	p["serverUuid"] = m.ServerUUID
+	// 기술 검증을 업무 승인으로 간주하지 않습니다.
+	for _, rule := range m.Backup.Rules {
+		p["expectations"].(map[string]string)["rule:"+rule.Code] = "0"
+	}
+	if req.Purpose == "RESUME_SERVICE" && len(m.Backup.Rules) == 0 {
+		p["blockers"] = append(p["blockers"].([]string), "서비스 전환 승인 기준 미등록 · 시점 데이터 조회 가능")
+	}
+	return p, nil
+}

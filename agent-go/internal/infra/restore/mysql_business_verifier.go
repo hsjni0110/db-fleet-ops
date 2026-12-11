@@ -9,6 +9,7 @@ import (
 	"time"
 )
 
+// BusinessRule은 0 이상의 violation_count 한 개를 반환해야 하는 SELECT 쿼리와 밀리초 단위 제한 시간을 정의합니다.
 type BusinessRule struct {
 	Code          string `json:"code"`
 	Name          string `json:"name"`
@@ -16,6 +17,7 @@ type BusinessRule struct {
 	TimeoutMillis int64  `json:"timeoutMillis"`
 }
 
+// MySQLBusinessVerifyRequest는 검사할 임시 스키마와 업무 검증 프로필을 지정합니다.
 type MySQLBusinessVerifyRequest struct {
 	Host                  string
 	Port                  int
@@ -26,6 +28,7 @@ type MySQLBusinessVerifyRequest struct {
 	Rules                 []BusinessRule
 }
 
+// BusinessRuleResult는 한 규칙의 결과, 확인 가능한 경우의 위반 건수, 밀리초 단위 소요 시간을 기록합니다.
 type BusinessRuleResult struct {
 	Code           string `json:"code"`
 	Name           string `json:"name"`
@@ -35,6 +38,7 @@ type BusinessRuleResult struct {
 	Message        string `json:"message,omitempty"`
 }
 
+// MySQLBusinessVerifyResult는 규칙 결과를 집계하며, 위반과 실행 오류, 프로필 미적용을 구분합니다.
 type MySQLBusinessVerifyResult struct {
 	ProfileKey       string               `json:"profileKey,omitempty"`
 	Status           string               `json:"status"`
@@ -72,10 +76,12 @@ func (t sqlBusinessTransaction) QueryContext(ctx context.Context, query string, 
 
 func (t sqlBusinessTransaction) Rollback() error { return t.transaction.Rollback() }
 
+// MySQLBusinessVerifier는 규칙마다 제한 시간을 적용한 별도의 읽기 전용 트랜잭션에서 업무 규칙을 평가합니다.
 type MySQLBusinessVerifier struct {
 	openDatabase func(string, string) (businessDatabase, error)
 }
 
+// NewMySQLBusinessVerifier는 database/sql을 사용하는 업무 검증기를 생성합니다.
 func NewMySQLBusinessVerifier() *MySQLBusinessVerifier {
 	return &MySQLBusinessVerifier{openDatabase: func(driverName, dataSourceName string) (businessDatabase, error) {
 		database, err := sql.Open(driverName, dataSourceName)
@@ -86,10 +92,13 @@ func NewMySQLBusinessVerifier() *MySQLBusinessVerifier {
 	}}
 }
 
+// NewMySQLBusinessVerifierWithOpenDatabase는 업무 규칙 검증 테스트에 사용할 DB 생성 함수를 주입합니다.
 func NewMySQLBusinessVerifierWithOpenDatabase(openDatabase func(string, string) (businessDatabase, error)) *MySQLBusinessVerifier {
 	return &MySQLBusinessVerifier{openDatabase: openDatabase}
 }
 
+// Verify는 설정된 모든 규칙을 평가하며, 실패를 반환 결과에 포함합니다.
+// 프로필 키가 비어 있으면 DB를 열지 않고 NOT_APPLIED를 반환합니다.
 func (v *MySQLBusinessVerifier) Verify(ctx context.Context, request MySQLBusinessVerifyRequest) MySQLBusinessVerifyResult {
 	if request.ProfileKey == "" {
 		return MySQLBusinessVerifyResult{Status: "NOT_APPLIED", RuleResults: []BusinessRuleResult{}}

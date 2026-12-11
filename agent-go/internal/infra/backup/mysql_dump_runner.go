@@ -15,6 +15,12 @@ import (
 	"time"
 )
 
+const (
+	binlogHeaderBytes   = 4
+	jsonSafeIntegerBits = 53
+)
+
+// MySQLDumpRequest는 원본 연결과 덤프 저장 위치를 지정하며, Compression은 현재 적용하지 않습니다.
 type MySQLDumpRequest struct {
 	Host            string
 	Port            int
@@ -25,6 +31,7 @@ type MySQLDumpRequest struct {
 	Compression     bool
 }
 
+// MySQLDumpResult는 저장된 덤프와 체크섬을 나타내며, 수집을 활성화한 경우 원본 식별 정보와 로그 위치를 포함합니다.
 type MySQLDumpResult struct {
 	SourceServerUUID string          `json:"sourceServerUuid,omitempty"`
 	Status           string          `json:"status"`
@@ -36,19 +43,24 @@ type MySQLDumpResult struct {
 	BinlogPosition   *BinlogPosition `json:"binlogPosition,omitempty"`
 }
 
+// BinlogPosition은 덤프 헤더에 기록된 바이너리 로그 파일과 바이트 위치를 나타냅니다.
 type BinlogPosition struct {
 	File     string `json:"file"`
 	Position uint64 `json:"position"`
 }
 
+// MySQLDumpRunner는 로컬 mysqldump 실행 파일로 논리 백업을 생성합니다.
 type MySQLDumpRunner struct {
 	captureBinlogPosition bool
 }
 
+// NewMySQLDumpRunner는 덤프에 원본 UUID와 바이너리 로그 좌표를 포함할지 설정합니다.
 func NewMySQLDumpRunner(captureBinlogPosition bool) *MySQLDumpRunner {
 	return &MySQLDumpRunner{captureBinlogPosition: captureBinlogPosition}
 }
 
+// Run은 논리 덤프를 저장하고 파일 내용과 체크섬을 검증합니다.
+// 실패 시 오류를 반환하며, 저장 위치에 불완전한 덤프가 남을 수 있습니다.
 func (r *MySQLDumpRunner) Run(
 	ctx context.Context,
 	request MySQLDumpRequest,
@@ -187,8 +199,8 @@ func readBinlogPosition(path string) (*BinlogPosition, error) {
 		if match == nil {
 			continue
 		}
-		position, err := strconv.ParseUint(match[2], 10, 53)
-		if err != nil || position < 4 {
+		position, err := strconv.ParseUint(match[2], 10, jsonSafeIntegerBits)
+		if err != nil || position < binlogHeaderBytes {
 			return nil, fmt.Errorf("invalid binary log position in dump header")
 		}
 		return &BinlogPosition{File: match[1], Position: position}, nil

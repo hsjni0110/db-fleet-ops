@@ -8,19 +8,26 @@ import (
 	"time"
 )
 
+const cpuSampleInterval = 200 * time.Millisecond
+
+// LinuxStatus는 CPU, 메모리, 루트 파일시스템의 사용률을 백분율로 담습니다.
 type LinuxStatus struct {
 	CPUUsagePercent    float64 `json:"cpuUsagePercent"`
 	MemoryUsagePercent float64 `json:"memoryUsagePercent"`
 	DiskUsagePercent   float64 `json:"diskUsagePercent"`
 }
 
+// LinuxStatusCollector는 Linux proc 파일과 파일시스템 통계에서 호스트 사용률을 수집합니다.
 type LinuxStatusCollector struct {
 }
 
+// NewLinuxStatusCollector는 호스트를 측정하지 않고 수집기를 생성합니다.
 func NewLinuxStatusCollector() *LinuxStatusCollector {
 	return &LinuxStatusCollector{}
 }
 
+// Collect는 Linux 사용률을 측정하며, 수집 오류나 CPU 측정 중 발생한 취소를 반환합니다.
+// Linux가 아닌 시스템에서는 모든 지표를 0으로 반환합니다.
 func (c *LinuxStatusCollector) Collect(
 	ctx context.Context,
 ) (LinuxStatus, error) {
@@ -70,7 +77,7 @@ func collectCPUUsagePercent(
 	case <-ctx.Done():
 		return 0.0, ctx.Err()
 
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(cpuSampleInterval):
 	}
 
 	after, err := readCPUStat()

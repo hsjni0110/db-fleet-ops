@@ -2,6 +2,7 @@ package linux
 
 import "syscall"
 
+// DiskUsagePercent는 일반 사용자가 사용할 수 없는 파일시스템 공간의 비율을 백분율로 반환합니다.
 func DiskUsagePercent(path string) (float64, error) {
 	var stat syscall.Statfs_t
 

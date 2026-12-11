@@ -1,4 +1,4 @@
-// One format across executions, lock evidence, plans and traces.
+// 실행, 잠금 근거, 실행계획, 트레이스에 같은 표시 형식을 사용합니다.
 export const diagnosticNumber = (value: unknown) => value == null ? '미수집' : Number(value).toLocaleString('ko-KR', { maximumFractionDigits: 6 });
 export const diagnosticDuration = (value: unknown) => value == null ? '미수집' : Number(value) > 0 && Number(value) < 0.001 ? '<0.001 s' : `${Number(value).toLocaleString('ko-KR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} s`;
 export const diagnosticTime = (value: unknown) => {

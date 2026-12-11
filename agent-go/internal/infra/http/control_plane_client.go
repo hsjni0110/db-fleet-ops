@@ -12,6 +12,9 @@ import (
 	"db-fleetops-agent/internal/port"
 )
 
+const controlPlaneRequestTimeout = 5 * time.Second
+
+// ControlPlaneClient는 에이전트 HTTP 통신 규약을 구현하고 인증에 사용할 식별 정보를 보관합니다.
 type ControlPlaneClient struct {
 	baseURL    string
 	httpClient *http.Client
@@ -19,13 +22,14 @@ type ControlPlaneClient struct {
 	agentToken string
 }
 
+// NewControlPlaneClient는 HTTP 제한 시간이 5초이며 등록된 식별 정보가 없는 제어 서버 클라이언트를 생성합니다.
 func NewControlPlaneClient(
 	baseURL string,
 ) *ControlPlaneClient {
 	return &ControlPlaneClient{
 		baseURL: baseURL,
 		httpClient: &http.Client{
-			Timeout: 5 * time.Second,
+			Timeout: controlPlaneRequestTimeout,
 		},
 	}
 }
@@ -45,6 +49,7 @@ type registerAgentResponse struct {
 	Status     string `json:"status"`
 }
 
+// RegisterAgent는 호스트 정보를 등록하고 성공 시 반환된 에이전트 ID와 토큰을 보관합니다.
 func (c *ControlPlaneClient) RegisterAgent(
 	ctx context.Context,
 	agentInfo domain.AgentInfo,
@@ -88,6 +93,8 @@ type heartbeatRequest struct {
 	DiskUsagePercent   float64 `json:"diskUsagePercent"`
 }
 
+// SendHeartbeat는 현재 인증 정보로 생존 상태를 전송하며, 사용률 지표는 0으로 전송합니다.
+// 등록된 식별 정보가 없으면 거부하며, 현재 전송 형식에는 agentInfo를 포함하지 않습니다.
 func (c *ControlPlaneClient) SendHeartbeat(
 	ctx context.Context,
 	agentInfo domain.AgentInfo,
@@ -180,6 +187,7 @@ type nextTaskResponse struct {
 	CredentialID     int64  `json:"credentialId"`
 }
 
+// FetchNextTask는 현재 식별 정보로 다음 작업을 할당받으며, 작업이 없으면 nil을 반환합니다.
 func (c *ControlPlaneClient) FetchNextTask(
 	ctx context.Context,
 ) (*port.Task, error) {
@@ -224,6 +232,7 @@ type taskCredentialResponse struct {
 	Password string `json:"password"`
 }
 
+// ResolveTaskCredential은 지정된 실행 시도에 허가된 인증 정보를 조회하며, 충돌 시 ErrTaskExecutionConflict를 반환합니다.
 func (c *ControlPlaneClient) ResolveTaskCredential(ctx context.Context, taskID int64,
 	executionAttempt int) (port.TaskCredential, error) {
 	path := fmt.Sprintf("/internal/v1/agents/%d/tasks/%d/credential", c.agentID, taskID)
@@ -244,6 +253,7 @@ type renewTaskLeaseRequest struct {
 	ExecutionAttempt int    `json:"executionAttempt"`
 }
 
+// RenewTaskLease는 지정된 실행 시도의 임대를 갱신하며, 실행 시도가 거부되면 ErrTaskExecutionConflict를 반환합니다.
 func (c *ControlPlaneClient) RenewTaskLease(
 	ctx context.Context,
 	taskID int64,
@@ -277,6 +287,7 @@ type completeTaskRequest struct {
 	ResultReportID    string `json:"resultReportId"`
 }
 
+// CompleteTask는 서버의 중복 처리를 막기 위해 실행 시도와 보고 ID를 포함한 성공 결과 JSON을 보고합니다.
 func (c *ControlPlaneClient) CompleteTask(
 	ctx context.Context,
 	taskID int64,
@@ -315,6 +326,7 @@ type failTaskRequest struct {
 	ResultReportID   string `json:"resultReportId"`
 }
 
+// FailTask는 서버의 중복 처리를 막기 위해 오류와 보고 ID를 포함한 실행 실패를 보고합니다.
 func (c *ControlPlaneClient) FailTask(
 	ctx context.Context,
 	taskID int64,
@@ -347,6 +359,7 @@ func (c *ControlPlaneClient) FailTask(
 	)
 }
 
+// SetAgentIdentity는 이후 HTTP 요청에 사용할 식별 정보를 교체하며, 인증 정보를 영구 저장하지 않습니다.
 func (c *ControlPlaneClient) SetAgentIdentity(
 	agentID int64,
 	agentToken string,

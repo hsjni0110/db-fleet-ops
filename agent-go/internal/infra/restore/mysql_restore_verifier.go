@@ -10,6 +10,7 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 )
 
+// MySQLRestoreVerifyRequest는 임시 스키마, 기대하는 테이블, 선택적인 행 수 검사를 지정합니다.
 type MySQLRestoreVerifyRequest struct {
 	Host                  string
 	Port                  int
@@ -20,18 +21,20 @@ type MySQLRestoreVerifyRequest struct {
 	VerifyRowCount        bool
 }
 
+// MySQLRestoreVerifyResult는 테이블 검사 결과를 요약하며, 검증 실패 시에도 테이블별 결과를 유지합니다.
 type MySQLRestoreVerifyResult struct {
-	Status                string                           `json:"status"`
-	TemporaryDatabaseName string                           `json:"temporaryDatabaseName"`
-	RestoredTableCount    int                              `json:"restoredTableCount"`
-	CheckedTableCount     int                              `json:"checkedTableCount"`
-	TotalRowCount         int64                            `json:"totalRowCount"`
-	Items                 []MySQLRestoreVerifyItemResult   `json:"items"`
-	Message               string                           `json:"message"`
-	ErrorCode             string                           `json:"errorCode,omitempty"`
-	ErrorMessage          string                           `json:"errorMessage,omitempty"`
+	Status                string                         `json:"status"`
+	TemporaryDatabaseName string                         `json:"temporaryDatabaseName"`
+	RestoredTableCount    int                            `json:"restoredTableCount"`
+	CheckedTableCount     int                            `json:"checkedTableCount"`
+	TotalRowCount         int64                          `json:"totalRowCount"`
+	Items                 []MySQLRestoreVerifyItemResult `json:"items"`
+	Message               string                         `json:"message"`
+	ErrorCode             string                         `json:"errorCode,omitempty"`
+	ErrorMessage          string                         `json:"errorMessage,omitempty"`
 }
 
+// MySQLRestoreVerifyItemResult는 복원된 테이블 하나의 존재 여부와 선택적인 행 수 검사 결과를 기록합니다.
 type MySQLRestoreVerifyItemResult struct {
 	TableName          string `json:"tableName"`
 	ExistsInRestoredDB bool   `json:"existsInRestoredDb"`
@@ -40,6 +43,7 @@ type MySQLRestoreVerifyItemResult struct {
 	Message            string `json:"message"`
 }
 
+// SQLDatabase는 복원 기술 검증에 필요한 조회 및 연결 종료 기능을 제공합니다.
 type SQLDatabase interface {
 	QueryContext(
 		ctx context.Context,
@@ -56,6 +60,7 @@ type SQLDatabase interface {
 	Close() error
 }
 
+// MySQLRestoreVerifier는 주입 가능한 SQL 연결로 복원된 테이블의 존재 여부와 선택적인 행 수를 검사합니다.
 type MySQLRestoreVerifier struct {
 	openDatabase func(
 		driverName string,
@@ -63,6 +68,7 @@ type MySQLRestoreVerifier struct {
 	) (SQLDatabase, error)
 }
 
+// NewMySQLRestoreVerifier는 database/sql을 사용하는 기술 검증기를 생성합니다.
 func NewMySQLRestoreVerifier() *MySQLRestoreVerifier {
 	return &MySQLRestoreVerifier{
 		openDatabase: func(
@@ -77,6 +83,7 @@ func NewMySQLRestoreVerifier() *MySQLRestoreVerifier {
 	}
 }
 
+// NewMySQLRestoreVerifierWithOpenDatabase는 기존 검증 절차를 유지하면서 DB 생성 함수를 주입합니다.
 func NewMySQLRestoreVerifierWithOpenDatabase(
 	openDatabase func(
 		driverName string,
@@ -88,6 +95,7 @@ func NewMySQLRestoreVerifierWithOpenDatabase(
 	}
 }
 
+// Verify는 복원된 테이블과 선택적인 행 수를 검사하며, 검증 오류와 함께 부분 결과를 반환합니다.
 func (v *MySQLRestoreVerifier) Verify(
 	ctx context.Context,
 	request MySQLRestoreVerifyRequest,

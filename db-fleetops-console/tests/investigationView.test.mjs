@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { aggregateExecutions, snapshotExecutions, isDiagnosticSql, scanFinding } from '../src/utils/investigationView.ts';
 const evidence = rows => ({ rows, status:'OK', sql:'SELECT', parameters:[], question:'', message:'', observedAt:'2026-12-06T06:00:00Z' });
 const row = { threadId:7,eventId:3,timerStart:1e12,seconds:2,endEventId:null,sqlText:'UPDATE coupon SET note=1',rowsExamined:0,rowsAffected:0 };
-const obs = (id, rows, locks=[]) => ({id,databaseId:2,observedAt:`2026-12-06T06:0${id}:00Z`,evidence:{identity:evidence([{serverUuid:'server'}]),clock:evidence([{timerNow:1e12,wallTime:'2026-12-06T06:00:00Z'}]),current:evidence(rows),locks:evidence(locks)}});
+const obs = (id, rows, locks=[]) => ({id,databaseId:2,observedAt:`2026-12-06T06:0${id}:00Z`,evidence:{identity:evidence([{serverUuid:'server',bootAt:'2026-12-06T00:00:00Z'}]),clock:evidence([{timerNow:1e12,wallTime:'2026-12-06T06:00:00Z'}]),current:evidence(rows),locks:evidence(locks)}});
 test('range search combines executions and retains earlier blocking evidence with completed stats',()=>{
  const before=obs(1,[row],[{waitingThreadId:7,waitingEventId:4,blockingSessionId:20}]);
  const after=obs(2,[{...row,seconds:20,endEventId:8,rowsAffected:1}]);
@@ -41,4 +41,42 @@ test('completed samples retain a known session instead of a later history row wi
 });
 test('SELECT rows affected is not misinterpreted as an UPDATE scan ratio',()=>{
  assert.equal(scanFinding({...row,sqlText:'SELECT * FROM coupon',rowsExamined:100000,rowsAffected:0}),'실행계획 분석 전');
+});
+
+test('identical timer identifiers from different boots remain separate', () => {
+ const before = obs(1, [row]);
+ const after = obs(2, [row]);
+ after.evidence.identity.rows[0].bootAt = '2026-12-06T05:00:00Z';
+ assert.equal(aggregateExecutions([before, after]).length, 2);
+});
+test('boot estimate jitter across a second boundary retains one execution', () => {
+ const before = obs(1, [row]);
+ const after = obs(2, [row]);
+ before.evidence.identity.rows[0].bootAt = '2026-12-06T00:00:00.900Z';
+ after.evidence.identity.rows[0].bootAt = '2026-12-06T00:00:01.100Z';
+ const aggregated = aggregateExecutions([before, after]);
+ assert.equal(aggregated.length, 1);
+ for (const observation of [before, after]) {
+  const sample = snapshotExecutions(observation)[0];
+  assert.ok(aggregated.find(group => group.samples.some(member => member.identity === sample.identity)));
+ }
+});
+test('missing or invalid boot identity cannot merge unrelated observations', () => {
+ for (const field of ['serverUuid', 'bootAt']) {
+  const before = obs(1, [row]); const after = obs(2, [row]);
+  delete before.evidence.identity.rows[0][field];
+  delete after.evidence.identity.rows[0][field];
+  assert.equal(aggregateExecutions([before, after]).length, 2);
+ }
+ const before = obs(1, [row]); const after = obs(2, [row]);
+ before.evidence.identity.rows[0].bootAt = 'invalid';
+ after.evidence.identity.rows[0].bootAt = 'invalid';
+ assert.equal(aggregateExecutions([before, after]).length, 2);
+});
+
+test('incomplete execution identifiers remain observation-local', () => {
+ for (const field of ['threadId', 'eventId', 'timerStart']) {
+  const incomplete = { ...row }; delete incomplete[field];
+  assert.equal(aggregateExecutions([obs(1, [incomplete]), obs(2, [incomplete])]).length, 2);
+ }
 });

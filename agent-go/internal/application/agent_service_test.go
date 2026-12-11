@@ -188,7 +188,7 @@ func TestPollAndHandleTaskRenewsLeaseDuringLongTask(t *testing.T) {
 	if taskPort.renewCount < 2 {
 		t.Fatalf("expected multiple lease renewals, got %d", taskPort.renewCount)
 	}
-	// A conflict proves the server no longer owns this execution and cancels the handler.
+	// 충돌 응답으로 해당 실행의 권한이 더 이상 유효하지 않음을 확인하면 핸들러를 취소합니다.
 	taskPort.renewError = port.ErrTaskExecutionConflict
 	select {
 	case err := <-done:

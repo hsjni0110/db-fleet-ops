@@ -3,8 +3,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import RecoveryRuleEditor from '../components/RecoveryRuleEditor.vue';
 import { getApiErrorMessage, getDatabaseInstance } from '../api';
-import { createRecovery, getRecovery, getRecoveryCatalog, previewRecovery, recoveryAction } from '../api/recoveryApi';
-import type { RecoveryCatalog, RecoveryPlan, RecoveryPurpose, RecoveryRun } from '../api/recoveryApi';
+import { createRecovery, getRecovery, startRecoveryCatalogPreparation, previewRecovery, recoveryAction } from '../api/recoveryApi';
+import type { RecoveryAction, RecoveryCatalog, RecoveryPlan, RecoveryPlanRequest, RecoveryPurpose, RecoveryRun } from '../api/recoveryApi';
 const props=withDefaults(defineProps<{ verificationOnly?: boolean }>(), { verificationOnly: false });
 const route=useRoute(), router=useRouter();
 const db=Number(route.params.databaseId);
@@ -31,29 +31,60 @@ const checkValue=(key: string,value: unknown)=>value===null || value===undefined
 
 let timer: ReturnType<typeof setTimeout>|undefined;
 let disposed=false;
-function schedule() { clearTimeout(timer); if(running.value && !disposed) timer=setTimeout(poll,2000); }
+const pageController = new AbortController();
+const RECOVERY_POLL_INTERVAL_MS = 2000;
+function schedule() { clearTimeout(timer); if(running.value && !disposed) timer=setTimeout(poll,RECOVERY_POLL_INTERVAL_MS); }
 async function poll() {
-  if(!run.value) return;
-  try { run.value=await getRecovery(db,run.value.id); error.value=''; }
-  catch(e) { error.value='상태 조회 실패: '+getApiErrorMessage(e); }
+  if (!run.value || disposed) return;
+  try {
+    const result = await getRecovery(db, run.value.id, pageController.signal);
+    if (disposed) return;
+    run.value = result;
+    error.value = '';
+  } catch (cause) {
+    if (!disposed) error.value = '상태 조회 실패: ' + getApiErrorMessage(cause);
+  }
   schedule();
 }
-async function action(fn:()=>Promise<void>) { busy.value=true; error.value=''; try { await fn(); } catch(e) {error.value=getApiErrorMessage(e);} finally {busy.value=false;schedule();} }
-function input() { return {purpose:purpose.value,incidentAt:new Date(incidentAt.value).toISOString(),requestId:'',excludedTransactions:excluded.value}; }
-async function preview() {
-  if(!incidentAt.value) {error.value='복구 시각 필수';return;}
-  await action(async()=>{plan.value=await previewRecovery(db,input());confirmed.value=false;});
+async function action(work: () => Promise<void>) {
+  if (disposed) return;
+  busy.value = true;
+  error.value = '';
+  try { await work(); }
+  catch (cause) { if (!disposed) error.value = getApiErrorMessage(cause); }
+  finally { if (!disposed) { busy.value = false; schedule(); } }
 }
-async function execute() {
-  if(!plan.value || !confirmed.value) return;
-  await action(async()=>{
-    run.value=await createRecovery(db,{...input(),approvalToken:plan.value!.approvalToken});
-    reviewing.value=false;
-    await router.replace({query:{run:run.value.id}});
-    run.value=await recoveryAction(db,run.value.id,'execute');
+function input(): RecoveryPlanRequest {
+  return { purpose: purpose.value, incidentAt: new Date(incidentAt.value).toISOString(), requestId: '', excludedTransactions: excluded.value };
+}
+async function preview() {
+  if (!incidentAt.value) { error.value = '복구 시각 필수'; return; }
+  await action(async () => {
+    const result = await previewRecovery(db, input(), { signal: pageController.signal });
+    if (disposed) return;
+    plan.value = result;
+    confirmed.value = false;
   });
 }
-async function invoke(command:string) { await action(async()=>{run.value=await recoveryAction(db,run.value!.id,command);}); }
+async function execute() {
+  if (!plan.value || !confirmed.value) return;
+  await action(async () => {
+    const created = await createRecovery(db, { ...input(), approvalToken: plan.value!.approvalToken }, pageController.signal);
+    if (disposed) return;
+    run.value = created;
+    reviewing.value = false;
+    await router.replace({ query: { run: created.id } });
+    if (disposed) return;
+    const result = await recoveryAction(db, created.id, 'execute', pageController.signal);
+    if (!disposed) run.value = result;
+  });
+}
+async function invoke(command: RecoveryAction) {
+  await action(async () => {
+    const result = await recoveryAction(db, run.value!.id, command, pageController.signal);
+    if (!disposed) run.value = result;
+  });
+}
 function toggleExclusion(id:string) { excluded.value=excluded.value.includes(id)?excluded.value.filter(v=>v!==id):[...excluded.value,id];confirmed.value=false; }
 function revise() {
   const prior=visiblePlan.value;
@@ -66,25 +97,48 @@ function deliver() {
   const url=URL.createObjectURL(new Blob([content],{type:'application/json'})); const a=document.createElement('a'); a.href=url;a.download=`recovery-${run.value.id}.json`;a.click();URL.revokeObjectURL(url);
 }
 watch([purpose,incidentAt],()=>{plan.value=null;confirmed.value=false;});
-onMounted(async()=>{
-  await action(async()=>{
+onMounted(async () => {
+  await action(async () => {
     if (props.verificationOnly) {
-      const [database, result] = await Promise.all([getDatabaseInstance(db), getRecovery(db, Number(route.params.runId))]);
-      name.value = database.name; run.value = result;
+      const [database, result] = await Promise.all([
+        getDatabaseInstance(db), getRecovery(db, Number(route.params.runId), pageController.signal),
+      ]);
+      if (disposed) return;
+      name.value = database.name;
+      run.value = result;
       return;
     }
-    const database=await getDatabaseInstance(db);
-    name.value=database.name;
-    if(route.query.run) {run.value=await getRecovery(db,Number(route.query.run));if(run.value.status==='PLANNED' || route.query.edit==='1') revise();}
-  });loading.value=false;
-  if (!props.verificationOnly) {
-    try { catalog.value=await getRecoveryCatalog(db);
-      if (!incidentAt.value && catalog.value.rangeTo) {const date=new Date(catalog.value.rangeTo);incidentAt.value=new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,23);}
+    const database = await getDatabaseInstance(db);
+    if (disposed) return;
+    name.value = database.name;
+    if (route.query.run) {
+      const result = await getRecovery(db, Number(route.query.run), pageController.signal);
+      if (disposed) return;
+      run.value = result;
+      if (result.status === 'PLANNED' || route.query.edit === '1') revise();
     }
-    catch(e) { catalog.value={available:false,message:getApiErrorMessage(e)}; }
+  });
+  if (disposed) return;
+  loading.value = false;
+  if (!props.verificationOnly) {
+    try {
+      const result = await startRecoveryCatalogPreparation(db, { signal: pageController.signal });
+      if (disposed) return;
+      catalog.value = result;
+      if (!incidentAt.value && result.rangeTo) {
+        const date = new Date(result.rangeTo);
+        incidentAt.value = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 23);
+      }
+    } catch (cause) {
+      if (!disposed) catalog.value = { available: false, message: getApiErrorMessage(cause) };
+    }
   }
 });
-onUnmounted(()=>{disposed=true;clearTimeout(timer);});
+onUnmounted(() => {
+  disposed = true;
+  pageController.abort();
+  clearTimeout(timer);
+});
 </script>
 
 <template>

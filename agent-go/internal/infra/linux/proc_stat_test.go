@@ -2,6 +2,12 @@ package linux
 
 import "testing"
 
+func TestParseCPUStatRejectsMissingStealCounter(t *testing.T) {
+	if _, err := ParseCPUStat("cpu 100 20 30 850 10 0 5"); err == nil {
+		t.Fatal("expected an error when the eighth CPU counter is missing")
+	}
+}
+
 func TestParseCPUStat(t *testing.T) {
 	stat, err := ParseCPUStat(
 		"cpu  100 20 30 850 10 0 5 0 0 0",
