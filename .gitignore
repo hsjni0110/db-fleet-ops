@@ -62,3 +62,6 @@ __pycache__/
 /output/
 /generated_images/
 /docs/images/coupon-preflight.jpg
+
+### HA 실험 Python 가상환경 ###
+/.venv-ha/

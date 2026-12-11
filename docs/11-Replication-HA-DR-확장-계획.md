@@ -1,6 +1,6 @@
 # DB FleetOps 자동 HA·Replica 복원·읽기 자동 확장 계획
 
-**상태:** 사용자 요구를 반영한 재설계안 · 제품 구현/실험 미착수
+**상태:** 사용자 요구를 반영한 재설계안 · Step 00 실험 완료, 제품 제어 기능 미구현
 
 ## 목표
 
@@ -79,7 +79,7 @@ PASS/FAIL/INCONCLUSIVE와 환경 BLOCKED를 구분한다. 필수 테스트 skip/
 
 ## 진행 현황
 
-- [ ] 00 — 실험 환경과 거래 검증기
+- [x] 00 — 실험 환경과 거래 검증기 ([결과](plans/replication-ha/00-result.md))
 - [ ] 01 — 최소 Topology와 실시간 관측
 - [ ] 02 — 단일 Controller와 안전한 관리 실행
 - [ ] 03 — Replica 동적 생성과 안전한 읽기 편입

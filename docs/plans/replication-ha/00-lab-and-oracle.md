@@ -1,6 +1,6 @@
 # Step 00. 실험 환경과 거래 검증기
 
-**상태:** 구현 미착수 · **선행:** 없음
+**상태:** 구현·실험 완료 (Step 00 범위) · **선행:** 없음
 
 **이유 한 줄:** 자동 제어를 만들기 전에 실제 복제 상태와 유실·중복을 판정할 독립 기준이 필요하다.
 
@@ -16,24 +16,24 @@
 
 ## 구현 체크리스트
 
-- [ ] 기존 Java/Go/콘솔 검증을 실행하고 전후 비교용 baseline을 기록한다.
-- [ ] 격리된 초기 3노드 GTID 복제와 정상 workload를 구성한다.
-- [ ] 정상·누락·중복·값 변경·UNKNOWN fixture의 검증기 assertion을 작성하고 실제 DB와 대조한다.
-- [ ] 재시도 전 생존 집합과 재시도 후 최종 집합을 별도로 저장한다. 원장 손실은 INCONCLUSIVE로 판정한다.
-- [ ] 가벼운 부하와 병목 부하를 측정해 읽기 p95 목표·노드당 처리량·Docker 자원 예산을 설정한다. 전후 동일 조건을 고정한다.
-- [ ] 정상/실패 테스트와 실제 결과를 저장하고 아래 성공 기준 및 사용자 확인을 완료한다. 주석은 한글로 작성한다.
+- [x] 기존 Java/Go/콘솔 검증을 실행하고 전후 비교용 baseline을 기록한다.
+- [x] 격리된 초기 3노드 GTID 복제와 정상 workload를 구성한다.
+- [x] 정상·누락·중복·값 변경·UNKNOWN fixture의 검증기 assertion을 작성하고 실제 DB와 대조한다.
+- [x] 재시도 전 생존 집합과 재시도 후 최종 집합을 별도로 저장한다. 원장 손실은 INCONCLUSIVE로 판정한다.
+- [x] 가벼운 부하와 병목 부하를 측정해 읽기 p95 목표·노드당 처리량·Docker 자원 예산을 설정한다. 전후 동일 조건을 고정한다.
+- [x] 정상/실패 테스트와 실제 결과를 저장하고 아래 성공 기준 및 사용자 확인을 완료한다. 주석은 한글로 작성한다.
 
 ## 직접 확인
 
-아래 명령/테스트/UI는 **이 단계에서 만들어 제공할 수용 확인 수단**이며 현재 구현 완료를 뜻하지 않는다. 신규 `haFailureTest`는 해당 테스트가 실제로 실행되도록 등록한다. 테스트 0개/필수 Docker 미실행/skip만 있는 결과를 PASS로 처리하지 않는다.
+[실행 안내](../../../scripts/ha/README.md)에 환경 생성·설치·전체 테스트·부하 측정·원복 명령을 제공한다. 실제 MySQL 통합 테스트를 Python unittest로 실행한다. Java `haFailureTest` 등록은 Java 기능 구현 단계로 미룬다([ADR-0011](../../adr/0011-step00-lab-and-oracle.md)). 테스트 0개/필수 Docker 미실행/skip을 PASS로 처리하지 않는다.
 
 ```bash
-python3 -m unittest discover -s scripts/ha/tests -p "test_workload_consistency.py" -v
+.venv-ha/bin/python -m unittest discover -s scripts/ha/tests -v
 ```
 
 정상 거래를 실행한 뒤 격리된 사본의 거래 1개를 삭제한다. 검증 결과에서 누락 requestId를 확인하고 같은 거래를 다시 만들어도 재시도 전 유실 결과가 지워지지 않는지 확인한다.
 
-최종 결과 README에는 정확한 격리 환경 시작·credential 주입·실행·예상 결과·원복 명령 및 테스트 HTML 위치를 적는다. 데이터/안전성은 화면의 색상만으로 판정하지 않고 실제 DB/원장의 assertion과 연결한다.
+실행 안내에는 격리 환경 시작·실험 계정·실행·예상 결과·원복 명령과 JSON/원장 위치를 적었다. Python 테스트는 터미널 출력으로, 기존 Java 테스트는 `build/reports/tests/test/index.html`에서 확인한다. 데이터/안전성은 화면의 색상만으로 판정하지 않고 실제 DB/원장의 assertion과 연결한다.
 
 ## 성공 기준
 
@@ -44,7 +44,7 @@ python3 -m unittest discover -s scripts/ha/tests -p "test_workload_consistency.p
 
 ## 무엇을 바꿨고 어떤 효과가 있었는가
 
-기존에는 HA 업무 판정 기준이 없음 → 외부 원장·최소 업무 불변식 추가 → 정상과 의도적 오류를 구별하는지 측정. 현재는 **미측정**이다.
+기존에는 HA 업무 판정 기준이 없음 → 외부 원장·최소 업무 불변식 추가 → 정상과 의도적 오류를 구별하는지 측정. 실제 측정과 한계는 [완료 보고서](00-result.md)에 기록했다.
 
 [완료 보고 형식](completion-report-template.md)을 사용해 변경 파일·방식·한 줄 근거·변경 전후 실측·비용·한계를 기록한다. 결과는 `docs/experiments/ha/STEP-00/<runId>/`에 보존하고 입력 manifest·원장·API/SQL·화면·종료 코드를 연결한다.
 

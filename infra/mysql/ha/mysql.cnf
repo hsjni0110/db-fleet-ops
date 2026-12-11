@@ -1,0 +1,11 @@
+[mysqld]
+# 초기 기동 시에도 적용할 공통 복제/내구성 설정이다.
+gtid_mode=ON
+enforce_gtid_consistency=ON
+log_bin=mysql-bin
+binlog_format=ROW
+log_replica_updates=ON
+sync_binlog=1
+innodb_flush_log_at_trx_commit=1
+binlog_expire_logs_seconds=86400
+innodb_buffer_pool_size=268435456
