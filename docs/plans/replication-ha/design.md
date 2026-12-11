@@ -37,6 +37,10 @@ PITR도 플랫폼 기능이다. 원본 DB와 별개로 복구본의 hostId/insta
 
 제품 사용자는 API/UI로 복구와 증설을 요청한다. 기능별 Compose는 fixture만 담당하며 Step 03 이후 신규 통합 시나리오는 제품 API를 호출한다. 기존 fixture 자원을 자동 인수하지 않고 제품 생성 자원과 식별·소유권을 구분한다.
 
+## 기반 정리의 선행 순서
+
+Step 01은 기존 PITR 회귀 기준 확보 → 최소 hostId/instanceId/소유권 계약 → 기존 PITR의 공통 Runtime 추출 및 실제 회귀 → 독립 관측 연결 순서다. 기존 동작을 검증한 실행 경계 위에 신규 기능을 쌓아 Recovery와 HA의 실행 방식이 갈라지는 것을 막는다. Step 02는 안전 명령·자원 예약, Step 03은 Replica 연결과 PITR/Replica의 전체 보존·정리 정책을 담당한다.
+
 ## 구성과 모듈 경계
 
 ```mermaid
@@ -179,7 +183,7 @@ ACK 원장은 HA 판단에 쓰는 비밀스러운 정답 도구가 아니라 실
 
 ## 후속 범위와 알려진 한계
 
-Controller/Agent/Proxy 다중화, 물리 호스트 HA, 쓰기 샤딩, 온라인 범용 checksum, Group Replication 비교, 원격 DR 및 자동 격리 복구는 별도 후속 범위다. PITR 자원 관리는 Step 03에서 공통 Runtime으로 통합하며 기존 복원·재생·검증 기능을 보존한다. 다중 호스트 배치/백업 접근의 구현 검증은 별도 Linux 호스트·VM 수용 환경이 필요하며 Mac 단일 호스트 결과로 대체하지 않는다. 장기적인 DR 목표를 없애는 것이 아니라 현재 자동 HA·읽기 확장의 완료 게이트에서 분리한다.
+Controller/Agent/Proxy 다중화, 물리 호스트 HA, 쓰기 샤딩, 온라인 범용 checksum, Group Replication 비교, 원격 DR 및 자동 격리 복구는 별도 후속 범위다. PITR의 저수준 실행 경계는 Step 01에서 공통 Runtime으로 추출하고, Step 03에서 Replica 연결과 전체 보존·정리 정책을 완성한다. 기존 복원·재생·검증 기능은 보존한다. 다중 호스트 배치/백업 접근의 구현 검증은 별도 Linux 호스트·VM 수용 환경이 필요하며 Mac 단일 호스트 결과로 대체하지 않는다. 장기적인 DR 목표를 없애는 것이 아니라 현재 자동 HA·읽기 확장의 완료 게이트에서 분리한다.
 
 ## 기술 근거
 

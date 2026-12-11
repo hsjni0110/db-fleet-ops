@@ -39,7 +39,7 @@ PITR도 제품 API/UI에서 요청·진행·검증·보존·정리하는 기능�
 | 단계 | 왜 필요한가 — 한 줄 | 직접 확인할 결과 |
 |---|---|---|
 | [00. 실험 환경과 거래 검증기](plans/replication-ha/00-lab-and-oracle.md) | 자동 제어를 만들기 전에 실제 복제 상태와 유실·중복을 판정할 독립 기준이 필요하다. | 정상 fixture PASS, 의도적 유실/중복/값 오류 FAIL, 증거 부족 INCONCLUSIVE |
-| [01. 최소 Topology와 실시간 관측](plans/replication-ha/01-topology-and-observation.md) | 무엇을 제어하는지와 관측이 믿을 만한지 알아야 잘못된 전환이나 증설을 막을 수 있다. | 기존 관리 DB/백업/복구 ID 및 회귀 동작 보존 |
+| [01. PITR 실행 기반 정리와 실시간 관측](plans/replication-ha/01-topology-and-observation.md) | 기존 PITR로 자산 식별과 공통 실행 경계를 먼저 검증해야 신규 관측·제어의 재작업을 줄일 수 있다. | 공통 Runtime 전환 전후 PITR 결과·기존 ID 보존, 실제 DB 관측 |
 | [02. 단일 Controller와 안전한 관리 실행](plans/replication-ha/02-reconciler-and-execution.md) | 관측 결과에 따른 판단을 실제 명령으로 연결하되 중복 실행과 불명확한 결과가 충돌을 만들지 않게 해야 한다. | 동일 클러스터 상충 변경 동시 실행 0 |
 | [03. 공통 인스턴스 관리와 Replica 생성](plans/replication-ha/03-replica-lifecycle.md) | PITR과 Replica의 자원 수명을 통일하고 목적별 데이터 준비·검증 후 사용해야 한다. | 새 instanceId/UUID/볼륨의 실제 생성과 중복 생성 0 |
 | [04. 관측 기반 안전한 자동 전환](plans/replication-ha/04-safe-auto-failover.md) | FleetOps의 관측과 판단이 실제 서비스 전환으로 이어지고 안전하지 않을 때는 중단되는 것을 증명해야 한다. | 전환 허용 시 재시도 전 ACK 유실·중복 업무 효과·구 Primary 신규 commit 각각 0 |
@@ -47,7 +47,7 @@ PITR도 제품 API/UI에서 요청·진행·검증·보존·정리하는 기능�
 | [06. 읽기 부하 기반 자동 증설·축소](plans/replication-ha/06-read-autoscaling.md) | 복구된 구성을 유지하는 것에 더해 실제 읽기 수요에 맞게 Replica를 늘리고 줄여야 한다. | 읽기 부하에 따라 실제 증설/축소; 준비 전 트래픽 0 |
 | [07. 복합 장애와 사용자 최종 확인](plans/replication-ha/07-integrated-demo.md) | 각 기능의 개별 성공이 장애와 증설이 겹칠 때도 안전한 결과를 보장하지는 않는다. | 사용자가 테스트 또는 실제 UI 동선을 따라 정상 자동화와 의도한 중단을 구분 |
 
-순서: **00 → 01 → 02 → 03 → 04 → 05 → 06 → 07**. 00의 거래 검증과 결과 수집은 전 단계에서 사용한다. 초기 고정 노드는 판정기를 검증하기 위한 출발점이며 03 이후 실제 동적 생성을 증명해야 한다.
+순서: **00 → 01 → 02 → 03 → 04 → 05 → 06 → 07**. **01 내부 순서: 기존 PITR 회귀 확보 → 최소 자산·소유권 계약 → PITR 공통 Runtime 추출·회귀 → 관측 연결.** 02는 안전한 명령 실행·예약, 03은 Replica 연결과 전체 보존·정리 정책을 완성한다. 00의 거래 검증과 결과 수집은 전 단계에서 사용한다. 초기 고정 노드는 판정기를 검증하기 위한 출발점이며 03 이후 실제 동적 생성을 증명해야 한다.
 
 ## 전체 완료 조건
 
@@ -87,7 +87,7 @@ PASS/FAIL/INCONCLUSIVE와 환경 BLOCKED를 구분한다. 필수 테스트 skip/
 ## 진행 현황
 
 - [x] 00 — 실험 환경과 거래 검증기 ([결과](plans/replication-ha/00-result.md))
-- [ ] 01 — 최소 Topology와 실시간 관측
+- [ ] 01 — PITR 실행 기반 정리와 실시간 관측
 - [ ] 02 — 단일 Controller와 안전한 관리 실행
 - [ ] 03 — 공통 인스턴스·PITR 자원 관리와 Replica 생성
 - [ ] 04 — 관측 기반 안전한 자동 전환

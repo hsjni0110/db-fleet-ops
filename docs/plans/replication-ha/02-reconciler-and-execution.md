@@ -1,6 +1,6 @@
 # Step 02. 단일 Controller와 안전한 관리 실행
 
-**상태:** 구현 미착수 · **선행:** 01
+**상태:** 구현 미착수 · **선행:** 01-A~D 완료 (PITR 공통 Runtime 회귀와 관측 포함)
 
 **이유 한 줄:** 관측 결과에 따른 판단을 실제 명령으로 연결하되 중복 실행과 불명확한 결과가 충돌을 만들지 않게 해야 한다.
 
@@ -10,7 +10,9 @@
 
 ## 대상과 계약
 
-신규 `ha/application/ClusterReconciler.java`, `ha/domain/ClusterAction.java`, 정책 클래스와 저장 adapter. Go `internal/application/cluster_action_executor.go`, `internal/port/{instance_runtime,mysql_admin,traffic_router}.go` 및 Docker/MySQL/HAProxy adapter.
+Step 01에서 검증한 자산 식별과 공통 Runtime을 재사용하며 기존 PITR 실행 경계를 다시 추출하지 않는다. 이 단계에서는 그 위에 명령 권한·진행 상태·자원 예약을 추가한다.
+
+신규 `ha/application/ClusterReconciler.java`, `ha/domain/ClusterAction.java`, 정책 클래스와 저장 adapter. Go `internal/application/cluster_action_executor.go`, `internal/port/{mysql_admin,traffic_router}.go` 및 MySQL/HAProxy adapter를 추가하고 기존 `instance_runtime.go`와 Docker adapter를 연결한다.
 
 관측+정책+진행 Action → 결정/보류 사유. 클러스터당 변경 Action 1개, commandId/phase/예상 상태를 실행기에 전달한다. 실제 외부 상태를 확인한 결과만 완료로 반영한다. 동일 클러스터 실행기 재배정은 자동 허용하지 않는다. Controller/실행기 자체 다중화는 제외한다.
 
