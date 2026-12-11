@@ -31,9 +31,9 @@
 
 입력: 기존 DB/Job/Task/Recovery ID와 Docker 자원. 출력: 설계 §3의 안정적인 자산 식별, §4의 작업 산출물 계약, §5의 InstanceRuntime. 백업 범위/출처 계약은 여기서 고정하고 전체 artifact 영속화는 04에서 구현한다.
 
-## Review Focus와 수용 assertion
+## 수용 테스트
 
-아래 실패 조건은 각 Task의 RED/GREEN에 포함한다. 정상 예시만 구현하고 예외를 후속으로 미루지 않는다.
+아래 정상·실패 조건을 단계별 테스트에 포함한다.
 
 | 테스트 메서드(예정) | 필수 assertion |
 |---|---|

@@ -31,9 +31,9 @@
 
 POST /api/instances 입력은 설계 §4대로 requestId/hostId/profileId/databaseName/credentialRef. 출력은 jobId와 instanceId이며 완료 시 실제 UUID·접속점·볼륨·관측이 연결된다. EXTERNAL 등록 API와 분리한다.
 
-## Review Focus와 수용 assertion
+## 수용 테스트
 
-아래 실패 조건은 각 Task의 RED/GREEN에 포함한다. 정상 예시만 구현하고 예외를 후속으로 미루지 않는다.
+아래 정상·실패 조건을 단계별 테스트에 포함한다.
 
 | 테스트 메서드(예정) | 필수 assertion |
 |---|---|

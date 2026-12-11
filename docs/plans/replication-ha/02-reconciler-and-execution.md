@@ -32,9 +32,9 @@
 
 입력: OperationIntent(kind/targetIds/expectedVersion/requestId/resourceRequest), ResourceSnapshot(소유권/관측/활성 작업/예약). 출력: OperationDecision(ALLOW 또는 BLOCKED, reason), 원자적으로 확보한 예약, 확인된 단계 결과. 기존 Job ID가 사용자 작업의 기준이다.
 
-## Review Focus와 수용 assertion
+## 수용 테스트
 
-아래 실패 조건은 각 Task의 RED/GREEN에 포함한다. 정상 예시만 구현하고 예외를 후속으로 미루지 않는다.
+아래 정상·실패 조건을 단계별 테스트에 포함한다.
 
 | 테스트 메서드(예정) | 필수 assertion |
 |---|---|

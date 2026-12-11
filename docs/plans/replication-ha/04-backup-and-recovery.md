@@ -31,14 +31,16 @@
 
 입력: 고정 sourceInstanceId/UUID, scope, backup policy 및 target point. 출력: 불변 BackupArtifact/BinlogSegment, 복구 가능한 구간, 독립 recoveryRunId/instanceId와 기술/업무 검증 결과. 기존 백업 Task 결과는 호환 읽기를 제공하되 증거 없는 필드는 UNKNOWN이다.
 
-## Review Focus와 수용 assertion
+## 수용 테스트
 
-아래 실패 조건은 각 Task의 RED/GREEN에 포함한다. 정상 예시만 구현하고 예외를 후속으로 미루지 않는다.
+아래 정상·실패 조건을 단계별 테스트에 포함한다.
 
 | 테스트 메서드(예정) | 필수 assertion |
 |---|---|
 | `scheduledBackupRunsOnce` | 중복 scheduler tick/재시작에도 policyId+dueAt별 Job 1개 |
 | `sourceChangeNeverMixesArtifact` | 주소/Primary 변경 중 source UUID·덤프·기준점 혼합 금지, 불명확 artifact 사용 거부 |
+| `collectorCrashNeverAdvancesRecoverableBoundary` | 트랜잭션 중간/파일 확정 전/파일 확정 후 metadata 게시 전 종료 시 경계 과장0, 재시작 후 중복 게시0 |
+| `rotationReconnectPreservesContinuousRange` | 회전·재연결의 겹침은 멱등 처리, 누락/원본 로그 만료는 공백, 확정 끝점 실제 복원 성공 |
 | `logGapAndCorruptionBlockRestore` | Binlog 공백/checksum 오류/버전 부적합/접근 불가면 복구 가능으로 표시하지 않음 |
 | `restoreMatchesTargetWithoutChangingSource` | 목표 시점 행/업무 규칙 통과, 원본 불변, 복구본 격리 |
 | `retentionCannotDeletePinnedArtifacts` | 정리와 새 복구 동시 요청에서도 pin된 base/log 삭제 0 |
@@ -50,6 +52,7 @@
 
 - [ ] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
 - [ ] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
+- [ ] 설계 §7.1의 BinlogSegment 상태·수신/확정 체크포인트·파일 영속화 후 게시를 구현한다. 위 collector/rotation 테스트로 중단 지점별 재조정과 UI 범위를 검증한다.
 - [ ] UUID 조회와 dump가 같은 실제 서버를 사용하도록 연결 대상을 고정하고 시작/완료 검증한다. policyId+dueAt 중복 방지, 연속 Binlog·gap·저장소 접근을 기록한다. 백업 중 주소 변경으로 다른 출처 결과를 혼합하지 않는다.
 - [ ] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
 - [ ] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
@@ -76,6 +79,8 @@
 
 ## 직접 확인
 
+완전한 거래 A 뒤 거래 B의 로그를 부분 수신한 상태에서 수집기를 종료한다. 재시작 전후 UI의 확정 끝점이 A를 넘지 않는지 확인하고, 그 끝점으로 실제 복원해 A는 존재하고 B는 미적용인지 확인한다. 이후 B가 완전히 저장·게시되면 끝점과 복원 데이터가 함께 전진해야 한다. 파일 확정 직후 metadata 게시 전 종료와 로그 회전/재연결도 같은 테스트에서 별도로 재현한다.
+
 DB 상세에서 백업 주기를 설정하고 백업/복구 가능 구간을 확인한다. 데이터를 변경한 뒤 이전 시점으로 새 복구본을 만들어 직접 조회한다. 로그 하나의 부재를 주입해 해당 구간 차단을 보고 진행 복구가 참조하는 파일이 정리되지 않는지 확인한다.
 
 구현 후 제공할 명령(현재는 태스크/클래스가 아직 없음):
@@ -91,6 +96,7 @@ Expected: 위 assertion 전부 통과, 필수 Docker 실행, 선택된 테스트
 - 중복 scheduler tick/재시작에도 policyId+dueAt별 Job 1개
 - 주소/Primary 변경 중 source UUID·덤프·기준점 혼합 금지, 불명확 artifact 사용 거부
 - Binlog 공백/checksum 오류/버전 부적합/접근 불가면 복구 가능으로 표시하지 않음
+- 수집 중단/회전/재연결 후 확정 경계 과장0·중복 게시0, API/UI 끝점과 실제 복원 결과 일치
 - 목표 시점 행/업무 규칙 통과, 원본 불변, 복구본 격리
 - 정리와 새 복구 동시 요청에서도 pin된 base/log 삭제 0
 - 출처/범위 증거 없는 과거 백업은 자동 seed 자격 없음

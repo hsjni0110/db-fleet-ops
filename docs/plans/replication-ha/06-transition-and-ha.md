@@ -21,7 +21,9 @@
 
 축약된 Java 패키지 경로는 `src/main/java/com/dbfleetops/`, Go `internal/` 경로는 `agent-go/` 기준이다. Create/Modify 구분은 신규/수정 표기를 따른다.
 
-- 신규 `ha/application/{FailoverCoordinator,TransitionService,ProtectionRebinder}.java`, `ha/domain/FailoverPolicy.java`
+- 신규 `ha/application/{FailoverCoordinator,TransitionService,ProtectionRebinder}.java`, `ha/domain/{FailoverPolicy,ObservationWindow,FailureAssessment,HAPolicy}.java`: 관측 판단과 기존 안전 전환 연결
+- 신규 `ha/adapter/SqlPathProbe.java`, 수정 `agent-go/internal/application/instance_monitor.go`: 서비스/직접 데이터 경로와 Agent 관리 경로 관측. 기존 Controller 스케줄링 사용, 별도 서비스 추가 없음
+- 신규 DB migration: 장애 사건·근거·정책 version·기존 Job 연결과 사건별 Job 유일성
 - 수정 `recovery/RecoveryService.java#switchService`, `RecoveryRun.java`: 승인된 복구본의 명시적 전환
 - 수정 `agent-go/internal/infra/{replication,routing,runtime}/`: 기존 어댑터로 차단·승격·라우팅
 - 수정 `db-fleetops-console/src/pages/{ClusterDetailPage,RecoveryPage,OperationJobDetailPage}.vue`
@@ -31,18 +33,41 @@
 
 입력은 전환 의도(계획 전환/자동 HA/PITR 복구본 반영), source/target ID·topology version·검증/차단 근거다. PITR은 운영자의 명시적 요청과 최신 승인 없이는 진행하지 않는다. 출력은 서비스 재개와 보호 재개의 별도 상태, 새 version과 보존된 과거 lineage다.
 
-## Review Focus와 수용 assertion
+자동 판단 입력/출력은 설계 §8.2의 `FailoverPolicy.evaluate(ObservationWindow, HAPolicy): FailureAssessment`다. ObservationWindow는 경로별 기한 내 표본과 대상/version, HAPolicy는 활성 여부·주기/timeout/신선도/연속 횟수·version을 가진다. Job 생성은 FailoverCoordinator가 기존 작업 조정 경로에서 처리한다.
 
-아래 실패 조건은 각 Task의 RED/GREEN에 포함한다. 정상 예시만 구현하고 예외를 후속으로 미루지 않는다.
+## 수용 테스트
+
+아래 정상·실패 조건을 단계별 테스트에 포함한다.
 
 | 테스트 메서드(예정) | 필수 assertion |
 |---|---|
+| `sqlTimeoutAndMissingReportHaveDifferentMeaning` | 기한 내 SQL timeout 보고 3회는 장애 판정, 관측 보고 누락 3회는 UNKNOWN·승격0 |
+| `transientFailureDoesNotCreateFailover` | 직접 경로 timeout 1회 후 정상화 2회, 자동 전환 Job0·외부 변경0 |
+| `missingOrLateObservationCannotTriggerFailover` | 보고 중단/기한 초과/역순·중복 응답은 실패 횟수 증가0, UNKNOWN에서 승격0 |
+| `proxyFailureDoesNotPromoteDatabase` | Proxy만 중단, 직접/관리 SQL 정상 시 ROUTING_FAILURE·DB 승격0 |
+| `observedFailureAutomaticallyRestoresService` | 서비스/Primary 직접 데이터 경로 차단·관리 경로 유지, 수동 전환 없이 사건/Job1개·안전 검증 후 실제 commit 재개 |
+| `repeatedIncidentKeepsOneJobAcrossRestart` | 반복 보고/Controller 재시작에도 같은 사건 Job1개, 이전 topology 표본 재사용0 |
+| `recoveryBeforeMutationCancelsFailover` | 첫 변경 전 정상화 2회면 취소·외부 변경0, 변경 후에는 자동 원복0 |
+| `disabledPolicyNeverStartsAutomaticTransition` | 장애를 관측해도 정책 비활성이면 사건만 표시·자동 전환 Job0 |
 | `allowedFailoverPreservesAcknowledgedWrites` | 데이터 경로 장애 중 F/차단 확인 후 ACK 유실0·중복0·구 Primary 신규 commit0 |
 | `unreachableHostCannotAuthorizePromotion` | 최종 F/차단 미확인 시 승격0·BLOCKED |
+| `pitrCutoverDoesNotReplayRejectedDelete` | 14시 DELETE 후 13시59분 복구본 전환 시 삭제 전 행 보존·최신 F 적용0·구 Primary 신규 commit0·새 쓰기 성공 |
+| `pitrApprovalCannotSurviveTargetMutation` | 승인 후 복구본 replay/토폴로지·제외 범위 변경 시 기존 승인으로 전환0 |
+| `blockedFailoverIsNotRecoverySuccess` | F 미확인 BLOCKED를 안전 판정과 서비스 미복구로 분리, 성공 RTO 표본 제외·전체 시도 수 유지 |
 | `pitrRequiresExplicitCurrentApproval` | 검증만 통과/승인 만료/제외 범위 미확인/부분 스키마로 전체 서비스 대체 시 전환 거부 |
 | `backupDuringTransitionKeepsOriginalLineage` | 기존 백업 출처 불변, 취소 불명은 진행 보류 |
 | `nextBackupUsesNewPrimary` | 전환 후 실제 새 UUID의 백업·복구 검증, 이전 artifact 출처 불변 |
 | `repairRestoresDesiredReplicaCount` | 응답 유실/재시작에도 대체 사본 중복0, 보호 실패는 DEGRADED 표시 |
+
+## Task 6.0: 관측 판단과 자동 요청 생성
+
+**Files:** FailoverPolicy/ObservationWindow/FailureAssessment/HAPolicy, SqlPathProbe, instance_monitor.go, FailoverCoordinator, 사건 migration, ClusterDetailPage, TransitionAcceptanceTest. **Interfaces:** 설계 §8.2와 위 입력/출력 계약을 따른다.
+
+- [ ] 위 transient/missing/proxy/observed/repeated/recovery/disabled 수용 테스트와 정책 단위 테스트를 먼저 추가한다. 정책 단위 테스트는 제어된 시계를 사용하고 실제 자동 전환은 네트워크 장애 주입으로만 시작한다.
+- [ ] 아래 수용 명령으로 신규 요구가 실패함을 확인한다. Docker 부재나 테스트 미발견을 RED로 세지 않는다.
+- [ ] 경로별 probe와 신선도·연속 횟수 판정, 사건/Job 멱등 생성, 정상화 취소·재시작 재대조를 구현한다. 실제 변경은 Task 6.1/6.2의 안전 게이트로만 연결한다.
+- [ ] Task 6.1/6.2와 연결 후 수동 전환 호출 없는 실제 commit 재개와 오탐 대조군을 GREEN으로 확인한다. API/UI에서 probe→사건→Job→전환 근거를 대조한다.
+- [ ] 코드·테스트·실측 결과를 커밋한다. 자동 판단만 통과한 중간 결과를 전체 HA 완료로 표시하지 않는다.
 
 ## Task 6.1: 안전 전환 게이트
 
@@ -50,7 +75,7 @@
 
 - [ ] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
 - [ ] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
-- [ ] 설계 §8의 최종 F·전체 seed·외부 차단 순서를 구현한다. 승인된 PITR은 의도적 제외 데이터 범위를 별도로 확인하고 무손실 HA로 계산하지 않는다. 애플리케이션 재처리 영향을 확인할 수 없는 전환은 중단한다.
+- [ ] 설계 §8/§8.1의 전환 의도별 자격 검증을 구현한다. HA/계획 전환에는 최종 F 포함을 요구하고, PITR에는 승인된 복구 기준점·전체 범위·검증 version·제외 범위/재처리 영향과 명시적 요청을 요구한다. 차단 검증은 공통이며 PITR에 최신 F catch-up을 적용하지 않는다. 의도 자동 변경과 승인 후 데이터 변경은 거부한다.
 - [ ] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
 - [ ] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
 
@@ -76,7 +101,9 @@
 
 ## 직접 확인
 
-허용 장애에서 전환 타임라인·실제 commit·이후 백업 출처와 Replica 보충을 확인한다. 별도로 강제 종료/Agent 단절의 BLOCKED를 확인한다. PITR 복구본은 검증 후 운영자 전환 요청을 보내야 접속점이 바뀌는지 확인한다.
+정책을 활성화한 뒤 전환 버튼을 누르지 않고 서비스/Primary 직접 데이터 경로만 차단한다(Agent 관리 경로 유지). 관측 실패 누적→사건→자동 Job1개→안전 검증→실제 commit 재개를 확인한다. 별도로 단발 지연·보고 중단·Proxy 단독 장애·중복 보고·변경 전 정상화를 주입해 위 assertion과 UI 사유를 대조한다.
+
+허용 장애에서 전환 타임라인·실제 commit·이후 백업 출처와 Replica 보충을 확인한다. 별도로 강제 종료/Agent 단절의 BLOCKED를 확인한다. PITR 복구본은 검증 후 운영자 전환 요청을 보내야 접속점이 바뀌는지 확인한다. 14시 DELETE를 13시59분 복구본으로 되돌린 뒤 삭제 전 행과 신규 쓰기를 직접 조회하고, 최신 F가 재적용되지 않았으며 기존 Primary는 쓰기 불가인지 확인한다.
 
 구현 후 제공할 명령(현재는 태스크/클래스가 아직 없음):
 
@@ -88,8 +115,15 @@ Expected: 위 assertion 전부 통과, 필수 Docker 실행, 선택된 테스트
 
 ## 성공 기준
 
+- 전환 API/Coordinator 직접 호출 없이 실제 관측과 장애 주입만으로 자동 Job1개·서비스 commit 재개
+- 단발 지연·관측 누락·Proxy 단독 장애·정책 비활성에서 잘못된 자동 전환0
+- 중복/오래된 보고·재시작에도 같은 사건 Job1개, 첫 변경 전 정상화는 부작용 없이 취소
+- 관측 근거·정책 version·사건·Job·전환 결과를 UI에서 연속 추적
+
 - 데이터 경로 장애 중 F/차단 확인 후 ACK 유실0·중복0·구 Primary 신규 commit0
 - 최종 F/차단 미확인 시 승격0·BLOCKED
+- PITR에서 승인한 과거 행 보존·최신 F replay0·차단 후 새 쓰기 성공, 대상 변경 시 승인 무효
+- BLOCKED는 서비스 복구 성공으로 집계하지 않으며 시도/성공/차단/실패 수 공개
 - 검증만 통과/승인 만료/제외 범위 미확인/부분 스키마로 전체 서비스 대체 시 전환 거부
 - 기존 백업 출처 불변, 취소 불명은 진행 보류
 - 전환 후 실제 새 UUID의 백업·복구 검증, 이전 artifact 출처 불변

@@ -30,9 +30,9 @@
 
 POST /api/clusters는 관리 Primary와 정책을, POST /api/clusters/{id}/replicas는 requestId/targetHostId/seed source를 받는다. 출력은 새 instanceId·UUID·볼륨·lineage·적격 상태다. 기존 SCHEMA 백업은 전체 seed로 승격하지 않는다.
 
-## Review Focus와 수용 assertion
+## 수용 테스트
 
-아래 실패 조건은 각 Task의 RED/GREEN에 포함한다. 정상 예시만 구현하고 예외를 후속으로 미루지 않는다.
+아래 정상·실패 조건을 단계별 테스트에 포함한다.
 
 | 테스트 메서드(예정) | 필수 assertion |
 |---|---|

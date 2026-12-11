@@ -31,16 +31,19 @@
 
 입력은 제품 API와 앞 단계 정책/검증기다. 출력은 시간순 자산/작업/백업/복구/전환 lineage와 성공 기준별 증거다. Step00 동시성 도구 테스트를 실제 HA 테스트로 집계하지 않는다.
 
-## Review Focus와 수용 assertion
+## 수용 테스트
 
-아래 실패 조건은 각 Task의 RED/GREEN에 포함한다. 정상 예시만 구현하고 예외를 후속으로 미루지 않는다.
+아래 정상·실패 조건을 단계별 테스트에 포함한다.
 
 | 테스트 메서드(예정) | 필수 assertion |
 |---|---|
+| `automaticHaStartsFromRealObservation` | 전환 API/Coordinator 직접 호출 없이 장애 주입→실제 관측→자동 Job1개→commit 재개; Proxy 단독 장애 승격0 |
 | `managedDatabaseCompletesFullLifecycle` | 동일 논리 자산에서 모든 작업/산출물 lineage 추적, 원본·보존 참조 무단 삭제0 |
 | `externalDatabaseKeepsOwnership` | 외부 DB 관측/백업/격리 복구 가능, 원본 소유권/주소 무단 변경0 |
 | `controlPlaneRestartDoesNotRepeatOperations` | Metadata/Agent 상태 복원 후 자원 재발견·중복 변경0 |
-| `pitrAndHaUseDifferentLossCriteria` | PITR 승인된 제외 범위와 HA ACK 유실0을 별도 판정 |
+| `pitrAndHaUseDifferentLossCriteria` | PITR 오갱신 재적용0·승인 시점 행 보존과 HA ACK 유실0을 별도 판정 |
+| `blockedHaIsReportedWithoutRecoveryCredit` | 강제 종료/Hang의 F 미확인 시 안전 차단·서비스 미복구 표시, 성공률/RTO 과장0 |
+| `recoverableBoundarySurvivesCollectorRestart` | 수집 중단 후 UI 끝점이 영속 경계를 넘지 않고 그 지점의 실제 격리 복원 성공 |
 | `evidenceCanBeRecomputed` | 원장·cutoff·전후 snapshot만으로 판정 재계산, 증거 부족 INCONCLUSIVE |
 
 ## Task 8.1: 정상 전체 수명
@@ -49,7 +52,7 @@
 
 - [ ] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
 - [ ] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
-- [ ] 신규 DB 구축→관측/진단→정기 백업/연속 로그→PITR 격리 검증→Replica 생성→허용 HA→후속 백업/복구 검증→읽기 확장→보존/정리를 실행한다. PITR 운영자 전환은 별도 분기로 시연한다.
+- [ ] 신규 DB 구축→관측/진단→정기 백업/연속 로그→PITR 격리 검증→Replica 생성→허용 HA→후속 백업/복구 검증→읽기 확장→보존/정리를 실행한다. PITR 운영자 전환은 오갱신 이전 복구본으로 별도 시연하고 오갱신이 다시 적용되지 않는지 확인한다. 수집기 재시작 뒤 UI의 확정 끝점으로 실제 복원한다.
 - [ ] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
 - [ ] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
 
@@ -87,10 +90,13 @@ Expected: 위 assertion 전부 통과, 필수 Docker 실행, 선택된 테스트
 
 ## 성공 기준
 
+- 자동 HA는 실제 관측만으로 시작하며 전환 API 직접 호출을 종단 간 증거로 인정하지 않음
 - 동일 논리 자산에서 모든 작업/산출물 lineage 추적, 원본·보존 참조 무단 삭제0
 - 외부 DB 관측/백업/격리 복구 가능, 원본 소유권/주소 무단 변경0
 - Metadata/Agent 상태 복원 후 자원 재발견·중복 변경0
-- PITR 승인된 제외 범위와 HA ACK 유실0을 별도 판정
+- PITR 승인 시점 데이터 보존·오갱신 재적용0과 HA ACK 유실0을 별도 판정
+- 수집 중단 후 UI의 복구 가능 끝점과 실제 복원 결과 일치
+- HA 차단은 안전성 판정과 서비스 미복구로 분리하고 전체 장애 시도에서 숨기지 않음
 - 원장·cutoff·전후 snapshot만으로 판정 재계산, 증거 부족 INCONCLUSIVE
 - 각 Task의 실행 증거와 실제 UI 또는 테스트 재현 절차 제공.
 

@@ -1,6 +1,6 @@
 # 아키텍처 결정 목록
 
-현재 실행 기준은 [플랫폼 설계](../plans/replication-ha/design.md)다. 사용자 확정 요구와 설계자의 구현 제안을 구분하며 아래 문서는 실험 통과를 뜻하지 않는다.
+현재 실행 기준은 [플랫폼 설계](../plans/replication-ha/design.md)다. 결정 채택과 구현 검증 상태를 구분한다.
 
 | ADR | 현재 상태 | 주제 |
 |---|---|---|
@@ -13,7 +13,7 @@
 | [0010](0010-logical-service-and-physical-copies.md) | 설계 기준·구현 전 | 논리 서비스 접속점과 물리 사본의 식별 |
 | [0011](0011-step00-lab-and-oracle.md) | 채택·실험 검증 | 격리 3노드와 독립 거래 판정기 |
 | [0012](0012-host-agent-docker-platform.md) | 채택·구현 전 | FleetOps + 호스트별 Agent + Docker, 대안 및 선택 근거 |
-| [0013](0013-platform-operation-contracts.md) | 채택·구현 전 | 전체 운영 공통 계약·업무 경계·PITR 명시적 전환·재계획 |
+| [0013](0013-platform-operation-contracts.md) | 채택·구현 전 | 전체 운영 공통 계약·업무 경계·PITR 명시적 전환 |
 
 ## 변경과 성공 기준
 
