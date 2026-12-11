@@ -14,7 +14,12 @@
 
 클러스터 연결된 ManagedDatabase는 논리 서비스이며 실제 백업 출처는 실행 시 instanceId/UUID로 고정한다. snapshot은 UUID·sample/receive time·수집 상태·receiver/applier·GTID·read-only를 포함한다. 초기 관측 2초/SQL timeout 1초/stale 10초는 조정 가능한 실험값이다. GTID는 MySQL 내장 함수로 비교하고 대규모 범용 파서는 만들지 않는다.
 
+호스트별 Agent 모델에 맞춰 ManagedHost(hostId·daemon 식별·Agent 배정·자원 한도), 인스턴스 ownership/purpose/hostId와 볼륨 관계를 추가한다. 외부 DB 등록은 자원 소유권 이전이 아니다. PITR 복구본도 동일 자산 모델에서 출처·기존 recovery ID와 연결한다.
+
 ## 구현 체크리스트
+
+- [ ] 동일 daemon의 중복 호스트 등록과 다른 호스트를 가장한 관측을 거부한다. Agent 재시작 후 hostId를 유지한다.
+- [ ] API/UI에 hostId·EXTERNAL/FLEETOPS_MANAGED·서비스/Replica/PITR 목적을 표시한다. 기존 DB/복구 이력 ID를 유지한다.
 
 - [ ] 기존 ID를 보존하는 추가형 schema와 빈 DB/기존 복제본 migration 검증을 작성한다.
 - [ ] 동일 논리 DB의 여러 물리 사본 및 Primary 변경에도 이전 백업 출처가 고정되는 테스트를 작성한다.
@@ -33,9 +38,14 @@
 
 클러스터 상세를 열고 백업 중 Replica SQL 적용을 중단한다. 수신/적용 상태가 구분되는지 보고, Agent를 유지한 채 DB를 종료해 DB 장애 표시를 확인한다. 보고를 끊으면 STALE로 바뀌어야 한다.
 
+기존 DB와 PITR 복구본 상세에서 소유권·호스트·출처를 확인한다. Agent를 재시작해 hostId가 바뀌지 않고 동일 daemon의 중복 등록이 거부되는지 테스트한다.
+
 최종 결과 README에는 정확한 격리 환경 시작·credential 주입·실행·예상 결과·원복 명령 및 테스트 HTML 위치를 적는다. 데이터/안전성은 화면의 색상만으로 판정하지 않고 실제 DB/원장의 assertion과 연결한다.
 
 ## 성공 기준
+
+- 같은 daemon을 여러 물리 호스트로 표시하지 않음
+- 외부 원본과 FleetOps PITR 복구본의 소유권·출처를 구분
 
 - 기존 관리 DB/백업/복구 ID 및 회귀 동작 보존
 - 관측 누락·lag null·SQL 오류를 정상으로 표시하지 않음

@@ -1,10 +1,10 @@
-# Step 03. Replica 동적 생성과 안전한 읽기 편입
+# Step 03. 공통 인스턴스·PITR 자원 관리와 Replica 생성
 
 **상태:** 구현 미착수 · **선행:** 02
 
-**이유 한 줄:** 새 컨테이너는 데이터가 준비된 Replica가 아니므로 생성부터 읽기 편입까지 검증된 절차가 필요하다.
+**이유 한 줄:** PITR과 Replica의 자원 수명을 통일하고 목적별 데이터 준비·검증 후 사용해야 한다.
 
-**목표:** 실제 새 DB 컨테이너를 만들어 데이터 동기화 후 읽기에 편입하고 안전하게 제거한다.
+**목표:** PITR·Replica를 공통 자원 관리로 생성·보존·정리하고 Replica는 동기화 후 읽기에 편입한다.
 
 [전체 계획](../../11-Replication-HA-DR-확장-계획.md) · [공통 설계](design.md) · [ADR](../../adr/README.md)
 
@@ -14,7 +14,15 @@ Go `internal/infra/replication/`의 seed/admin, `internal/infra/runtime/`의 Doc
 
 CREATING→SEEDING→CATCHING_UP→READY, DRAINING→STOPPED, 실패는 FAILED/QUARANTINED. Replica별 고유 볼륨/UUID와 소유 label. Seed 결과는 출처 UUID·GTID·schema 근거를 포함한다. 최초 API 수동 추가/제거 요청도 자동화와 같은 Action 경로를 사용한다.
 
+PITR과 Replica의 인스턴스·볼륨 생성/조회/중지/정리를 공통 InstanceRuntime으로 통합한다. 기존 Recovery의 restore/replay/verify는 유지하고 저수준 Docker 호출만 추출한다. 초기 클러스터 생성도 플랫폼 API의 같은 자원 경로를 사용한다. 복구본은 격리 복원→검증→보존/제공→정리하며 서비스 편입은 별도 절차다. 컨테이너 제거와 볼륨 삭제를 분리하고 원본·복구 이력은 보존한다.
+
 ## 구현 체크리스트
+
+- [ ] 기존 PITR의 Docker 호출을 공통 Runtime으로 옮기고 기존 복원/재생/검증 회귀를 통과시킨다. 이미지·백업 버전 호환성을 유지한다.
+- [ ] PITR 복구본과 Replica에 hostId/instanceId/volumeId/actionId를 기록한다. 생성 응답 유실·Agent 재시작 후 실제 자원을 대조해 중복 생성을 막는다.
+- [ ] 대상 호스트의 백업/Binlog 접근 가능성과 저장 범위를 검사한다. 예약 부족·접근 불가면 생성/복원 전에 BLOCKED로 기록한다.
+- [ ] 복구본 보존 만료/명시적 정리와 컨테이너/볼륨 수명 분리를 테스트한다. 보존 정책에 없는 자동 볼륨 삭제를 금지한다.
+- [ ] 플랫폼 API로 초기 클러스터·복구본·Replica를 생성하는 수용 테스트를 제공한다. Compose fixture를 제품 소유 자원으로 자동 인수하지 않는다.
 
 - [ ] 전체 업무 스키마와 GTID 기준의 초기화 범위를 고정한다. 일부 데이터만 복원하고 전체 GTID를 적용한 사본·필터/skip/우회 쓰기 이력을 의도적으로 만들어 편입 거부를 검증한다.
 - [ ] 실제 동시 쓰기 중 일관된 덤프의 GTID 기준과 복원 결과를 검증한다. 불가능한 조합은 지원하지 않는다.
@@ -36,9 +44,15 @@ CREATING→SEEDING→CATCHING_UP→READY, DRAINING→STOPPED, 실패는 FAILED/Q
 
 UI에서 Replica 추가를 요청한다. Docker에서 새 컨테이너/볼륨을 보고 초기화 중 읽기 0건, READY 후 읽기 증가를 확인한다. 긴 조회 중 제거를 요청해 완료 전 컨테이너가 삭제되지 않는지 확인한다.
 
+같은 플랫폼에서 PITR 복구와 Replica 추가를 요청해 각 호스트/볼륨/진행 상태를 확인한다. 복구본 컨테이너를 정리한 뒤 보존 볼륨과 복구 이력이 남는지 확인한다. 기존 ReplicaLifecycleAcceptanceTest와 함께 구현할 RecoveryRuntimeAcceptanceTest에서 응답 유실·격리·자원 예약·PITR 회귀를 검사한다.
+
 최종 결과 README에는 정확한 격리 환경 시작·credential 주입·실행·예상 결과·원복 명령 및 테스트 HTML 위치를 적는다. 데이터/안전성은 화면의 색상만으로 판정하지 않고 실제 DB/원장의 assertion과 연결한다.
 
 ## 성공 기준
+
+- 기존 PITR 회귀 통과, PITR/Replica 공통 Runtime 사용
+- 복구본 격리·검증·보존·정리 이력을 API/UI에서 확인
+- PITR/Replica 간 자원 오삭제 0, 예약 초과 및 접근 불가 백업 실행 거부
 
 - 새 instanceId/UUID/볼륨의 실제 생성과 중복 생성 0
 - 초기화·미동기화·오류 Replica의 읽기 편입 0

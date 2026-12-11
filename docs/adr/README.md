@@ -1,18 +1,18 @@
 # 아키텍처 결정 목록
 
-현재 실행 기준은 [v2 설계](../plans/replication-ha/design.md)다. 사용자 확정 요구와 설계자의 구현 제안을 구분하며 아래 문서는 실험 통과를 뜻하지 않는다.
+현재 실행 기준은 [플랫폼 설계](../plans/replication-ha/design.md)다. 사용자 확정 요구와 설계자의 구현 제안을 구분하며 아래 문서는 실험 통과를 뜻하지 않는다.
 
 | ADR | 현재 상태 | 주제 |
 |---|---|---|
 | [0002](0002-observation-separated-from-task-execution.md) | 유지 | 관측과 Task 실행 분리 |
 | [0004](0004-consistency-evidence-and-unknown-commit.md) | 유지·보강 | 독립 원장, 재시도 전후 분리 |
-| [0006](0006-fleetops-single-controller.md) | v2 설계 제안 | FleetOps 단일 Controller와 실행기 |
-| [0007](0007-compose-runtime-and-replica-lifecycle.md) | v2 설계 제안 | Compose 기반 서비스와 동적 DB 소유권 분리 |
+| [0006](0006-fleetops-single-controller.md) | 채택·구현 전 | FleetOps 단일 Controller와 호스트별 실행기 |
+| [0007](0007-compose-runtime-and-replica-lifecycle.md) | 채택·구현 전 | 플랫폼 기동과 PITR·Replica 공통 자원 관리 |
 | [0008](0008-strict-failover-proof.md) | v2 설계 제안 | 최종 거래 기준과 외부 차단에 근거한 자동 전환 |
 | [0009](0009-read-only-autoscaling.md) | v2 설계 제안 | 읽기 수요 기반 제한된 자동 증설과 연결 배출 |
 | [0010](0010-logical-service-and-physical-copies.md) | v2 설계 제안 | 논리 서비스 접속점과 물리 사본의 식별 |
-
 | [0011](0011-step00-lab-and-oracle.md) | 채택·실험 검증 | 격리 3노드와 독립 거래 판정기 |
+| [0012](0012-host-agent-docker-platform.md) | 채택·구현 전 | FleetOps + 호스트별 Agent + Docker, 대안 및 선택 근거 |
 
 ## 변경과 성공 기준
 

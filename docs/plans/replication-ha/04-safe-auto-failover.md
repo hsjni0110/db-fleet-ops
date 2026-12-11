@@ -14,7 +14,11 @@ Java `ha/application/FailoverCoordinator.java`, `ha/domain/FailoverPolicy.java`;
 
 정확한 절차는 design.md의 최종 GTID F 계약을 따른다. 초기 범위는 최종 F 확보 가능한 장애의 자동 전환이다. 강제 종료/hang 등 F 미확인은 자동 승격 없이 BLOCKED. 데이터 경로와 관리 경로를 분리해 성공/중단을 각각 실험한다. 실제 Docker 중지와 재시작 방지, 직접 write probe로 fencing을 검증한다.
 
+자동 전환은 FleetOps 관리형 클러스터로 한정한다. 호스트/Agent 도달 불가를 DB 정지 증거로 사용하지 않는다. 해당 호스트와 독립된 차단 증거가 없으면 자동 승격을 중단한다. 로컬 Docker 컨테이너 장애 결과와 물리 호스트 장애 결과를 구분한다.
+
 ## 구현 체크리스트
+
+- [ ] 호스트/Agent 관측 단절·Docker 제어 불가 시 Primary가 살아 있을 가능성을 유지하고 차단 미확인 승격을 거부한다.
 
 - [ ] fresh 관측·복수 probe·최종 기준점·후보 적격성·외부 차단 각각 실패하는 정책 테스트를 작성한다.
 - [ ] 쓰기 차단/진행 transaction 정리 후 F를 확보하고 구 Primary 중지와 재시작 정책 해제를 확인한다.
@@ -34,9 +38,13 @@ Java `ha/application/FailoverCoordinator.java`, `ha/domain/FailoverPolicy.java`;
 
 관리 경로가 살아 있는 Primary 데이터 경로 장애를 주입해 자동 전환과 신규 쓰기를 확인한다. 별도 실행에서는 Primary를 강제 종료해 F 미확인으로 자동 승격이 중단되고 구체적 이유가 표시되는지 확인한다.
 
+Agent 통신만 끊고 Primary 직접 쓰기 가능 여부와 자동 승격 BLOCKED 사유를 함께 확인한다.
+
 최종 결과 README에는 정확한 격리 환경 시작·credential 주입·실행·예상 결과·원복 명령 및 테스트 HTML 위치를 적는다. 데이터/안전성은 화면의 색상만으로 판정하지 않고 실제 DB/원장의 assertion과 연결한다.
 
 ## 성공 기준
+
+- Agent 도달 불가만으로 자동 승격한 사례 0
 
 - 전환 허용 시 재시도 전 ACK 유실·중복 업무 효과·구 Primary 신규 commit 각각 0
 - 최종 F 또는 fencing 증거 미확인 시 승격 0

@@ -16,11 +16,17 @@ FleetOps가 **관측 → 판단 → 안전한 자동 전환 → Replica 수 복�
 
 ## 구조와 설계 판단
 
-[상세 설계](plans/replication-ha/design.md)가 현재 동작 계약이다. 기본 구성은 **기존 Spring Controller 1개 + 기존 Go Agent의 관측/관리 실행기 + Docker 어댑터 + HAProxy**다. Compose는 기반 서비스, Agent는 동적 DB 컨테이너를 소유한다.
+[상세 설계](plans/replication-ha/design.md)가 현재 동작 계약이다. 기본 구성은 **기존 Spring Controller 1개 + 호스트별 Go Agent + 공통 Docker Runtime + HAProxy**다. Compose는 플랫폼 기반 서비스를 기동하고, Agent는 FleetOps 소유의 서비스 DB·Replica·PITR 복구본과 볼륨을 관리한다. [ADR-0012](adr/0012-host-agent-docker-platform.md)에 사용자 확정 결정과 Kubernetes를 지금 도입하지 않는 근거를 기록했다.
 
 별도 합의 서비스·범용 workflow engine·여러 신규 마이크로서비스는 먼저 도입하지 않는다. 판단 정책은 순수 로직, 외부 변경은 어댑터, 진행 작업은 영속 상태로 분리한다. 재시작·중복 요청·응답 유실 시 실제 상태를 확인한다. Controller/실행기/Proxy 자체 다중화는 후속 범위다. 제어부 중단 중 마지막 Proxy 읽기 경로가 계속 사용될 수 있으며, 이때 GTID 신선도에 따른 자동 제외는 보장하지 않는다.
 
 Replica 최소 2/최대 4, 1회 1개 조정, 관측 주기·cooldown·부하 창은 설계자가 제안한 실험 기본안이며 구성 가능하게 한다. p95 목표·노드당 처리량·Mac 자원 예산은 실제 baseline에서 설정한다.
+
+## 운영지원 플랫폼 범위
+
+외부 등록 DB와 FleetOps 생성 자원의 소유권을 구분한다. 외부 DB에는 기존 관측·백업·허용 작업을 제공하고, 생성 자원에는 인스턴스/볼륨 수명 관리와 정책 기반 자동화를 제공한다. 외부 DB 등록만으로 자동 삭제·재구축·승격 권한을 부여하지 않는다.
+
+PITR도 제품 API/UI에서 요청·진행·검증·보존·정리하는 기능으로 통합한다. Replica와 공통 Docker Runtime·호스트 배치·자원 예약을 사용하되 복구 업무 절차는 기존 recovery에 유지한다. Mac에서는 호스트 하나로 검증하며 물리 호스트 HA를 주장하지 않는다. 다중 호스트 배치/접근 검증은 별도 호스트·VM 환경에서 진행한다.
 
 ## 자동 전환의 명확한 한계
 
@@ -35,7 +41,7 @@ Replica 최소 2/최대 4, 1회 1개 조정, 관측 주기·cooldown·부하 창
 | [00. 실험 환경과 거래 검증기](plans/replication-ha/00-lab-and-oracle.md) | 자동 제어를 만들기 전에 실제 복제 상태와 유실·중복을 판정할 독립 기준이 필요하다. | 정상 fixture PASS, 의도적 유실/중복/값 오류 FAIL, 증거 부족 INCONCLUSIVE |
 | [01. 최소 Topology와 실시간 관측](plans/replication-ha/01-topology-and-observation.md) | 무엇을 제어하는지와 관측이 믿을 만한지 알아야 잘못된 전환이나 증설을 막을 수 있다. | 기존 관리 DB/백업/복구 ID 및 회귀 동작 보존 |
 | [02. 단일 Controller와 안전한 관리 실행](plans/replication-ha/02-reconciler-and-execution.md) | 관측 결과에 따른 판단을 실제 명령으로 연결하되 중복 실행과 불명확한 결과가 충돌을 만들지 않게 해야 한다. | 동일 클러스터 상충 변경 동시 실행 0 |
-| [03. Replica 동적 생성과 안전한 읽기 편입](plans/replication-ha/03-replica-lifecycle.md) | 새 컨테이너는 데이터가 준비된 Replica가 아니므로 생성부터 읽기 편입까지 검증된 절차가 필요하다. | 새 instanceId/UUID/볼륨의 실제 생성과 중복 생성 0 |
+| [03. 공통 인스턴스 관리와 Replica 생성](plans/replication-ha/03-replica-lifecycle.md) | PITR과 Replica의 자원 수명을 통일하고 목적별 데이터 준비·검증 후 사용해야 한다. | 새 instanceId/UUID/볼륨의 실제 생성과 중복 생성 0 |
 | [04. 관측 기반 안전한 자동 전환](plans/replication-ha/04-safe-auto-failover.md) | FleetOps의 관측과 판단이 실제 서비스 전환으로 이어지고 안전하지 않을 때는 중단되는 것을 증명해야 한다. | 전환 허용 시 재시도 전 ACK 유실·중복 업무 효과·구 Primary 신규 commit 각각 0 |
 | [05. 장애 후 Replica 수 자동 복원](plans/replication-ha/05-self-healing.md) | 승격만 하고 Replica를 보충하지 않으면 다음 장애에 대비할 복제본과 읽기 용량이 줄어든다. | 실제 새 컨테이너로 목표 수 복원, 중복 보충 0 |
 | [06. 읽기 부하 기반 자동 증설·축소](plans/replication-ha/06-read-autoscaling.md) | 복구된 구성을 유지하는 것에 더해 실제 읽기 수요에 맞게 Replica를 늘리고 줄여야 한다. | 읽기 부하에 따라 실제 증설/축소; 준비 전 트래픽 0 |
@@ -52,6 +58,7 @@ Replica 최소 2/최대 4, 1회 1개 조정, 관측 주기·cooldown·부하 창
 5. 제어부 재시작·중복 요청·응답 유실에도 중복/충돌 변경을 하지 않는다.
 6. 재시도 전 ACK 유실, 재시도 후 중복/업무 규칙을 따로 검증한다.
 7. 사용자가 실제 테스트 또는 UI 동선으로 정상 자동화와 안전 중단을 재현한다.
+8. PITR과 Replica가 공통 호스트/인스턴스/볼륨 관리 경로를 사용하며 외부 자원 변경·중복 생성·예약 초과를 차단한다. 복구본 정리 후에도 복구 이력과 보존 대상 볼륨은 유지한다.
 
 ## 사용자가 보는 최종 시연
 
@@ -82,7 +89,7 @@ PASS/FAIL/INCONCLUSIVE와 환경 BLOCKED를 구분한다. 필수 테스트 skip/
 - [x] 00 — 실험 환경과 거래 검증기 ([결과](plans/replication-ha/00-result.md))
 - [ ] 01 — 최소 Topology와 실시간 관측
 - [ ] 02 — 단일 Controller와 안전한 관리 실행
-- [ ] 03 — Replica 동적 생성과 안전한 읽기 편입
+- [ ] 03 — 공통 인스턴스·PITR 자원 관리와 Replica 생성
 - [ ] 04 — 관측 기반 안전한 자동 전환
 - [ ] 05 — 장애 후 Replica 수 자동 복원
 - [ ] 06 — 읽기 부하 기반 자동 증설·축소
