@@ -83,6 +83,21 @@ public class DatabaseInventoryService {
 
     @Transactional
     public DatabaseResponse update(Long databaseId, DatabaseUpdateRequest request) {
+        if (databaseRepository.hasManagedDeployment(databaseId)) {
+            ManagedDatabase managed = databaseRepository.findLockedById(databaseId).orElseThrow();
+            // 관리형 접속 정보와 내부 계정은 구축 수명주기에서만 변경한다.
+            if (!java.util.Objects.equals(managed.getHost(), request.host()) || managed.getPort()!=request.port()
+                    || !java.util.Objects.equals(managed.getDatabaseName(), request.databaseName())
+                    || managed.getEngine()!=request.engine()
+                    || !java.util.Objects.equals(managed.getAssignedAgentId(), request.assignedAgentId())
+                    || request.username()!=null || request.password()!=null) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                        "관리형 DB의 접속 정보·Agent·내부 계정은 일반 수정으로 변경할 수 없습니다.");
+            }
+            managed.changeMetadata(request.name(), request.environment(), request.serviceName(), request.owner(), request.description());
+            connectBusinessVerificationProfile(managed, request.businessVerificationProfileKey());
+            return DatabaseResponse.from(managed);
+        }
         connectionValidator.validate(request);
 
         ManagedDatabase database = getDatabase(databaseId);
@@ -104,6 +119,10 @@ public class DatabaseInventoryService {
 
     @Transactional
     public void deactivate(Long databaseId) {
+        if (databaseRepository.hasManagedDeployment(databaseId)) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "관리형 DB는 인스턴스 정리 요청을 사용해야 합니다.");
+        }
         ManagedDatabase database = getDatabase(databaseId);
         database.deactivate();
     }

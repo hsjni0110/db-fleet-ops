@@ -83,11 +83,23 @@ public class InstanceProvisioningService {
         var initial=em.find(InstanceDeployment.class,id);if(initial==null) throw conflict("관리형 구축 자원만 정리할 수 있습니다.");
         var db=em.find(ManagedDatabase.class,initial.getDatabaseId(),LockModeType.PESSIMISTIC_WRITE);
         var d=em.find(InstanceDeployment.class,id,LockModeType.PESSIMISTIC_WRITE);host(d.getHostId());
+        if(!Objects.equals(db.getInstanceId(),d.getId())) throw conflict("정리 대상 연결이 변경되었습니다.");
         if(requestId.equals(d.getRetireRequestId())) return view(d);
         if(!d.getState().equals(expected)||!Set.of("AVAILABLE","QUARANTINED").contains(expected)||d.getRuntimeId()==null) throw conflict("정리 대상 상태 또는 실행 식별을 확인해야 합니다.");
         if(!activeReservations(id).isEmpty()) throw conflict("진행 또는 종료 불명 작업이 있어 정리할 수 없습니다.");
-        if(db.getStatus()==DatabaseStatus.ACTIVE) db.deactivate();
-        var job=OperationJob.create(JobType.INSTANCE_RETIRE,db.getId(),"operator",requestId,id,LocalDateTime.now());em.persist(job);em.flush();d.retiring(job.getId(),requestId);return view(d);
+        boolean wasActive=db.getStatus()==DatabaseStatus.ACTIVE;
+        if(wasActive) db.deactivate();
+        var job=OperationJob.create(JobType.INSTANCE_RETIRE,db.getId(),"operator",requestId,id,LocalDateTime.now());em.persist(job);em.flush();d.retiring(job.getId(),requestId,wasActive);return view(d);
+    }
+    public void cancelBeforeExecution(OperationJob job,List<OperationTask> tasks) {
+        if(job.getJobType()!=JobType.INSTANCE_RETIRE || tasks.stream().anyMatch(t->t.getExecutionAttempt()!=0)) return;
+        var db=em.find(ManagedDatabase.class,job.getTargetDatabaseId(),LockModeType.PESSIMISTIC_WRITE);
+        var d=em.find(InstanceDeployment.class,job.getRequestPayload(),LockModeType.PESSIMISTIC_WRITE);
+        // 선점 이력과 예약이 모두 없어야 외부 부작용 없는 취소로 확정한다.
+        if(d==null || !"RETIRING".equals(d.getState()) || !Objects.equals(d.getRetireJobId(),job.getId())
+                || !Objects.equals(db.getInstanceId(),d.getId()) || !activeReservations(d.getId()).isEmpty()) return;
+        d.cancelUnstartedRetirement();
+        if(d.isActiveBeforeRetirement()) db.activate();
     }
     private List<OperationReservation> activeReservations(String target) {
         return em.createQuery("select r from OperationReservation r where r.targetId=:target and r.retained=false",OperationReservation.class)

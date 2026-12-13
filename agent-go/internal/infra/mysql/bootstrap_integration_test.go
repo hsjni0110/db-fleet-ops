@@ -4,6 +4,7 @@ import (
 	"context"
 	runtimeadapter "db-fleetops-agent/internal/infra/runtime"
 	"db-fleetops-agent/internal/port"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -65,4 +66,53 @@ func TestRunningButUninitializedIsNotAvailable(t *testing.T) {
 		t.Fatal("밑줄을 와일드카드로 해석해 다른 스키마 접근 허용")
 	}
 	t.Log("running-only=DENIED wrong-config=DENIED verified-sql=AVAILABLE")
+}
+
+// 컨테이너 생성 응답 직후 취소를 주입해 초기화 미완료 자원 기록을 확인한다.
+type cancelAfterCreation struct {
+	port.InstanceRuntime
+	cancel context.CancelFunc
+}
+
+func (r cancelAfterCreation) Ensure(ctx context.Context, s port.InstanceSpec) (port.RuntimeInstance, error) {
+	resource, err := r.InstanceRuntime.Ensure(ctx, s)
+	if err == nil {
+		r.cancel()
+	}
+	return resource, err
+}
+func TestFailedBootstrapRetainsOwnedEvidence(t *testing.T) {
+	if os.Getenv("FOUNDATION_DOCKER") != "true" {
+		t.Skip("플랫폼 Docker 수용 테스트 전용")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	id := fmt.Sprintf("%08x-5678-1234-1234-123456789abc", uint32(time.Now().UnixNano()))
+	d := &runtimeadapter.Docker{HostID: "bootstrap-failure", ManagedNetwork: os.Getenv("FOUNDATION_NETWORK")}
+	defer func() {
+		exec.Command("docker", "rm", "-f", "fleetops-db-"+id).Run()
+		exec.Command("docker", "volume", "rm", "fleetops-volume-"+id).Run()
+	}()
+	request := ProvisionRequest{InstanceID: id, VolumeID: id, HostID: d.HostID, CommandID: "failure-test", ProfileID: "mysql-8.4.13", DatabaseName: "orders", Username: "fleetops_admin", Password: "internal-test-password", ServiceUsername: "orders_app", ServicePassword: "service-test-password"}
+	raw, _ := json.Marshal(request)
+	bootstrap := &Bootstrap{Runtime: cancelAfterCreation{d, cancel}, HostID: d.HostID, Network: d.ManagedNetwork}
+	payload, err := bootstrap.Handle(ctx, port.Task{TaskType: "MYSQL_INSTANCE_PROVISION", ParametersJSON: string(raw)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Verified                               bool
+		RuntimeID, InstanceID, VolumeID, Error string
+	}
+	if err = json.Unmarshal([]byte(payload), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Verified || result.RuntimeID == "" || result.InstanceID != id || result.VolumeID != id || result.Error == "" {
+		t.Fatalf("실패 자원 기록 누락: %s", payload)
+	}
+	inspected, err := d.Inspect(context.Background(), port.InstanceRef{HostID: d.HostID, InstanceID: id, VolumeID: id, CommandID: "failure-test", RuntimeID: result.RuntimeID})
+	if err != nil || inspected.VolumeID != id {
+		t.Fatalf("소유 자원이 보존되지 않음: %v", err)
+	}
+	t.Log("cancel-after-create=UNVERIFIED owned-runtime=retained owned-volume=retained")
 }

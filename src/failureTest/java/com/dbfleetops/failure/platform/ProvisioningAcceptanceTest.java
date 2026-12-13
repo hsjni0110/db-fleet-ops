@@ -66,7 +66,7 @@ class ProvisioningAcceptanceTest {
         var submitted=request("POST","/api/instances",input(id),202);
         assertThat(submitted.path("state").asText()).isEqualTo("PROVISIONING");
         var again=request("POST","/api/instances",input(id),202);assertThat(again.path("jobId")).isEqualTo(submitted.path("jobId"));
-        var ready=await(id,"AVAILABLE");assertThat(ready.path("serverUuid").asText()).isNotBlank();assertThat(ready.path("volumeId").asText()).isEqualTo(id);
+        var ready=await(id,"AVAILABLE");long provisioningMillis=(System.nanoTime()-start)/1000000;assertThat(ready.path("serverUuid").asText()).isNotBlank();assertThat(ready.path("volumeId").asText()).isEqualTo(id);
         // 서비스 권한으로 테이블 생성은 불가하므로 테스트 fixture만 내부 root 연결에서 만든다.
         var setup=agent.execInContainer("docker","exec","fleetops-db-"+id,"sh","-c","MYSQL_PWD=\"$(cat /run/fleetops-root)\" mysql -uroot -e 'CREATE TABLE orders.traffic(id INT PRIMARY KEY, value INT)'");assertThat(setup.getExitCode()).isZero();
         try(var c=java.sql.DriverManager.getConnection("jdbc:mysql://127.0.0.1:"+ready.path("publishedPort").asInt()+"/orders?allowPublicKeyRetrieval=true&useSSL=false","orders_app","service-test-password");var s=c.createStatement()) {
@@ -101,7 +101,7 @@ class ProvisioningAcceptanceTest {
         var volume=agent.execInContainer("docker","volume","inspect","fleetops-volume-"+id);assertThat(volume.getExitCode()).isZero();
         assertThat(agent.execInContainer("docker","inspect","fleetops-db-"+id).getExitCode()).isNotZero();
         Files.createDirectories(Path.of("build/reports/platform"));
-        Files.writeString(Path.of("build/reports/platform/provisioning.json"),json.writerWithDefaultPrettyPrinter().writeValueAsString(Map.of("submitted",submitted,"available",ready,"retired",stopped,"health",health,"observation",observation,"elapsedMillis",(System.nanoTime()-start)/1000000,"serviceReadValue",37,"volumeRetained",true)));
+        Files.writeString(Path.of("build/reports/platform/provisioning.json"),json.writerWithDefaultPrettyPrinter().writeValueAsString(Map.of("submitted",submitted,"available",ready,"retired",stopped,"health",health,"observation",observation,"provisioningMillis",provisioningMillis,"elapsedMillis",(System.nanoTime()-start)/1000000,"serviceReadValue",37,"volumeRetained",true)));
     }
     @Test @Order(2) void failedBootstrapRetainsOwnedEvidenceAndNeverDeletesExistingVolume() throws Exception {
         String id=UUID.randomUUID().toString();resources.add(id);
@@ -115,10 +115,10 @@ class ProvisioningAcceptanceTest {
     }
     @Test @Order(3) void runningButUninitializedIsNotAvailable() throws Exception {
         agent.copyFileToContainer(MountableFile.forHostPath("build/provisioning.test",0755),"/tmp/provisioning.test");
-        var result=agent.execInContainer("env","FOUNDATION_DOCKER=true","FOUNDATION_NETWORK="+network.getId(),"/tmp/provisioning.test","-test.v","-test.run","^TestRunningButUninitializedIsNotAvailable$","-test.timeout","3m");
+        var result=agent.execInContainer("env","FOUNDATION_DOCKER=true","FOUNDATION_NETWORK="+network.getId(),"/tmp/provisioning.test","-test.v","-test.run","^Test(RunningButUninitializedIsNotAvailable|FailedBootstrapRetainsOwnedEvidence)$","-test.timeout","3m");
         Files.writeString(Path.of("build/reports/platform/provisioning-gate.txt"),result.getStdout()+result.getStderr());
         assertThat(result.getExitCode()).withFailMessage(result.getStdout()+result.getStderr()).isZero();
-        assertThat(result.getStdout()).contains("running-only=DENIED wrong-config=DENIED verified-sql=AVAILABLE");
+        assertThat(result.getStdout()).contains("running-only=DENIED wrong-config=DENIED verified-sql=AVAILABLE", "cancel-after-create=UNVERIFIED owned-runtime=retained owned-volume=retained");
     }
     @AfterAll void stopPlatform() throws Exception {
         if(api!=null&&api.isRunning()){Files.createDirectories(Path.of("build/reports/platform"));Files.writeString(Path.of("build/reports/platform/provisioning-api.log"),api.getLogs());}

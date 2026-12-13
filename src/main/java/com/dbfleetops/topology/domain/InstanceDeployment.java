@@ -15,6 +15,8 @@ public class InstanceDeployment {
     private Long retireJobId;
     private String retireRequestId;
     private String state;
+    private String stateBeforeRetirement;
+    private boolean activeBeforeRetirement;
     private String runtimeId;
     private String serverUuid;
     private Integer publishedPort;
@@ -31,6 +33,10 @@ public class InstanceDeployment {
         if(runtimeId!=null&&!runtimeId.isBlank()) this.runtimeId=runtimeId;
         this.state="QUARANTINED";this.reason=reason;
     }
-    public void retiring(Long jobId,String requestId) {retireJobId=jobId;retireRequestId=requestId;state="RETIRING";}
+    public void retiring(Long jobId,String requestId,boolean wasActive) {
+        stateBeforeRetirement=state;activeBeforeRetirement=wasActive;
+        retireJobId=jobId;retireRequestId=requestId;state="RETIRING";
+    }
+    public void cancelUnstartedRetirement() {state=stateBeforeRetirement;}
     public void stopped() {state="STOPPED";publishedPort=null;}
 }

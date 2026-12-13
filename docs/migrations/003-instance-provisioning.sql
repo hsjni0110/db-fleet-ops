@@ -16,6 +16,8 @@ CREATE TABLE instance_deployment (
     retire_job_id BIGINT,
     retire_request_id VARCHAR(255),
     state VARCHAR(255),
+    state_before_retirement VARCHAR(255),
+    active_before_retirement BOOLEAN NOT NULL DEFAULT FALSE,
     runtime_id VARCHAR(255),
     server_uuid VARCHAR(255),
     published_port INT,

@@ -76,4 +76,81 @@ class ProvisioningApiTest {
                 """))
                 .andExpect(status().isBadRequest());
     }
+    @Autowired com.dbfleetops.database.application.DatabaseInventoryService inventory;
+
+    private com.dbfleetops.topology.application.InstanceProvisioningService.View availableInstance() {
+        var agent=agents.register(new com.dbfleetops.agent.dto.RegisterAgentRequest("review","host","ip","linux","arm64","test"));
+        var host=hosts.save(new com.dbfleetops.topology.domain.ManagedHost(agent.agentId(),"daemon-"+java.util.UUID.randomUUID()));
+        var value=provisioning.create(new com.dbfleetops.topology.application.InstanceProvisioningService.Create(java.util.UUID.randomUUID().toString(),host.getId(),"mysql-8.4.13","orders",provisioning.credential("orders_app","service-test-password")));
+        transaction.executeWithoutResult(tx->{
+            em.find(com.dbfleetops.topology.domain.InstanceDeployment.class,value.instanceId()).available("owned-container",java.util.UUID.randomUUID().toString(),33066);
+            em.find(com.dbfleetops.database.domain.ManagedDatabase.class,value.databaseId()).activate();
+        });
+        return provisioning.view(value.instanceId());
+    }
+
+    @Test void managedConnectionCannotBeReplacedThroughInventory() {
+        var value=availableInstance();
+        var request=new com.dbfleetops.database.dto.DatabaseUpdateRequest("replacement","other-db",3306,"other",com.dbfleetops.database.domain.DatabaseEngine.MYSQL,"test",null,null,null,"other","other-password");
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->inventory.update(value.databaseId(),request))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("409");
+        org.assertj.core.api.Assertions.assertThat(inventory.findById(value.databaseId()).host()).isEqualTo(value.internalHost());
+        org.assertj.core.api.Assertions.assertThat(provisioning.view(value.instanceId()).state()).isEqualTo("AVAILABLE");
+    }
+
+    @Test void mismatchedRetirementDoesNotDeactivateReplacement() {
+        var value=availableInstance();
+        transaction.executeWithoutResult(tx->em.find(com.dbfleetops.database.domain.ManagedDatabase.class,value.databaseId()).changeConnection("other-db",3306,"other",com.dbfleetops.database.domain.DatabaseEngine.MYSQL));
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->provisioning.retire(value.instanceId(),java.util.UUID.randomUUID().toString(),true,"AVAILABLE"))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("409");
+        org.assertj.core.api.Assertions.assertThat(inventory.findById(value.databaseId()).status()).isEqualTo(com.dbfleetops.database.domain.DatabaseStatus.ACTIVE);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans={false,true})
+    void cancellationBeforeAcquisitionRestoresAvailableAndAllowsNewRetirement(boolean assigned) throws Exception {
+        var value=availableInstance();
+        var retiring=provisioning.retire(value.instanceId(),java.util.UUID.randomUUID().toString(),true,"AVAILABLE");
+        if(assigned) transaction.executeWithoutResult(tx->{
+            var job=em.find(com.dbfleetops.operation.job.domain.OperationJob.class,retiring.retireJobId());
+            var now=java.time.LocalDateTime.now();job.start("test",now,now.plusMinutes(2));provisioning.start(job);
+        });
+        api.perform(post("/api/v1/jobs/"+retiring.retireJobId()+"/safety/cancel")).andExpect(status().isOk());
+        org.assertj.core.api.Assertions.assertThat(provisioning.view(value.instanceId()).state()).isEqualTo("AVAILABLE");
+        org.assertj.core.api.Assertions.assertThat(inventory.findById(value.databaseId()).status()).isEqualTo(com.dbfleetops.database.domain.DatabaseStatus.ACTIVE);
+        transaction.executeWithoutResult(tx->{
+            org.assertj.core.api.Assertions.assertThat(em.find(com.dbfleetops.topology.domain.InstanceDeployment.class,value.instanceId()).getState()).isEqualTo("AVAILABLE");
+            var tasks=em.createQuery("select t from OperationTask t where t.operationJobId=:job",com.dbfleetops.operation.task.domain.OperationTask.class).setParameter("job",retiring.retireJobId()).getResultList();
+            org.assertj.core.api.Assertions.assertThat(tasks).allMatch(t->t.getExecutionAttempt()==0);
+        });
+        org.assertj.core.api.Assertions.assertThat(provisioning.retire(value.instanceId(),java.util.UUID.randomUUID().toString(),true,"AVAILABLE").state()).isEqualTo("RETIRING");
+    }
+
+    @Test void acquiredRetirementCancellationDoesNotReactivateDatabase() throws Exception {
+        var value=availableInstance();
+        var retiring=provisioning.retire(value.instanceId(),java.util.UUID.randomUUID().toString(),true,"AVAILABLE");
+        transaction.executeWithoutResult(tx->{
+            var job=em.find(com.dbfleetops.operation.job.domain.OperationJob.class,retiring.retireJobId());
+            var now=java.time.LocalDateTime.now();job.start("test",now,now.plusMinutes(2));provisioning.start(job);
+            em.createQuery("select t from OperationTask t where t.operationJobId=:job",com.dbfleetops.operation.task.domain.OperationTask.class).setParameter("job",job.getId()).getSingleResult().acquire(now,now.plusMinutes(2));
+        });
+        api.perform(post("/api/v1/jobs/"+retiring.retireJobId()+"/safety/cancel")).andExpect(status().isOk());
+        org.assertj.core.api.Assertions.assertThat(inventory.findById(value.databaseId()).status()).isEqualTo(com.dbfleetops.database.domain.DatabaseStatus.INACTIVE);
+        org.assertj.core.api.Assertions.assertThat(provisioning.view(value.instanceId()).state()).isEqualTo("RETIRING");
+    }
+
+    @Test void managedMetadataUpdateKeepsIdentityAndInternalCredential() {
+        var value=availableInstance();
+        var before=inventory.findById(value.databaseId());
+        String encrypted=transaction.execute(tx->em.createQuery("select c.encryptedPassword from DatabaseCredential c where c.databaseId=:id",String.class).setParameter("id",value.databaseId()).getSingleResult());
+        var request=new com.dbfleetops.database.dto.DatabaseUpdateRequest("renamed",before.host(),before.port(),before.databaseName(),before.engine(),before.environment(),"orders-service","operator","description",null,null,before.assignedAgentId());
+        org.assertj.core.api.Assertions.assertThat(inventory.update(value.databaseId(),request).name()).isEqualTo("renamed");
+        transaction.executeWithoutResult(tx->{
+            org.assertj.core.api.Assertions.assertThat(em.find(com.dbfleetops.database.domain.ManagedDatabase.class,value.databaseId()).getInstanceId()).isEqualTo(value.instanceId());
+            org.assertj.core.api.Assertions.assertThat(em.createQuery("select c.encryptedPassword from DatabaseCredential c where c.databaseId=:id",String.class).setParameter("id",value.databaseId()).getSingleResult()).isEqualTo(encrypted);
+        });
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->inventory.deactivate(value.databaseId())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("409");
+    }
+
 }
