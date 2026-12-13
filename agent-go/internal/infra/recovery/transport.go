@@ -72,3 +72,9 @@ func mysql(ctx context.Context, name, schema, query string, data []byte) ([]byte
 	}
 	return docker(ctx, data, args...)
 }
+
+// 초기화용 임시 서버는 TCP를 열지 않으므로 최종 서버의 연결 가능 여부를 확인한다.
+func mysqlReady(ctx context.Context, name, schema string) error {
+	_, err := docker(ctx, nil, "exec", name, "mysql", "--protocol=TCP", "--host=127.0.0.1", "--connect-timeout=2", "-uroot", schema, "-e", "SELECT 1")
+	return err
+}

@@ -15,7 +15,7 @@
 | [0012](0012-host-agent-docker-platform.md) | 채택·구현 전 | FleetOps + 호스트별 Agent + Docker, 대안 및 선택 근거 |
 | [0013](0013-platform-operation-contracts.md) | 채택·구현 전 | 전체 운영 공통 계약·업무 경계·PITR 명시적 전환 |
 
-| [0014](0014-operation-admission-and-durable-results.md) | 채택·검증 중 | 작업 충돌·원자 예약·영속 결과 재전송 |
+| [0014](0014-operation-admission-and-durable-results.md) | 채택·검증 완료 | 작업 충돌·원자 예약·영속 결과 재전송 |
 
 ## 변경과 성공 기준
 

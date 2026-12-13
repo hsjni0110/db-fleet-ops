@@ -26,40 +26,75 @@ public class OperationSafetyAdapter implements OperationSafety {
     private final OperationGuard guard = new OperationGuard();
     public OperationSafetyAdapter(EntityManager em, TopologyService topology) { this.em=em; this.topology=topology; }
 
+    public void captureTarget(OperationTask task) {
+        if(task.getTaskType()==OperationTaskType.COLLECT_LINUX_STATUS || task.getOperationJobId()==null) return;
+        var job=em.find(OperationJob.class,task.getOperationJobId());
+        if(job==null) return;
+        var db=em.find(ManagedDatabase.class,job.getTargetDatabaseId(),LockModeType.PESSIMISTIC_WRITE);
+        if(db!=null) task.captureTarget(topology.targetVersion(db),db.getInstanceId());
+    }
+
     public String admit(OperationTask task) {
         if (task.getTaskType() == OperationTaskType.COLLECT_LINUX_STATUS) return null;
         if (task.getOperationJobId() == null) return "Job에 연결되지 않은 DB 변경 명령입니다.";
         var job=em.find(OperationJob.class,task.getOperationJobId());
-        if (job==null) return "Job을 찾을 수 없습니다.";
-        Kind kind=switch(task.getTaskType()) {
+        if (job==null || job.isCancellationRequested() || job.getStatus()!=com.dbfleetops.operation.job.domain.JobStatus.RUNNING)
+            return "실행 중인 Job에 연결된 명령만 허용합니다.";
+        var type=task.getTaskType();
+        boolean backup=type==OperationTaskType.MYSQL_LOGICAL_BACKUP || type==OperationTaskType.MYSQL_RESTORE_VERIFY;
+        if(backup != (job.getJobType()==com.dbfleetops.operation.job.domain.JobType.BACKUP)
+                || (!backup && job.getJobType()!=com.dbfleetops.operation.job.domain.JobType.RECOVERY))
+            return "Job과 Task 종류가 다릅니다.";
+        com.fasterxml.jackson.databind.node.ObjectNode parameters;
+        try {
+            var node=new com.fasterxml.jackson.databind.ObjectMapper().readTree(task.getParametersJson());
+            if(!(node instanceof com.fasterxml.jackson.databind.node.ObjectNode object)) return "Task 입력은 JSON 객체여야 합니다.";
+            parameters=object;
+        } catch(Exception invalid) { return "Task JSON 형식이 올바르지 않습니다."; }
+        boolean isolated=type==OperationTaskType.MYSQL_RECOVERY_RESTORE || type==OperationTaskType.MYSQL_RECOVERY_REPLAY
+                || type==OperationTaskType.MYSQL_RECOVERY_VERIFY;
+        if(isolated && parameters.path("candidateId").asText().isBlank()) return "복구 대상 식별자가 없습니다.";
+        var boundDatabase=em.find(ManagedDatabase.class,job.getTargetDatabaseId(),LockModeType.PESSIMISTIC_WRITE);
+        if(boundDatabase==null) return "DB 대상이 없습니다.";
+        if(!topology.targetVersion(boundDatabase).equals(task.getExpectedTopologyVersion())
+                || !java.util.Objects.equals(boundDatabase.getInstanceId(),task.getExpectedInstanceId()))
+            return "명령 생성 이후 topology 버전 또는 물리 인스턴스가 변경되었습니다.";
+        if(!isolated && (!parameters.path("host").asText().equals(boundDatabase.getHost())
+                || parameters.path("port").asInt()!=boundDatabase.getPort()
+                || parameters.path("databaseId").asLong()!=job.getTargetDatabaseId()))
+            return "명령의 실제 연결 대상이 Job 대상과 다릅니다.";
+        if(backup && !parameters.path(type==OperationTaskType.MYSQL_LOGICAL_BACKUP?"databaseName":"sourceDatabaseName").asText().equals(boundDatabase.getDatabaseName()))
+            return "명령의 스키마가 Job 대상과 다릅니다.";
+        Kind kind=switch(type) {
             case MYSQL_LOGICAL_BACKUP -> Kind.BACKUP;
-            case MYSQL_RECOVERY_RESTORE -> Kind.RESTORE;
-            case MYSQL_RECOVERY_REPLAY -> Kind.RESTORE;
+            case MYSQL_RESTORE_VERIFY, MYSQL_RECOVERY_RESTORE, MYSQL_RECOVERY_REPLAY -> Kind.RESTORE;
             default -> Kind.DIAGNOSE;
         };
-        Resources request=task.getTaskType()==OperationTaskType.MYSQL_RECOVERY_RESTORE
+        Resources request=type==OperationTaskType.MYSQL_RECOVERY_RESTORE
                 ? new Resources(1,1073741824L,10737418240L) : Resources.NONE;
-        String blocked=admit("task-"+task.getId(),job,task.getAgentId(),kind,request,task.getCreatedAt());
-        if(blocked==null && kind==Kind.BACKUP) {
+        String blocked=admit("task-"+task.getId(),job,task.getAgentId(),kind,request,task.getCreatedAt(),isolated?parameters.path("candidateId").asText():null);
+        if(blocked==null && backup) {
             var db=em.find(ManagedDatabase.class,job.getTargetDatabaseId());
-            var instance=em.find(com.dbfleetops.topology.domain.DatabaseInstance.class,db.getInstanceId());
-            try {
-                var json=new com.fasterxml.jackson.databind.ObjectMapper();
-                var parameters=(com.fasterxml.jackson.databind.node.ObjectNode)json.readTree(task.getParametersJson());
-                parameters.put("expectedServerUuid",instance.getServerUuid());
-                task.bindParameters(json.writeValueAsString(parameters));
-            } catch(Exception invalid) { throw new IllegalStateException("백업 출처 고정 실패",invalid); }
+            var instance=db.getInstanceId()==null?null:em.find(com.dbfleetops.topology.domain.DatabaseInstance.class,db.getInstanceId());
+            if(instance==null) throw new IllegalStateException("관측된 백업 출처가 없습니다.");
+            parameters.put("expectedServerUuid",instance.getServerUuid());
+            task.bindParameters(parameters.toString());
         }
         return blocked;
     }
     public String admitConfiguration(OperationJob job) {
-        var db=em.find(ManagedDatabase.class,job.getTargetDatabaseId());
-        return admit("job-"+job.getId(),job,db==null?null:db.getAssignedAgentId(),Kind.CONFIGURE,Resources.NONE,job.getCreatedAt());
+        var db=em.find(ManagedDatabase.class,job.getTargetDatabaseId(),LockModeType.PESSIMISTIC_WRITE);
+        if(db==null || !topology.targetVersion(db).equals(job.getExpectedTopologyVersion())
+                || !java.util.Objects.equals(db.getInstanceId(),job.getExpectedInstanceId()))
+            return "설정 명령 생성 이후 topology 또는 물리 인스턴스가 변경되었습니다.";
+        return admit("job-"+job.getId(),job,db==null?null:db.getAssignedAgentId(),Kind.CONFIGURE,Resources.NONE,job.getCreatedAt(),null);
     }
     private String admit(String command, OperationJob job, Long agentId, Kind kind, Resources request,
-                         java.time.LocalDateTime createdAt) {
+                         java.time.LocalDateTime createdAt, String isolatedTarget) {
         var db=em.find(ManagedDatabase.class,job.getTargetDatabaseId(),LockModeType.PESSIMISTIC_WRITE);
         if (db==null || agentId==null || !agentId.equals(db.getAssignedAgentId())) return "DB 호스트 배정이 변경되었습니다.";
+        if(db.getInstanceId()!=null && isolatedTarget==null)
+            em.find(com.dbfleetops.topology.domain.DatabaseInstance.class,db.getInstanceId(),LockModeType.PESSIMISTIC_WRITE);
         var hosts=em.createQuery("select h from ManagedHost h where h.agentId=:agent",ManagedHost.class)
                 .setParameter("agent",agentId).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
         if(hosts.isEmpty()) return "호스트 등록이 필요합니다.";
@@ -72,13 +107,16 @@ public class OperationSafetyAdapter implements OperationSafety {
         boolean fresh=observation!=null && observation.getObservedAt().isAfter(Instant.now().minusSeconds(15))
                 && "UP".equals(observation.getStatus()) && version.equals(observation.getTargetVersion())
                 && host.getId().equals(observation.getObserverHostId());
-        String target=db.getInstanceId()==null ? "database-"+db.getId() : db.getInstanceId();
-        var reservations=em.createQuery("select r from OperationReservation r where r.hostId=:host",OperationReservation.class)
-                .setParameter("host",host.getId()).getResultList();
-        var active=reservations.stream().filter(r->r.getTargetId().equals(target) && !r.isRetained()).map(OperationReservation::getKind).toList();
-        var reserved=new Resources(reservations.stream().mapToDouble(OperationReservation::getCpu).sum(),
-                reservations.stream().mapToLong(OperationReservation::getMemoryBytes).reduce(0,Math::addExact),
-                reservations.stream().mapToLong(OperationReservation::getStorageBytes).reduce(0,Math::addExact));
+        String target=isolatedTarget!=null?isolatedTarget:(db.getInstanceId()==null ? "database-"+db.getId() : db.getInstanceId());
+        if(isolatedTarget!=null) fresh=true;
+        var reservations=em.createQuery("select r from OperationReservation r where r.hostId=:host or r.targetId=:target",OperationReservation.class)
+                .setParameter("host",host.getId()).setParameter("target",target)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        var active=reservations.stream().filter(r->r.getTargetId().equals(target) && !r.isRetained()).map(r->r.isUncertain()?Kind.UNKNOWN:r.getKind()).toList();
+        var hostReservations=reservations.stream().filter(r->r.getHostId().equals(host.getId())).toList();
+        var reserved=new Resources(hostReservations.stream().mapToDouble(OperationReservation::getCpu).sum(),
+                hostReservations.stream().mapToLong(OperationReservation::getMemoryBytes).reduce(0,Math::addExact),
+                hostReservations.stream().mapToLong(OperationReservation::getStorageBytes).reduce(0,Math::addExact));
         var budget=new Resources(host.getCpuBudget(),host.getMemoryBudgetBytes(),host.getStorageBudgetBytes());
         var decision=guard.evaluate(new OperationIntent(kind,host.getId(),target,version,command,request),
                 new ResourceSnapshot(false,host.getId(),version,fresh,active,budget,reserved));
@@ -88,9 +126,23 @@ public class OperationSafetyAdapter implements OperationSafety {
     }
     public void configurationFinished(Long id, boolean verified) { finish("job-"+id,verified,false); }
     public void taskFinished(OperationTask task, boolean verified) {
+        if(!verified) {
+            if("TASK_EXECUTION_REJECTED".equals(task.getErrorCode())) finish("task-"+task.getId(),true,false);
+            else {
+                var reservation=em.find(OperationReservation.class,"task-"+task.getId(),LockModeType.PESSIMISTIC_WRITE);
+                if(reservation!=null) reservation.markUncertain();
+            }
+            return;
+        }
         try {
             var result=new com.fasterxml.jackson.databind.ObjectMapper().readTree(task.getResultPayloadJson());
-            if(result==null || result.has("error") || "REQUIRES_INSPECTION".equals(result.path("resource").path("state").asText())) return;
+            if(result==null || result.has("error") || "FAILED".equals(result.path("cleanupStatus").asText())
+                    || "UNKNOWN".equals(result.path("resource").path("state").asText())
+                    || "REQUIRES_INSPECTION".equals(result.path("resource").path("state").asText())) {
+                var reservation=em.find(OperationReservation.class,"task-"+task.getId(),LockModeType.PESSIMISTIC_WRITE);
+                if(reservation!=null) reservation.markUncertain();
+                return;
+            }
         } catch(Exception invalid) { return; }
         finish("task-"+task.getId(),verified,task.getTaskType()==OperationTaskType.MYSQL_RECOVERY_RESTORE);
     }

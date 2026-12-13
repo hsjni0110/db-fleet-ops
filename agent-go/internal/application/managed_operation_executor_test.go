@@ -3,10 +3,13 @@ package application
 import (
 	"context"
 	"db-fleetops-agent/internal/port"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -84,4 +87,72 @@ func TestSafetyCancellationDoesNotBlockMonitoring(t *testing.T) {
 		t.Fatalf("취소 불명 실행 재시도: %v", err)
 	}
 	t.Logf("취소 후 관측 계속, observations=%d, 재실행 차단", source.reports.Load())
+}
+
+func TestNullCredentialParametersAreRejected(t *testing.T) {
+	task := port.Task{ParametersJSON: "null"}
+	if err := addCredentialToParameters(&task, port.TaskCredential{Password: "secret"}); err == nil {
+		t.Fatal("null 입력 허용")
+	}
+}
+
+type rejectedEffect struct{}
+
+func (rejectedEffect) Dispatch(context.Context, port.Task) (string, error) {
+	return "", errors.New("password=secret")
+}
+func TestFailedResultIsReportedWithoutSecretOrRepeat(t *testing.T) {
+	dir := t.TempDir()
+	executor := &ManagedOperationExecutor{Directory: dir, Next: rejectedEffect{}}
+	task := port.Task{TaskID: 72, ExecutionAttempt: 1, TaskType: "MYSQL_LOGICAL_BACKUP", ParametersJSON: `{"password":"secret"}`}
+	executor.Dispatch(context.Background(), task)
+	sink := &fakeTaskPort{}
+	if err := executor.Flush(context.Background(), sink); err != nil {
+		t.Fatal(err)
+	}
+	if !sink.failCalled {
+		t.Fatal("실패 보고 없음")
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "72.json"))
+	if strings.Contains(string(data), "secret") {
+		t.Fatal("비밀번호 기록")
+	}
+}
+
+type secretResult struct{}
+
+func (secretResult) Dispatch(context.Context, port.Task) (string, error) {
+	return `{"errorMessage":"failed: a\"b"}`, nil
+}
+func TestResultJournalRedactsEscapedSecret(t *testing.T) {
+	dir := t.TempDir()
+	executor := &ManagedOperationExecutor{Directory: dir, Next: secretResult{}}
+	result, err := executor.Dispatch(context.Background(), port.Task{TaskID: 73, ExecutionAttempt: 1, TaskType: "test", ParametersJSON: `{"password":"a\"b"}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]string
+	if err = json.Unmarshal([]byte(result), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["errorMessage"] != "failed: [REDACTED]" {
+		t.Fatalf("비밀값 제거 실패: %s", result)
+	}
+}
+
+func TestFlushCannotOverwriteAnotherExecutorJournal(t *testing.T) {
+	dir := t.TempDir()
+	lock, err := os.OpenFile(filepath.Join(dir, "executor.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	executor := &ManagedOperationExecutor{Directory: dir}
+	if err = executor.Flush(context.Background(), &fakeTaskPort{}); !errors.Is(err, ErrExecutionUnknown) {
+		t.Fatalf("실행기 잠금 무시: %v", err)
+	}
 }

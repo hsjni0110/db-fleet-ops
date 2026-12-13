@@ -42,6 +42,18 @@ class TaskLeaseServicesTest {
             new OperationTaskLeaseProperties(Duration.ofSeconds(60), Duration.ofSeconds(20),
                     Duration.ofSeconds(5), 3, 100);
 
+    @Test void expiredMutationCanReconcileWithoutReexecution() {
+        TaskStore tasks=mock(TaskStore.class);
+        var task=OperationTask.createForJob(1L,100L,OperationTaskType.MYSQL_RECOVERY_REPLAY,"{}");
+        task.acquire(NOW.minusMinutes(2),NOW.minusMinutes(1));
+        when(tasks.findExpiredForUpdate(eq(OperationTaskStatus.RUNNING),eq(NOW),eq(100))).thenReturn(List.of(task));
+        new ExpiredTaskService(tasks,PROPERTIES,mock(AuditWriter.class),CLOCK,mock(com.dbfleetops.operation.task.application.required.LinkedJobFailure.class)).recoverExpiredTasks();
+        assertThat(task.getStatus().name()).isEqualTo("RECONCILING");
+        task.acceptSuccessReport(1,"report","fingerprint","{}",NOW.plusSeconds(1));
+        assertThat(task.getStatus()).isEqualTo(OperationTaskStatus.SUCCEEDED);
+        assertThat(task.getExecutionAttempt()).isEqualTo(1);
+    }
+
     @Test
     void acquireNextAtomicallyStartsTaskAndReturnsExecutionIdentity() {
         AgentReader agents = mock(AgentReader.class);
@@ -124,7 +136,7 @@ class TaskLeaseServicesTest {
         JobStore jobs = mock(JobStore.class);
         AuditWriter audit = mock(AuditWriter.class);
         OperationTask task = OperationTask.createForJob(1L, 100L,
-                OperationTaskType.MYSQL_LOGICAL_BACKUP, "{}");
+                OperationTaskType.COLLECT_LINUX_STATUS, "{}");
         for (int attempt = 1; attempt <= 3; attempt++) {
             LocalDateTime acquiredAt = NOW.minusMinutes(4 - attempt);
             task.acquire(acquiredAt, acquiredAt.plusSeconds(30));

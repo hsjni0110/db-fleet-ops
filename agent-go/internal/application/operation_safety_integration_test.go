@@ -54,7 +54,7 @@ func TestSafetyLostReplyDockerAndSQL(t *testing.T) {
 		if kind == "create" {
 			ready := false
 			for j := 0; j < 90; j++ {
-				if exec.CommandContext(ctx, "docker", "exec", name, "mysqladmin", "ping", "-uroot", "--silent").Run() == nil {
+				if exec.CommandContext(ctx, "docker", "exec", name, "mysqladmin", "ping", "-uroot", "--protocol=TCP", "--host=127.0.0.1", "--silent").Run() == nil {
 					ready = true
 					break
 				}

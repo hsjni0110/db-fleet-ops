@@ -246,7 +246,7 @@ func (s *AgentService) PollAndHandleTask(
 	default:
 	}
 
-	if executor, ok := s.taskDispatcher.(*ManagedOperationExecutor); ok {
+	if executor, ok := s.taskDispatcher.(*ManagedOperationExecutor); ok && nextTask.TaskType != "COLLECT_LINUX_STATUS" {
 		if err != nil {
 			return err
 		}
@@ -301,6 +301,9 @@ func addCredentialToParameters(task *port.Task, credential port.TaskCredential) 
 	if err := json.Unmarshal([]byte(task.ParametersJSON), &parameters); err != nil {
 		return err
 	}
+	if parameters == nil {
+		return errors.New("Task 입력은 JSON 객체여야 합니다")
+	}
 	parameters["username"] = credential.Username
 	parameters["password"] = credential.Password
 	encoded, err := json.Marshal(parameters)
@@ -339,7 +342,7 @@ func (s *AgentService) maintainTaskLease(ctx context.Context, task port.Task,
 }
 
 // Run은 하트비트와 작업 폴링을 시작하고 취소될 때까지 실행합니다.
-// 첫 폴링에서 발생한 오류는 반환하고, 이후 폴링과 하트비트 오류는 로그에 기록합니다.
+// 폴링 오류는 로그에 기록하고 관측과 하트비트는 계속 실행합니다.
 func (s *AgentService) Run(
 	ctx context.Context,
 	heartbeatInterval time.Duration,

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -28,6 +29,7 @@ type MySQLRestoreRequest struct {
 
 // MySQLRestoreCleanupRequest는 삭제할 임시 스키마와 삭제에 사용할 연결 정보를 지정합니다.
 type MySQLRestoreCleanupRequest struct {
+	ServerUUID            string
 	Host                  string
 	Port                  int
 	Username              string
@@ -38,6 +40,8 @@ type MySQLRestoreCleanupRequest struct {
 
 // MySQLRestoreResult는 복원 진행 상태와 복원 또는 정리 실패를 기록합니다.
 type MySQLRestoreResult struct {
+	ServerUUID            string `json:"serverUuid"`
+	Created               bool   `json:"created"`
 	Status                string `json:"status"`
 	BackupFile            string `json:"backupFile"`
 	TemporaryDatabaseName string `json:"temporaryDatabaseName"`
@@ -150,14 +154,15 @@ func (r *MySQLRestoreRunner) Run(
 
 	defer os.Remove(defaultsFile)
 
-	if err := r.createTemporaryDatabase(
+	serverUUID, createErr := r.createTemporaryDatabase(
 		ctx,
 		defaultsFile,
 		request.TemporaryDatabaseName,
-	); err != nil {
+	)
+	if createErr != nil {
 		return MySQLRestoreResult{}, fmt.Errorf(
 			"failed to create temporary database: %w",
-			err,
+			createErr,
 		)
 	}
 
@@ -165,7 +170,7 @@ func (r *MySQLRestoreRunner) Run(
 		r.restoreBackupFile(
 			ctx,
 			defaultsFile,
-			backupFile,
+			io.MultiReader(strings.NewReader(uuidGuardSQL(serverUUID)+";\n"), backupFile),
 			request.TemporaryDatabaseName,
 		)
 
@@ -174,11 +179,11 @@ func (r *MySQLRestoreRunner) Run(
 			_ = r.dropTemporaryDatabase(
 				ctx,
 				defaultsFile,
-				request.TemporaryDatabaseName,
+				request.TemporaryDatabaseName, serverUUID,
 			)
 		}
 
-		return MySQLRestoreResult{
+		return MySQLRestoreResult{Created: true, ServerUUID: serverUUID,
 				Status:                "FAILED",
 				BackupFile:            request.BackupFile,
 				TemporaryDatabaseName: request.TemporaryDatabaseName,
@@ -194,9 +199,9 @@ func (r *MySQLRestoreRunner) Run(
 		if err := r.dropTemporaryDatabase(
 			ctx,
 			defaultsFile,
-			request.TemporaryDatabaseName,
+			request.TemporaryDatabaseName, serverUUID,
 		); err != nil {
-			return MySQLRestoreResult{
+			return MySQLRestoreResult{Created: true, ServerUUID: serverUUID,
 					Status:                "CLEANUP_FAILED",
 					BackupFile:            request.BackupFile,
 					TemporaryDatabaseName: request.TemporaryDatabaseName,
@@ -210,7 +215,7 @@ func (r *MySQLRestoreRunner) Run(
 		}
 	}
 
-	return MySQLRestoreResult{
+	return MySQLRestoreResult{Created: true, ServerUUID: serverUUID,
 		Status:                "RESTORED",
 		BackupFile:            request.BackupFile,
 		TemporaryDatabaseName: request.TemporaryDatabaseName,
@@ -260,7 +265,7 @@ func (r *MySQLRestoreRunner) Cleanup(
 	return r.dropTemporaryDatabase(
 		ctx,
 		defaultsFile,
-		request.TemporaryDatabaseName,
+		request.TemporaryDatabaseName, request.ServerUUID,
 	)
 }
 
@@ -268,14 +273,14 @@ func (r *MySQLRestoreRunner) createTemporaryDatabase(
 	ctx context.Context,
 	defaultsFile string,
 	temporaryDatabaseName string,
-) error {
+) (string, error) {
 	sql :=
 		fmt.Sprintf(
-			"CREATE DATABASE `%s`",
+			"CREATE DATABASE `%s`; SELECT @@server_uuid",
 			temporaryDatabaseName,
 		)
 
-	var stderr strings.Builder
+	var stderr, stdout strings.Builder
 
 	err :=
 		r.commandRunner.Run(
@@ -283,23 +288,29 @@ func (r *MySQLRestoreRunner) createTemporaryDatabase(
 			"mysql",
 			[]string{
 				"--defaults-extra-file=" + defaultsFile,
+				"--skip-reconnect",
+				"--batch", "--skip-column-names",
 				"--execute",
 				sql,
 			},
 			nil,
-			io.Discard,
+			&stdout,
 			&stderr,
 		)
 
 	if err != nil {
-		return fmt.Errorf(
+		return "", fmt.Errorf(
 			"%w, stderr=%s",
 			err,
 			stderr.String(),
 		)
 	}
 
-	return nil
+	uuid := strings.TrimSpace(stdout.String())
+	if !regexp.MustCompile(`^[a-fA-F0-9-]{36}$`).MatchString(uuid) {
+		return "", fmt.Errorf("생성 서버 UUID 확인 실패")
+	}
+	return uuid, nil
 }
 
 func (r *MySQLRestoreRunner) restoreBackupFile(
@@ -316,6 +327,7 @@ func (r *MySQLRestoreRunner) restoreBackupFile(
 			"mysql",
 			[]string{
 				"--defaults-extra-file=" + defaultsFile,
+				"--skip-reconnect",
 				temporaryDatabaseName,
 			},
 			backupFile,
@@ -337,13 +349,15 @@ func (r *MySQLRestoreRunner) restoreBackupFile(
 func (r *MySQLRestoreRunner) dropTemporaryDatabase(
 	ctx context.Context,
 	defaultsFile string,
-	temporaryDatabaseName string,
+	temporaryDatabaseName, serverUUID string,
 ) error {
-	sql :=
-		fmt.Sprintf(
-			"DROP DATABASE `%s`",
-			temporaryDatabaseName,
-		)
+	if !regexp.MustCompile(`^[a-fA-F0-9-]{36}$`).MatchString(serverUUID) {
+		return fmt.Errorf("정리할 서버의 UUID가 없습니다")
+	}
+	sql := uuidGuardSQL(serverUUID) + ";" + fmt.Sprintf(
+		"DROP DATABASE `%s`",
+		temporaryDatabaseName,
+	)
 
 	var stderr strings.Builder
 
@@ -353,6 +367,7 @@ func (r *MySQLRestoreRunner) dropTemporaryDatabase(
 			"mysql",
 			[]string{
 				"--defaults-extra-file=" + defaultsFile,
+				"--skip-reconnect",
 				"--execute",
 				sql,
 			},
@@ -575,4 +590,9 @@ func SanitizeDatabaseName(
 	}
 
 	return result
+}
+
+// 검사와 변경은 같은 mysql 연결에서 실행해 다른 서버로의 재연결을 차단한다.
+func uuidGuardSQL(uuid string) string {
+	return fmt.Sprintf("SET @fleetops_guard = IF(@@server_uuid='%s','SELECT 1','SELECT fleetops_server_identity_mismatch'); PREPARE fleetops_stmt FROM @fleetops_guard; EXECUTE fleetops_stmt; DEALLOCATE PREPARE fleetops_stmt", uuid)
 }

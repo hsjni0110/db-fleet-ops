@@ -19,7 +19,7 @@ const router = useRouter();
 const jobId = computed(() => String(route.params.jobId));
 const job = ref<OperationJobResponse | null>(null);
 const loading = ref(false);
-const safety = ref<Array<{taskId:number;status:string;cancellationRequested:boolean;reason:string|null;reservationHeld:boolean}>>([]);
+const safety = ref<Array<{taskId:number;status:string;cancellationRequested:boolean;reason:string|null;errorCode:string|null;reservationHeld:boolean}>>([]);
 async function requestCancellation() {
   try { await http.post(`/api/v1/jobs/${jobId.value}/safety/cancel`); await loadJob(); }
   catch(error) { ElMessage.error(getApiErrorMessage(error)); }
@@ -151,7 +151,7 @@ onMounted(() => {
             <el-table :data="safety">
               <el-table-column prop="taskId" label="Task" />
               <el-table-column prop="status" label="실행 상태" />
-              <el-table-column label="취소"><template #default="{row}">{{ row.cancellationRequested ? '종료 확인 대기' : '-' }}</template></el-table-column>
+              <el-table-column label="취소"><template #default="{row}">{{ row.cancellationRequested ? ((['RUNNING','RECONCILING'].includes(row.status) || row.errorCode === 'TASK_EXECUTION_UNKNOWN') ? '종료 확인 대기' : '실행 종료') : '-' }}</template></el-table-column>
               <el-table-column label="예약"><template #default="{row}">{{ row.reservationHeld ? '유지' : '없음' }}</template></el-table-column>
               <el-table-column prop="reason" label="차단·확인 사유" />
             </el-table>

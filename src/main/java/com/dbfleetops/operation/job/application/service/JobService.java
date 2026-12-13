@@ -258,6 +258,9 @@ public class JobService implements JobOperations {
                 payloads.configurationApply(request),
                 now());
 
+        var target=databases.findDatabase(databaseId).orElseThrow();
+        job.captureTarget(target.topologyVersion(),target.instanceId());
+
         String message = "Configuration apply job created. databaseId=" + databaseId
                 + ", profileId=" + request.profileId()
                 + ", parameterCount=" + request.parameters().size();

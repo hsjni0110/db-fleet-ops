@@ -165,10 +165,10 @@ func (h *MySQLRestoreVerifyHandler) Handle(ctx context.Context, task port.Task) 
 
 	var cleanupErr error
 	cleanupStatus := "NOT_REQUESTED"
-	if request.Cleanup && restoreResult.ErrorCode == restore.BackupIntegrityCheckFailed {
+	if request.Cleanup && (!restoreResult.Created || restoreResult.ErrorCode == restore.BackupIntegrityCheckFailed) {
 		cleanupStatus = "SKIPPED"
 	} else if request.Cleanup {
-		cleanupErr = cleanupTemporaryDatabase(ctx, h.runner, request, temporaryDatabaseName)
+		cleanupErr = cleanupTemporaryDatabase(ctx, h.runner, request, temporaryDatabaseName, restoreResult.ServerUUID)
 		cleanupStatus = "COMPLETED"
 		if cleanupErr != nil {
 			cleanupStatus = "FAILED"
@@ -228,11 +228,11 @@ func decideRestoreVerificationStatus(technicalStatus, businessStatus, cleanupSta
 }
 
 func cleanupTemporaryDatabase(ctx context.Context, runner MySQLRestoreRunner,
-	request MySQLRestoreVerifyRequest, temporaryDatabaseName string) error {
+	request MySQLRestoreVerifyRequest, temporaryDatabaseName, serverUUID string) error {
 	return runner.Cleanup(ctx, restore.MySQLRestoreCleanupRequest{
 		Host: request.Host, Port: request.Port, Username: request.Username,
 		Password: request.Password, BackupFile: request.BackupFile,
-		TemporaryDatabaseName: temporaryDatabaseName,
+		TemporaryDatabaseName: temporaryDatabaseName, ServerUUID: serverUUID,
 	})
 }
 

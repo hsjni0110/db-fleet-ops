@@ -5,7 +5,7 @@ import java.util.Objects;
 
 /** 외부 상태를 변경하지 않고 소유권·충돌·예약 가능 여부를 판정합니다. */
 public class OperationGuard {
-    public enum Kind { OBSERVE, DIAGNOSE, BACKUP, RESTORE, SEED, TRANSITION, CONFIGURE, RETIRE }
+    public enum Kind { OBSERVE, DIAGNOSE, BACKUP, RESTORE, SEED, TRANSITION, CONFIGURE, RETIRE, UNKNOWN }
     public record Resources(double cpu, long memoryBytes, long storageBytes) {
         public static final Resources NONE = new Resources(0, 0, 0);
         public Resources {
@@ -37,7 +37,8 @@ public class OperationGuard {
             return blocked("외부 등록 자원의 파괴·전환은 허용하지 않습니다.");
         for (Kind active : state.activeOperations()) {
             if (active == Kind.OBSERVE || active == Kind.DIAGNOSE) continue;
-            if (active == Kind.RETIRE || intent.kind() == Kind.RETIRE
+            if (active == Kind.UNKNOWN || active == Kind.RETIRE || intent.kind() == Kind.RETIRE
+                    || (active==Kind.RESTORE && intent.kind()==Kind.RESTORE)
                     || active == Kind.TRANSITION || intent.kind() == Kind.TRANSITION
                     || (active == Kind.CONFIGURE && intent.kind() == Kind.CONFIGURE))
                 return blocked("충돌 작업의 실제 종료 확인이 필요합니다: " + active);

@@ -56,7 +56,7 @@ public class TopologyService {
         }
         return hosts.saveAndFlush(new ManagedHost(agentId, identity)).getId();
     }
-    public String targetVersion(ManagedDatabase db) {
+    public static String targetVersion(ManagedDatabase db) {
         return UUID.nameUUIDFromBytes((db.getId()+"|"+db.getHost()+"|"+db.getPort()+"|"+db.getDatabaseName()+"|"+db.getAssignedAgentId()+"|"+db.getUpdatedAt()).getBytes(StandardCharsets.UTF_8)).toString();
     }
     public record Target(Long databaseId, String host, int port, String databaseName, String username, String password, String targetVersion) {

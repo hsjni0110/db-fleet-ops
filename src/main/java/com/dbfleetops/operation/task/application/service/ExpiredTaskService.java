@@ -36,12 +36,13 @@ public class ExpiredTaskService implements ExpiredTasks {
         var tasks = taskRepository.findExpiredForUpdate(OperationTaskStatus.RUNNING, now,
                 properties.expirationBatchSize());
         for (var task : tasks) {
-            boolean recoveryMutation = task.isCancellationRequested()
-                    || task.getTaskType() == OperationTaskType.MYSQL_LOGICAL_BACKUP
-                    || task.getTaskType() == OperationTaskType.MYSQL_RESTORE_VERIFY
-                    || task.getTaskType() == OperationTaskType.MYSQL_RECOVERY_RESTORE
-                    || task.getTaskType() == OperationTaskType.MYSQL_RECOVERY_REPLAY;
-            int maximumAttempts = recoveryMutation ? 1 : properties.maximumAttempts();
+            boolean recoveryMutation = task.getTaskType()!=OperationTaskType.COLLECT_LINUX_STATUS;
+            if(recoveryMutation) {
+                task.reconcileExpiredLease(now);
+                auditRecorder.record("task-lease-reaper","EXECUTION_RECONCILING","OPERATION_TASK",String.valueOf(task.getId()),"BLOCKED","실제 실행 상태 확인 대기");
+                continue;
+            }
+            int maximumAttempts = properties.maximumAttempts();
             if (task.getExecutionAttempt() < maximumAttempts) {
                 task.requeueExpiredLease(now, maximumAttempts);
                 auditRecorder.record("task-lease-reaper", "OPERATION_TASK_REQUEUED",

@@ -36,6 +36,16 @@ public class OperationJob {
         private String requestPayload;
 
         private int priority;
+        private boolean cancellationRequested;
+        private String expectedTopologyVersion;
+        private String expectedInstanceId;
+        public void captureTarget(String topologyVersion, String instanceId) {
+                state(status==JobStatus.QUEUED,"대기 중인 Job만 대상을 고정할 수 있습니다.");
+                if(expectedTopologyVersion!=null) return;
+                expectedTopologyVersion=topologyVersion; expectedInstanceId=instanceId;
+        }
+
+        public void requestCancellation() { cancellationRequested=true; }
 
         private int retryCount;
 

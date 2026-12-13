@@ -16,6 +16,8 @@ public class OperationReservation {
     private long memoryBytes;
     private long storageBytes;
     private boolean retained;
+    private boolean uncertain;
+    public void markUncertain() { uncertain=true; }
     protected OperationReservation() {}
     public OperationReservation(String commandId, String hostId, String targetId, Kind kind, Resources resources) {
         this.commandId=commandId; this.hostId=hostId; this.targetId=targetId; this.kind=kind;

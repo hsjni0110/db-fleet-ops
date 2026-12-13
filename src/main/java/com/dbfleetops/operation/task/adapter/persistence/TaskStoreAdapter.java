@@ -12,8 +12,10 @@ import java.util.*;
 @Repository
 public class TaskStoreAdapter implements TaskStore {
     private final JpaOperationTaskRepository repository;
-    public TaskStoreAdapter(JpaOperationTaskRepository repository) { this.repository = repository; }
-    public OperationTask save(OperationTask task) { return repository.save(task); }
+    private final com.dbfleetops.operation.shared.application.required.OperationSafety safety;
+    public TaskStoreAdapter(JpaOperationTaskRepository repository,com.dbfleetops.operation.shared.application.required.OperationSafety safety) { this.repository = repository;this.safety=safety; }
+    @org.springframework.transaction.annotation.Transactional
+    public OperationTask save(OperationTask task) { if(task.getId()==null && task.getStatus()==OperationTaskStatus.QUEUED && task.getExecutionAttempt()==0) safety.captureTarget(task); return repository.save(task); }
     public Optional<OperationTask> findById(Long id) { return repository.findById(id); }
     public Optional<OperationTask> findNextForUpdate(Long agentId, OperationTaskStatus status) {
         return repository.findTop1ByAgentIdAndStatusOrderByCreatedAtAsc(agentId, status);

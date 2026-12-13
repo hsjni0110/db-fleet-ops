@@ -104,7 +104,9 @@ public class TaskReportService implements TaskReports {
     private void processFirstSuccess(OperationTask task, String resultPayload,
             ResultReportAcceptance acceptance) {
         if (acceptance == ACCEPTED) {
-            successDispatcher.dispatch(task, resultPayload);
+            if(task.isCancellationRequested() || linkedJobFailure.cancellationRequested(task.getOperationJobId()))
+                linkedJobFailure.cancel(task.getOperationJobId());
+            else successDispatcher.dispatch(task, resultPayload);
             safety.taskFinished(task,true);
         }
     }
@@ -112,6 +114,7 @@ public class TaskReportService implements TaskReports {
     private void failLinkedJob(OperationTask task, FailOperationTaskRequest request,
             ResultReportAcceptance acceptance) {
         if (acceptance == ACCEPTED) {
+            safety.taskFinished(task,false);
             linkedJobFailure.fail(task.getOperationJobId(), request.errorCode(),
                     request.errorMessage());
         }

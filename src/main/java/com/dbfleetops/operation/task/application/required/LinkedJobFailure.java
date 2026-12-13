@@ -6,6 +6,9 @@ package com.dbfleetops.operation.task.application.required;
  */
 public interface LinkedJobFailure {
 
+    boolean cancellationRequested(Long jobId);
+    void cancel(Long jobId);
+
     /** 실패한 Task의 오류를 연결된 Job에 반영합니다. */
     void fail(Long jobId, String code, String message);
 

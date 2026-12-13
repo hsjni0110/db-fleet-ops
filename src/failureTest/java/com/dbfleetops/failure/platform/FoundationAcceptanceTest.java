@@ -75,6 +75,17 @@ class FoundationAcceptanceTest {
                 s.execute("INSERT INTO preserved_history VALUES(91,71)");
                 String sql=Files.readString(Path.of("docs/migrations/001-platform-foundation.sql")).replaceAll("(?m)^--.*$", "");
                 for(String command:sql.split(";")) if(!command.isBlank()) s.execute(command);
+                s.execute("CREATE TABLE operation_task(id BIGINT PRIMARY KEY,status ENUM('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED','TIMED_OUT'))");
+                s.execute("CREATE TABLE operation_job(id BIGINT PRIMARY KEY)");
+                s.execute("INSERT INTO operation_task VALUES(81,'RUNNING')");
+                s.execute("INSERT INTO operation_job VALUES(91)");
+                String safetySql=Files.readString(Path.of("docs/migrations/002-operation-safety.sql")).replaceAll("(?m)^--.*$", "");
+                for(String command:safetySql.split(";")) if(!command.isBlank()) s.execute(command);
+                s.execute("UPDATE operation_task SET status='RECONCILING' WHERE id=81");
+                try(var r=s.executeQuery("SELECT id,status,cancellation_requested FROM operation_task WHERE id=81")) {
+                    assertThat(r.next()).isTrue();assertThat(r.getLong(1)).isEqualTo(81);
+                    assertThat(r.getString(2)).isEqualTo("RECONCILING");assertThat(r.getBoolean(3)).isFalse();
+                }
                 try(var r=s.executeQuery("SELECT d.id,d.host,d.instance_id,h.id FROM managed_database d JOIN preserved_history h ON d.id=h.database_id")) {
                     assertThat(r.next()).isTrue();
                     assertThat(r.getLong(1)).isEqualTo(71);

@@ -18,6 +18,8 @@ public class TaskService implements AgentTasks {
 
     @Transactional
     public OperationTaskResponse createTask(CreateOperationTaskRequest request) {
+        if(request.taskType()!=com.dbfleetops.operation.task.domain.OperationTaskType.COLLECT_LINUX_STATUS || request.operationJobId()!=null)
+            throw new IllegalArgumentException("DB 변경 Task는 검증된 Job workflow에서만 생성할 수 있습니다.");
         agents.findAgent(request.agentId()).orElseThrow(() -> new IllegalArgumentException(
                 "Agent not found. agentId=" + request.agentId()));
         OperationTask task = request.operationJobId() == null

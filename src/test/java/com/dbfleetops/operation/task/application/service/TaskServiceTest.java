@@ -18,6 +18,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 class TaskServiceTest {
+    @Test void rejectsRawDatabaseMutation() {
+        AgentReader agents=mock(AgentReader.class); TaskStore tasks=mock(TaskStore.class);
+        when(agents.findAgent(1L)).thenReturn(Optional.of(new AgentExecutionTarget(1L,true)));
+        when(tasks.save(any())).thenAnswer(call->call.getArgument(0));
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->new TaskService(agents,tasks).createTask(
+            new CreateOperationTaskRequest(1L,1L,OperationTaskType.MYSQL_RESTORE_VERIFY,"{}")))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void createsStandaloneTask() {
         AgentReader agents = mock(AgentReader.class);

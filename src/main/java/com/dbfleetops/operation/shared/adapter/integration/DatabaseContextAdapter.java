@@ -26,6 +26,7 @@ public class DatabaseContextAdapter implements DatabaseReader {
                 database.getId(), database.getDatabaseName(), database.getHost(), database.getPort(),
                 database.getEngine() == null ? null : database.getEngine().name(),
                 database.getAssignedAgentId(), database.getStatus() == DatabaseStatus.ACTIVE,
-                database.getBusinessVerificationProfileKey()));
+                database.getBusinessVerificationProfileKey(),
+                com.dbfleetops.topology.application.TopologyService.targetVersion(database),database.getInstanceId()));
     }
 }

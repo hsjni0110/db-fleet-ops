@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"db-fleetops-agent/internal/port"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -66,7 +67,13 @@ func NewMySQLDumpRunner(captureBinlogPosition bool) *MySQLDumpRunner {
 func (r *MySQLDumpRunner) Run(
 	ctx context.Context,
 	request MySQLDumpRequest,
-) (MySQLDumpResult, error) {
+) (result MySQLDumpResult, err error) {
+	started := false
+	defer func() {
+		if err != nil && !started {
+			err = fmt.Errorf("%w: %v", port.ErrNoSideEffect, err)
+		}
+	}()
 	if request.Host == "" {
 		return MySQLDumpResult{}, fmt.Errorf("host is required")
 	}
@@ -152,6 +159,7 @@ func (r *MySQLDumpRunner) Run(
 
 	command.Stdout = outputFile
 
+	started = true
 	if commandError := command.Run(); commandError != nil {
 		return MySQLDumpResult{}, commandError
 	}

@@ -22,6 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 @Import(TaskStoreAdapter.class)
 class OperationTaskPersistenceTest {
+        @org.springframework.test.context.bean.override.mockito.MockitoBean
+        com.dbfleetops.operation.shared.application.required.OperationSafety safety;
 
         private static final LocalDateTime NOW = LocalDateTime.of(2026, 8, 7, 12, 0);
         private static final String REPORT_ID = "8d77288c-cf64-4ae8-a5be-a4010192fc6e";

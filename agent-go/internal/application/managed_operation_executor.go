@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -32,11 +33,15 @@ type commandRecord struct {
 	Acknowledged    bool
 	CandidateID     string
 	InspectionState string
+	ErrorCode       string
 }
 
 var ErrExecutionUnknown = errors.New("실제 실행 종료 미확인 · 자원과 실행 기록 확인 필요")
 
 func (e *ManagedOperationExecutor) Dispatch(ctx context.Context, t port.Task) (string, error) {
+	if t.TaskType == "COLLECT_LINUX_STATUS" {
+		return e.Next.Dispatch(ctx, t)
+	}
 	if e.Directory == "" {
 		return "", errors.New("실행 기록 경로가 없습니다")
 	}
@@ -56,6 +61,9 @@ func (e *ManagedOperationExecutor) Dispatch(ctx context.Context, t port.Task) (s
 	var parameters map[string]any
 	if err = json.Unmarshal([]byte(t.ParametersJSON), &parameters); err != nil {
 		return "", err
+	}
+	if parameters == nil {
+		return "", errors.New("Task 입력은 JSON 객체여야 합니다")
 	}
 	delete(parameters, "password")
 	delete(parameters, "username")
@@ -94,10 +102,32 @@ func (e *ManagedOperationExecutor) Dispatch(ctx context.Context, t port.Task) (s
 	}
 	result, dispatchErr := e.Next.Dispatch(ctx, t)
 	if dispatchErr != nil {
-		// Context 취소만으로 원격 SQL·Docker 작업의 종료를 단정하지 않는다.
+		// 오류 문자열 대신 안전한 코드만 저장하고 예약은 유지한다.
+		record.State = "FAILED"
+		record.ErrorCode = "TASK_EXECUTION_UNKNOWN"
+		if errors.Is(dispatchErr, port.ErrNoSideEffect) {
+			record.ErrorCode = "TASK_EXECUTION_REJECTED"
+		}
+		if err = writeCommand(path, record); err != nil {
+			return "", ErrExecutionUnknown
+		}
 		return "", ErrExecutionUnknown
 	}
 	record.State = "COMPLETED"
+	var original map[string]any
+	json.Unmarshal([]byte(t.ParametersJSON), &original)
+	if secret, ok := original["password"].(string); ok && secret != "" {
+		var payload any
+		if json.Unmarshal([]byte(result), &payload) != nil {
+			return "", ErrExecutionUnknown
+		}
+		sanitized, encodeErr := json.Marshal(redactResult(payload, secret))
+		if encodeErr != nil {
+			return "", ErrExecutionUnknown
+		}
+		result = string(sanitized)
+	}
+
 	record.Result = result
 	if err = writeCommand(path, record); err != nil {
 		return "", ErrExecutionUnknown
@@ -107,6 +137,18 @@ func (e *ManagedOperationExecutor) Dispatch(ctx context.Context, t port.Task) (s
 
 // Flush는 결과를 재전송할 뿐 작업을 다시 실행하지 않는다. 충돌이면 원장을 보존한다.
 func (e *ManagedOperationExecutor) Flush(ctx context.Context, p port.TaskPort) error {
+	if err := os.MkdirAll(e.Directory, 0700); err != nil {
+		return err
+	}
+	lock, err := os.OpenFile(filepath.Join(e.Directory, "executor.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return ErrExecutionUnknown
+	}
+	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 	files, err := filepath.Glob(filepath.Join(e.Directory, "*.json"))
 	if err != nil {
 		return err
@@ -123,7 +165,7 @@ func (e *ManagedOperationExecutor) Flush(ctx context.Context, p port.TaskPort) e
 		if r.Acknowledged {
 			continue
 		}
-		if r.State != "COMPLETED" {
+		if r.State != "COMPLETED" && r.State != "FAILED" {
 			if e.Runtime != nil && r.CandidateID != "" {
 				inspectionCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 				actual, inspectErr := e.Runtime.Inspect(inspectionCtx, port.InstanceRef{HostID: e.HostID, InstanceID: r.CandidateID, RuntimeID: "fleetops-recovery-" + r.CandidateID})
@@ -139,7 +181,12 @@ func (e *ManagedOperationExecutor) Flush(ctx context.Context, p port.TaskPort) e
 			// 컨테이너 생존은 SQL 적용 완료의 증거가 아니므로 자동 재생하지 않는다.
 			return ErrExecutionUnknown
 		}
-		if err = p.CompleteTask(ctx, r.TaskID, r.Attempt, r.ReportID, r.Result); err != nil {
+		if r.State == "FAILED" {
+			err = p.FailTask(ctx, r.TaskID, r.Attempt, r.ReportID, r.ErrorCode, "실행 실패 · 외부 작업과 예약 확인 필요")
+		} else {
+			err = p.CompleteTask(ctx, r.TaskID, r.Attempt, r.ReportID, r.Result)
+		}
+		if err != nil {
 			return err
 		}
 		r.Acknowledged = true
@@ -185,4 +232,23 @@ func writeCommand(path string, record commandRecord) error {
 		return fmt.Errorf("실행 원장 동기화 실패: %w", err)
 	}
 	return nil
+}
+
+func redactResult(value any, secret string) any {
+	switch v := value.(type) {
+	case string:
+		return strings.ReplaceAll(v, secret, "[REDACTED]")
+	case []any:
+		for i, item := range v {
+			v[i] = redactResult(item, secret)
+		}
+		return v
+	case map[string]any:
+		for key, item := range v {
+			v[key] = redactResult(item, secret)
+		}
+		return v
+	default:
+		return value
+	}
 }

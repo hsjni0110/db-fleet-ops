@@ -33,7 +33,7 @@ func (r *fakeRestoreRunner) Run(
 
 	if r.runResult.Status == "" {
 		r.runResult =
-			restore.MySQLRestoreResult{
+			restore.MySQLRestoreResult{Created: true,
 				Status:                "RESTORED",
 				BackupFile:            request.BackupFile,
 				TemporaryDatabaseName: request.TemporaryDatabaseName,
@@ -316,6 +316,10 @@ func TestMySQLRestoreVerifyHandlerReturnsFailedWhenRunnerFails(t *testing.T) {
 
 	if err != nil {
 		t.Fatalf("expected structured result without task error, got %v", err)
+	}
+
+	if runner.cleanupCalled {
+		t.Fatal("생성 확인 없는 스키마 삭제")
 	}
 
 	var result MySQLRestoreVerifyResult

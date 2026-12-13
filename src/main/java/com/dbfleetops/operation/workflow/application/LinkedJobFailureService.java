@@ -22,6 +22,17 @@ public class LinkedJobFailureService implements LinkedJobFailure {
         this.clock = clock;
     }
 
+    @Override @Transactional
+    public boolean cancellationRequested(Long jobId) {
+        var job=findLinkedJobForUpdate(jobId);
+        return job!=null && job.isCancellationRequested();
+    }
+    @Override @Transactional
+    public void cancel(Long jobId) {
+        var job=findLinkedJobForUpdate(jobId);
+        if(isRunning(job)) job.cancel(now());
+    }
+
     @Override
     @Transactional
     public void fail(Long jobId, String code, String message) {

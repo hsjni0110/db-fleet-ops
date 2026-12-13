@@ -25,6 +25,14 @@ public class OperationTask {
     private Long operationJobId;
 
     private Long credentialId;
+    private String expectedTopologyVersion;
+    private String expectedInstanceId;
+    public void captureTarget(String topologyVersion, String instanceId) {
+        requireExecution(status==OperationTaskStatus.QUEUED && executionAttempt==0,"새 명령만 대상을 고정할 수 있습니다.");
+        if(expectedTopologyVersion!=null) return;
+        expectedTopologyVersion=topologyVersion; expectedInstanceId=instanceId;
+    }
+
 
     @Enumerated(EnumType.STRING)
     private OperationTaskType taskType;
@@ -161,11 +169,11 @@ public class OperationTask {
 
     public ResultReportAcceptance acceptSuccessReport(int attempt, String reportId,
             String fingerprint, String resultPayloadJson, LocalDateTime now) {
-        if (status != OperationTaskStatus.RUNNING) {
+        if (status != OperationTaskStatus.RUNNING && status != OperationTaskStatus.RECONCILING) {
             validateDuplicateReport(attempt, reportId, ResultReportType.SUCCESS, fingerprint);
             return ResultReportAcceptance.DUPLICATE;
         }
-        validateActiveExecution(attempt, now);
+        validateResultExecution(attempt,now);
 
         this.status = OperationTaskStatus.SUCCEEDED;
         this.resultReportId = reportId;
@@ -180,11 +188,11 @@ public class OperationTask {
 
     public ResultReportAcceptance acceptFailureReport(int attempt, String reportId,
             String fingerprint, String errorCode, String errorMessage, LocalDateTime now) {
-        if (status != OperationTaskStatus.RUNNING) {
+        if (status != OperationTaskStatus.RUNNING && status != OperationTaskStatus.RECONCILING) {
             validateDuplicateReport(attempt, reportId, ResultReportType.FAILURE, fingerprint);
             return ResultReportAcceptance.DUPLICATE;
         }
-        validateActiveExecution(attempt, now);
+        validateResultExecution(attempt,now);
         hasText(errorCode, "오류 코드는 필수입니다.");
 
         this.status = OperationTaskStatus.FAILED;
@@ -208,6 +216,19 @@ public class OperationTask {
         this.leaseExpiresAt = null;
         this.lastProgressAt = null;
         this.updatedAt = now;
+    }
+
+    public void reconcileExpiredLease(LocalDateTime now) {
+        validateExpiredLease(now);
+        status=OperationTaskStatus.RECONCILING;
+        errorCode="EXECUTION_RECONCILING";
+        errorMessage="외부 실행 종료 미확인 · 동일 실행 번호의 결과만 수락";
+        updatedAt=now;
+    }
+    private void validateResultExecution(int attempt, LocalDateTime now) {
+        if(status==OperationTaskStatus.RECONCILING) {
+            requireExecution(executionAttempt==attempt,"재조정 실행 번호 불일치");
+        } else validateActiveExecution(attempt,now);
     }
 
     public void timeoutExpiredLease(LocalDateTime now, int maximumAttempts) {

@@ -47,7 +47,7 @@ func (r Runner) restore(ctx context.Context, name string, req Request) (failure 
 	}
 	ready := false
 	for i := 0; i < readinessAttempts; i++ {
-		if _, err := mysql(ctx, name, req.Schema, "SELECT 1", nil); err == nil {
+		if err := mysqlReady(ctx, name, req.Schema); err == nil {
 			ready = true
 			break
 		}

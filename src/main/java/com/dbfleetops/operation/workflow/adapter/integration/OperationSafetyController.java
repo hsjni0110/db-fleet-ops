@@ -15,18 +15,27 @@ import java.util.List;
 public class OperationSafetyController {
     private final EntityManager em;
     public OperationSafetyController(EntityManager em) {this.em=em;}
-    public record TaskView(Long taskId,String status,boolean cancellationRequested,String reason,boolean reservationHeld) {}
+    public record TaskView(Long taskId,String status,boolean cancellationRequested,String reason,String errorCode,boolean reservationHeld) {}
     @GetMapping @Transactional(readOnly=true)
     public List<TaskView> view(@PathVariable Long jobId) {
         return tasks(jobId,false).stream().map(t->new TaskView(t.getId(),t.getStatus().name(),t.isCancellationRequested(),
-                t.getErrorMessage(),em.find(OperationReservation.class,"task-"+t.getId())!=null)).toList();
+                t.getErrorMessage(),t.getErrorCode(),em.find(OperationReservation.class,"task-"+t.getId())!=null)).toList();
     }
     @PostMapping("/cancel") @Transactional
     public List<TaskView> cancel(@PathVariable Long jobId) {
-        for(var task:tasks(jobId,true)) {
+        var current=tasks(jobId,true);
+        var job=em.find(com.dbfleetops.operation.job.domain.OperationJob.class,jobId,LockModeType.PESSIMISTIC_WRITE);
+        if(job==null) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Job이 없습니다.");
+        if(job.getStatus()!=com.dbfleetops.operation.job.domain.JobStatus.RUNNING && job.getStatus()!=com.dbfleetops.operation.job.domain.JobStatus.QUEUED) return view(jobId);
+        if(current.isEmpty() && job.getStatus()==com.dbfleetops.operation.job.domain.JobStatus.RUNNING)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"단계 시작 중입니다. Task 배정 후 취소 요청하세요.");
+        job.requestCancellation();
+        boolean active=current.stream().anyMatch(t->t.getStatus()==OperationTaskStatus.RUNNING || t.getStatus()==OperationTaskStatus.RECONCILING);
+        for(var task:current) {
             if(task.getStatus()==OperationTaskStatus.RUNNING || task.getStatus()==OperationTaskStatus.QUEUED)
                 task.requestCancellation(LocalDateTime.now());
         }
+        if(!active) job.cancel(LocalDateTime.now());
         return view(jobId);
     }
     private List<OperationTask> tasks(Long id,boolean lock) {

@@ -32,6 +32,7 @@ public class ExpiredJobRule {
 
     private boolean hasActiveTask(List<OperationTask> tasks) {
         return tasks.stream().anyMatch(task -> task.getStatus() == OperationTaskStatus.QUEUED
+                || task.getStatus() == OperationTaskStatus.RECONCILING
                 || task.getStatus() == OperationTaskStatus.RUNNING);
     }
 

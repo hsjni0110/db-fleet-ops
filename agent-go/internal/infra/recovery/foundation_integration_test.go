@@ -29,7 +29,7 @@ func TestFoundationRecoveryIntegration(t *testing.T) {
 	t.Cleanup(func() { docker(context.Background(), nil, "rm", "-f", "-v", name) })
 	var ready bool
 	for i := 0; i < 90; i++ {
-		if _, err = mysql(ctx, name, "foundation", "SELECT 1", nil); err == nil {
+		if err = mysqlReady(ctx, name, "foundation"); err == nil {
 			ready = true
 			break
 		}
@@ -82,11 +82,16 @@ func TestFoundationRecoveryIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { docker(context.Background(), nil, "rm", "-f", "-v", legacyName) })
+	ready = false
 	for i := 0; i < 90; i++ {
-		if _, err := mysql(ctx, legacyName, req.Schema, "SELECT 1", nil); err == nil {
+		if err := mysqlReady(ctx, legacyName, req.Schema); err == nil {
+			ready = true
 			break
 		}
 		time.Sleep(time.Second)
+	}
+	if !ready {
+		t.Fatal("기준 복구 MySQL 시작 실패")
 	}
 	data, err := runner.backupFile(req.Backup)
 	if err != nil {

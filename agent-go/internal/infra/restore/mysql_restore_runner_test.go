@@ -79,6 +79,10 @@ func (r *fakeCommandRunner) Run(
 			command,
 		)
 
+	if strings.Contains(strings.Join(args, " "), "SELECT @@server_uuid") {
+		fmt.Fprintln(stdout, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+	}
+
 	if r.failOnCommand > 0 && len(r.commands) == r.failOnCommand {
 		if stderr != nil {
 			_, _ = stderr.Write(

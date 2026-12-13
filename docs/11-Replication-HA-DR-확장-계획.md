@@ -1,6 +1,6 @@
 # DB FleetOps 운영지원 플랫폼 전체 계획
 
-**상태:** Step 00·01 완료 · Step 02~08 구현 전
+**상태:** Step 00~02 완료 · Step 03~08 구현 전
 
 ## 플랫폼의 목적과 완료 의미
 
@@ -59,7 +59,7 @@
 
 - [x] 00 — 도구 기반 ([실측 보고](plans/replication-ha/00-result.md))
 - [x] 01 — 공통 계약·기존 실행 기반 ([실측 보고](plans/replication-ha/01-result.md))
-- [ ] 02 — 작업 조정·안전 실행
+- [x] 02 — 작업 조정·안전 실행 ([결과](plans/replication-ha/02-result.md))
 - [ ] 03 — DB 구축·등록·관측
 - [ ] 04 — 백업·복구·보존
 - [ ] 05 — Replica·읽기 경로
