@@ -48,6 +48,7 @@ public class OperationTask {
     private LocalDateTime completedAt;
 
     private int executionAttempt;
+    private boolean cancellationRequested;
 
     private LocalDateTime leaseExpiresAt;
 
@@ -104,6 +105,29 @@ public class OperationTask {
         return new OperationTask(agentId, operationJobId, credentialId, taskType, parametersJson);
     }
 
+    public void requestCancellation(LocalDateTime now) {
+        requireExecution(status == OperationTaskStatus.RUNNING || status == OperationTaskStatus.QUEUED,
+                "실행 중이거나 대기 중인 Task만 취소 요청할 수 있습니다.");
+        cancellationRequested=true;
+        errorCode="CANCELLATION_REQUESTED";
+        errorMessage="취소 요청됨 · 실제 실행 종료 확인 전까지 예약 유지";
+        if(status==OperationTaskStatus.QUEUED) { status=OperationTaskStatus.CANCELLED; completedAt=now; }
+        updatedAt=now;
+    }
+
+    public void bindParameters(String parameters) {
+        requireExecution(status == OperationTaskStatus.QUEUED,"대기 중인 명령만 대상 정보를 고정할 수 있습니다.");
+        this.parametersJson=parameters;
+    }
+
+    public void block(String reason, LocalDateTime now) {
+        requireExecution(status == OperationTaskStatus.QUEUED, "대기 중인 Task만 차단할 수 있습니다.");
+        status=OperationTaskStatus.BLOCKED;
+        errorCode="OPERATION_BLOCKED";
+        errorMessage=reason;
+        updatedAt=now;
+    }
+
     public void acquire(LocalDateTime now, LocalDateTime leaseExpiresAt) {
         requireExecution(status == OperationTaskStatus.QUEUED,
                 "대기 중인 Task만 시작할 수 있습니다. 현재 상태=" + status);
@@ -121,6 +145,7 @@ public class OperationTask {
 
     public void renewLease(int attempt, LocalDateTime now, LocalDateTime newLeaseExpiresAt) {
         validateActiveExecution(attempt, now);
+        requireExecution(!cancellationRequested,"취소 요청된 작업입니다.");
         notNull(newLeaseExpiresAt, "새 Lease 만료 시각은 필수입니다.");
         requireExecution(newLeaseExpiresAt.isAfter(now), "새 Lease 만료 시각은 현재 시각보다 뒤여야 합니다.");
 

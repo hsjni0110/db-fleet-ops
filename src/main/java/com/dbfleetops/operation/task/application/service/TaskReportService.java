@@ -24,6 +24,7 @@ import static org.springframework.util.Assert.notNull;
 @Service
 public class TaskReportService implements TaskReports {
 
+    private final com.dbfleetops.operation.shared.application.required.OperationSafety safety;
     private final AgentReader agents;
     private final TaskStore tasks;
     private final TaskSuccessDispatcher successDispatcher;
@@ -34,7 +35,9 @@ public class TaskReportService implements TaskReports {
     public TaskReportService(AgentReader agents, TaskStore tasks,
             TaskSuccessDispatcher successDispatcher,
             LinkedJobFailure linkedJobFailure, Clock clock,
-            OperationTaskResultFingerprint fingerprints) {
+            OperationTaskResultFingerprint fingerprints,
+            com.dbfleetops.operation.shared.application.required.OperationSafety safety) {
+        this.safety=safety;
         this.agents = agents;
         this.tasks = tasks;
         this.successDispatcher = successDispatcher;
@@ -102,6 +105,7 @@ public class TaskReportService implements TaskReports {
             ResultReportAcceptance acceptance) {
         if (acceptance == ACCEPTED) {
             successDispatcher.dispatch(task, resultPayload);
+            safety.taskFinished(task,true);
         }
     }
 

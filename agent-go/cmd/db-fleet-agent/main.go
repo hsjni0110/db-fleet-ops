@@ -65,13 +65,14 @@ func main() {
 			},
 		)
 
+	managedExecutor := &application.ManagedOperationExecutor{Directory: cfg.AgentStateFile + ".commands", Next: dispatcher}
 	service :=
 		application.NewAgentService(
 			controlPlaneClient,
 			controlPlaneClient,
 			controlPlaneClient,
 			linuxInfoCollector,
-			dispatcher,
+			managedExecutor,
 			stateStore,
 			controlPlaneClient,
 		)
@@ -93,6 +94,8 @@ func main() {
 	} else {
 		log.Print("Docker 식별 미확인 · PITR 생성 차단, 관측·일반 작업 계속")
 	}
+	managedExecutor.Runtime = runtime
+	managedExecutor.HostID = hostID
 	recoveryHandler.ConfigureRuntime(cfg.BackupDirectory, runtime, hostID)
 	log.Printf("managed_host_ready hostId=%s", hostID)
 	service.Monitor = &application.InstanceMonitor{Source: controlPlaneClient, Probe: agentmysql.InstanceProbe{}, Interval: 5 * time.Second, Timeout: 3 * time.Second}

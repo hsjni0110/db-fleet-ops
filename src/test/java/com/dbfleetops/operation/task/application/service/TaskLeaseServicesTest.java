@@ -54,7 +54,8 @@ class TaskLeaseServicesTest {
         when(tasks.findNextForUpdate(
                 1L, OperationTaskStatus.QUEUED)).thenReturn(Optional.of(task));
 
-        var response = new TaskAcquisitionService(agents, tasks, PROPERTIES, audit, CLOCK)
+        var response = new TaskAcquisitionService(agents, tasks, PROPERTIES, audit, CLOCK, mock(com.dbfleetops.operation.shared.application.required.OperationSafety.class),
+                mock(com.dbfleetops.operation.task.application.required.LinkedJobFailure.class))
                 .acquireNext(1L, "agent-token-001");
 
         assertThat(response.executionAttempt()).isEqualTo(1);
@@ -72,7 +73,8 @@ class TaskLeaseServicesTest {
         when(tasks.findNextForUpdate(1L, OperationTaskStatus.QUEUED))
                 .thenReturn(Optional.empty());
 
-        var response = new TaskAcquisitionService(agents, tasks, PROPERTIES, audit, CLOCK)
+        var response = new TaskAcquisitionService(agents, tasks, PROPERTIES, audit, CLOCK, mock(com.dbfleetops.operation.shared.application.required.OperationSafety.class),
+                mock(com.dbfleetops.operation.task.application.required.LinkedJobFailure.class))
                 .acquireNext(1L, "agent-token-001");
 
         assertThat(response.taskId()).isNull();

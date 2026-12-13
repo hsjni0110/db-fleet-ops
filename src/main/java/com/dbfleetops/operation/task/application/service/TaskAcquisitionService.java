@@ -24,10 +24,16 @@ public class TaskAcquisitionService implements TaskAcquisition {
     private final TaskStore tasks;
     private final OperationTaskLeaseProperties lease;
     private final AuditWriter audit;
+    private final com.dbfleetops.operation.task.application.required.LinkedJobFailure linkedJobFailure;
     private final Clock clock;
+    private final com.dbfleetops.operation.shared.application.required.OperationSafety safety;
 
     public TaskAcquisitionService(AgentReader agents, TaskStore tasks,
-            OperationTaskLeaseProperties lease, AuditWriter audit, Clock clock) {
+            OperationTaskLeaseProperties lease, AuditWriter audit, Clock clock,
+            com.dbfleetops.operation.shared.application.required.OperationSafety safety,
+            com.dbfleetops.operation.task.application.required.LinkedJobFailure linkedJobFailure) {
+        this.linkedJobFailure=linkedJobFailure;
+        this.safety=safety;
         this.agents = agents;
         this.tasks = tasks;
         this.lease = lease;
@@ -49,6 +55,12 @@ public class TaskAcquisitionService implements TaskAcquisition {
 
         OperationTask task = waitingTask.get();
 
+        String blocked=safety.admit(task);
+        if(blocked!=null) {
+            task.block(blocked,now());
+            linkedJobFailure.fail(task.getOperationJobId(),"OPERATION_BLOCKED",blocked);
+            return NextOperationTaskResponse.empty();
+        }
         acquireTask(task);
         recordAcquisition(agentId, task);
 

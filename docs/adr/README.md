@@ -15,6 +15,8 @@
 | [0012](0012-host-agent-docker-platform.md) | 채택·구현 전 | FleetOps + 호스트별 Agent + Docker, 대안 및 선택 근거 |
 | [0013](0013-platform-operation-contracts.md) | 채택·구현 전 | 전체 운영 공통 계약·업무 경계·PITR 명시적 전환 |
 
+| [0014](0014-operation-admission-and-durable-results.md) | 채택·검증 중 | 작업 충돌·원자 예약·영속 결과 재전송 |
+
 ## 변경과 성공 기준
 
 핵심 저장 의미·제어 책임·외부 실행 경계 변경은 대안/선택 이유/영향/검증 기준을 기록한다. 대체 시 이전 기록과 새 결정을 연결한다. 현재 Step에서 사용할 수 없는 이전 결정을 현재 기준으로 표시하지 않는다. 구현 완료 후 실제 테스트/실험 결과를 연결해 상태를 갱신한다.

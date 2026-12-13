@@ -22,13 +22,14 @@ const (
 
 // MySQLDumpRequest는 원본 연결과 덤프 저장 위치를 지정하며, Compression은 현재 적용하지 않습니다.
 type MySQLDumpRequest struct {
-	Host            string
-	Port            int
-	Username        string
-	Password        string
-	DatabaseName    string
-	BackupDirectory string
-	Compression     bool
+	ExpectedServerUUID string
+	Host               string
+	Port               int
+	Username           string
+	Password           string
+	DatabaseName       string
+	BackupDirectory    string
+	Compression        bool
 }
 
 // MySQLDumpResult는 저장된 덤프와 체크섬을 나타내며, 수집을 활성화한 경우 원본 식별 정보와 로그 위치를 포함합니다.
@@ -111,7 +112,7 @@ func (r *MySQLDumpRunner) Run(
 
 	defer os.Remove(defaultsFile)
 	var serverUUID string
-	if r.captureBinlogPosition {
+	if r.captureBinlogPosition || request.ExpectedServerUUID != "" {
 		value, err := exec.CommandContext(ctx, "mysql", "--defaults-extra-file="+defaultsFile, "--batch", "--skip-column-names", "-e", "SELECT @@server_uuid").Output()
 		if err != nil {
 			return MySQLDumpResult{}, fmt.Errorf("backup source UUID query failed")
@@ -120,6 +121,10 @@ func (r *MySQLDumpRunner) Run(
 		if !regexp.MustCompile(`^[a-fA-F0-9-]{36}$`).MatchString(serverUUID) {
 			return MySQLDumpResult{}, fmt.Errorf("invalid backup source UUID")
 		}
+	}
+
+	if request.ExpectedServerUUID != "" && serverUUID != request.ExpectedServerUUID {
+		return MySQLDumpResult{}, fmt.Errorf("백업 원본 UUID가 관측 대상과 다릅니다")
 	}
 
 	outputFile, err :=
@@ -149,6 +154,13 @@ func (r *MySQLDumpRunner) Run(
 
 	if commandError := command.Run(); commandError != nil {
 		return MySQLDumpResult{}, commandError
+	}
+
+	if request.ExpectedServerUUID != "" {
+		value, err := exec.CommandContext(ctx, "mysql", "--defaults-extra-file="+defaultsFile, "--batch", "--skip-column-names", "-e", "SELECT @@server_uuid").Output()
+		if err != nil || strings.TrimSpace(string(value)) != request.ExpectedServerUUID {
+			return MySQLDumpResult{}, fmt.Errorf("백업 후 원본 UUID 확인 실패 · 산출물 사용 금지")
+		}
 	}
 
 	var position *BinlogPosition

@@ -37,6 +37,19 @@ class JobServiceTest {
             tasks, new ObjectMapper());
 
     @Test
+    void rejectsSameRequestKeyWithChangedContent() {
+        when(databases.findDatabase(1L)).thenReturn(Optional.of(new DatabaseExecutionTarget(
+                1L, "orders", "mysql", 3306, "MYSQL", 2L, true)));
+        var first = new CreateBackupJobRequest("user", "first");
+        when(jobs.findDuplicate(1L, JobType.BACKUP, "same-key")).thenReturn(Optional.of(
+                OperationJob.create(JobType.BACKUP, 1L, "user", "same-key", payloads.backup(first),
+                        java.time.LocalDateTime.now(CLOCK))));
+        assertThatThrownBy(() -> service.createBackupJob(1L, "same-key",
+                new CreateBackupJobRequest("user", "changed")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("다른 내용");
+    }
+
+    @Test
     void readsPositionFromSuccessfulBackupTaskAndSupportsOldBackups() {
         var job = mock(OperationJob.class);
         when(job.getJobType()).thenReturn(JobType.BACKUP);
@@ -84,7 +97,9 @@ class JobServiceTest {
         var database = new DatabaseExecutionTarget(
                 1L, "orders", "mysql", 3306, "MYSQL", 2L, true);
         var existingJob = OperationJob.create(
-                JobType.CONFIGURATION_APPLY, 1L, "user", "same-key", "{}",
+                JobType.CONFIGURATION_APPLY, 1L, "user", "same-key",
+                payloads.configurationApply(new CreateConfigurationApplyJobRequest(1L, "user", "reason",
+                    List.of(new ConfigurationApplyParameterRequest("slow_query_log", "ON")))),
                 java.time.LocalDateTime.now(CLOCK));
         var request = new CreateConfigurationApplyJobRequest(1L, "user", "reason",
                 List.of(new ConfigurationApplyParameterRequest("slow_query_log", "ON")));

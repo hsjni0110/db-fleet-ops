@@ -48,7 +48,7 @@ class TaskReportServiceTest {
         when(agents.matchesToken(1L, "token")).thenReturn(true);
 
         service = new TaskReportService(agents, tasks, successDispatcher, linkedJobFailure, CLOCK,
-                new OperationTaskResultFingerprint());
+                new OperationTaskResultFingerprint(), org.mockito.Mockito.mock(com.dbfleetops.operation.shared.application.required.OperationSafety.class));
     }
 
     @Test

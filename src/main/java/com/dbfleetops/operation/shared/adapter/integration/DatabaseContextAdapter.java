@@ -18,6 +18,9 @@ public class DatabaseContextAdapter implements DatabaseReader {
     }
 
     @Override
+    public void lockDatabase(Long databaseId) { databases.findLockedById(databaseId).orElseThrow(); }
+
+    @Override
     public Optional<DatabaseExecutionTarget> findDatabase(Long databaseId) {
         return databases.findById(databaseId).map(database -> new DatabaseExecutionTarget(
                 database.getId(), database.getDatabaseName(), database.getHost(), database.getPort(),

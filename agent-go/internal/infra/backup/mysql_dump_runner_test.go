@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,5 +108,20 @@ func TestChecksumSHA256(t *testing.T) {
 			expected,
 			checksum,
 		)
+	}
+}
+
+func TestBackupRejectsChangedSourceUUID(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "mysql"), []byte("#!/bin/sh\necho bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "mysqldump"), []byte("#!/bin/sh\necho 'CREATE TABLE unexpected(id int);'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	_, err := NewMySQLDumpRunner(false).Run(context.Background(), MySQLDumpRequest{Host: "mysql", Port: 3306, Username: "user", DatabaseName: "orders", BackupDirectory: t.TempDir(), ExpectedServerUUID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"})
+	if err == nil || !strings.Contains(err.Error(), "UUID") {
+		t.Fatalf("변경된 원본 백업 허용: %v", err)
 	}
 }

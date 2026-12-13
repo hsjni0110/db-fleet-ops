@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { http } from "../api/http";
 import FieldHelp from "../components/FieldHelp.vue";
 import { operationalLabel } from "../labels";
 import { computed, onMounted, ref } from "vue";
@@ -18,6 +19,11 @@ const router = useRouter();
 const jobId = computed(() => String(route.params.jobId));
 const job = ref<OperationJobResponse | null>(null);
 const loading = ref(false);
+const safety = ref<Array<{taskId:number;status:string;cancellationRequested:boolean;reason:string|null;reservationHeld:boolean}>>([]);
+async function requestCancellation() {
+  try { await http.post(`/api/v1/jobs/${jobId.value}/safety/cancel`); await loadJob(); }
+  catch(error) { ElMessage.error(getApiErrorMessage(error)); }
+}
 const errorMessage = ref<string | null>(null);
 const backupPosition = ref<BackupBinlogPosition | null>(null);
 const backupPositionError = ref(false);
@@ -50,6 +56,7 @@ async function loadJob() {
 
   try {
     job.value = await getOperationJob(jobId.value);
+    safety.value = (await http.get(`/api/v1/jobs/${jobId.value}/safety`)).data;
     if (job.value.jobType === "BACKUP") {
       try {
         backupPosition.value = await getBackupBinlogPosition(jobId.value);
@@ -110,6 +117,11 @@ onMounted(() => {
 
       <div v-loading="loading">
         <template v-if="job">
+          <el-alert v-if="job.resultCode === 'OPERATION_BLOCKED'" type="warning" show-icon :closable="false"
+            title="안전 조건 미충족으로 실행 차단" :description="job.resultMessage || '실행 조건을 확인하세요.'" />
+          <el-alert v-if="job.resultCode === 'TASK_EXECUTION_UNKNOWN' || job.resultCode === 'TASK_LEASE_EXPIRED'"
+            type="warning" show-icon :closable="false" title="실제 실행 상태 확인 필요"
+            description="응답이나 실행권이 만료되어도 외부 작업이 종료됐다는 뜻은 아닙니다. 기존 자원과 실행 기록을 확인하기 전에는 재실행하거나 예약을 해제하지 않습니다." />
           <div class="detail-summary-grid">
             <div class="summary-tile">
               <span class="summary-label">상태</span>
@@ -134,6 +146,17 @@ onMounted(() => {
             </div>
           </div>
 
+          <el-card v-if="safety.length" shadow="never">
+            <template #header>실행 안전 상태</template>
+            <el-table :data="safety">
+              <el-table-column prop="taskId" label="Task" />
+              <el-table-column prop="status" label="실행 상태" />
+              <el-table-column label="취소"><template #default="{row}">{{ row.cancellationRequested ? '종료 확인 대기' : '-' }}</template></el-table-column>
+              <el-table-column label="예약"><template #default="{row}">{{ row.reservationHeld ? '유지' : '없음' }}</template></el-table-column>
+              <el-table-column prop="reason" label="차단·확인 사유" />
+            </el-table>
+            <el-button v-if="safety.some(t => t.status === 'RUNNING' || t.status === 'QUEUED')" @click="requestCancellation">취소 요청</el-button>
+          </el-card>
           <el-tabs class="detail-tabs">
             <el-tab-pane label="기본 정보">
               <el-descriptions :column="2" border>

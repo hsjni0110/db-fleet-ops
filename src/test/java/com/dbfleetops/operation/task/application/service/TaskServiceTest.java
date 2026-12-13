@@ -46,7 +46,7 @@ class TaskServiceTest {
         TaskReportService service = new TaskReportService(agents, tasks,
                 new TaskSuccessDispatcher(List.of(handler)), linkedJobFailure,
                 Clock.fixed(now.plusSeconds(1).toInstant(ZoneOffset.UTC), ZoneOffset.UTC),
-                new OperationTaskResultFingerprint());
+                new OperationTaskResultFingerprint(), org.mockito.Mockito.mock(com.dbfleetops.operation.shared.application.required.OperationSafety.class));
         CompleteOperationTaskRequest request = new CompleteOperationTaskRequest("token", 1,
                 "8d77288c-cf64-4ae8-a5be-a4010192fc6e", "{}");
         service.completeTask(1L, 10L, request);

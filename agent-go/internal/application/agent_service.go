@@ -188,6 +188,11 @@ func (s *AgentService) SendHeartbeat(
 func (s *AgentService) PollAndHandleTask(
 	ctx context.Context,
 ) error {
+	if executor, ok := s.taskDispatcher.(*ManagedOperationExecutor); ok {
+		if err := executor.Flush(ctx, s.taskPort); err != nil {
+			return err
+		}
+	}
 	nextTask, err := s.taskPort.FetchNextTask(ctx)
 
 	if err != nil {
@@ -241,6 +246,12 @@ func (s *AgentService) PollAndHandleTask(
 	default:
 	}
 
+	if executor, ok := s.taskDispatcher.(*ManagedOperationExecutor); ok {
+		if err != nil {
+			return err
+		}
+		return executor.Flush(ctx, s.taskPort)
+	}
 	if err != nil {
 		resultReportID, idErr := newResultReportID()
 		if idErr != nil {
@@ -351,7 +362,7 @@ func (s *AgentService) Run(
 	defer pollTicker.Stop()
 
 	if err := s.PollAndHandleTask(ctx); err != nil {
-		return err
+		log.Printf("task_polling_failed error=%v", err)
 	}
 
 	for {

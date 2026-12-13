@@ -36,7 +36,10 @@ public class ExpiredTaskService implements ExpiredTasks {
         var tasks = taskRepository.findExpiredForUpdate(OperationTaskStatus.RUNNING, now,
                 properties.expirationBatchSize());
         for (var task : tasks) {
-            boolean recoveryMutation = task.getTaskType() == OperationTaskType.MYSQL_RECOVERY_RESTORE
+            boolean recoveryMutation = task.isCancellationRequested()
+                    || task.getTaskType() == OperationTaskType.MYSQL_LOGICAL_BACKUP
+                    || task.getTaskType() == OperationTaskType.MYSQL_RESTORE_VERIFY
+                    || task.getTaskType() == OperationTaskType.MYSQL_RECOVERY_RESTORE
                     || task.getTaskType() == OperationTaskType.MYSQL_RECOVERY_REPLAY;
             int maximumAttempts = recoveryMutation ? 1 : properties.maximumAttempts();
             if (task.getExecutionAttempt() < maximumAttempts) {

@@ -12,12 +12,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class ConfigurationApplyJobExecution implements JobExecution {
 
+    private final com.dbfleetops.operation.shared.application.required.OperationSafety safety;
     private final ConfigurationChange changes;
     private final ConfigurationCommandFactory commands;
     private final ConfigurationResultMessageFactory messages;
 
     public ConfigurationApplyJobExecution(ConfigurationChange changes,
-            ConfigurationCommandFactory commands, ConfigurationResultMessageFactory messages) {
+            ConfigurationCommandFactory commands, ConfigurationResultMessageFactory messages,
+            com.dbfleetops.operation.shared.application.required.OperationSafety safety) {
+        this.safety=safety;
         this.changes = changes;
         this.commands = commands;
         this.messages = messages;
@@ -30,10 +33,13 @@ public class ConfigurationApplyJobExecution implements JobExecution {
 
     @Override
     public JobExecutionOutcome execute(OperationJob job) {
+        String blocked=safety.admitConfiguration(job);
+        if(blocked!=null) return JobExecutionOutcome.failed("OPERATION_BLOCKED",blocked,false);
         try {
             ConfigurationApplyOutcome outcome = changes.apply(commands.change(job));
             String message = messages.configurationApply(outcome);
 
+            safety.configurationFinished(job.getId(),outcome.succeeded());
             if (outcome.succeeded()) {
                 return JobExecutionOutcome.succeeded(message);
             }

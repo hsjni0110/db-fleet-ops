@@ -154,6 +154,7 @@ public class JobService implements JobOperations {
         Optional<OperationJob> existingJob = findDuplicateJob(databaseId, BACKUP, duplicateKey);
 
         if (existingJob.isPresent()) {
+            validateDuplicateContent(existingJob.get(), payloads.backup(request));
             return OperationJobResponse.from(existingJob.get());
         }
 
@@ -166,6 +167,7 @@ public class JobService implements JobOperations {
                 databaseId, CONFIGURATION_CHECK, duplicateKey);
 
         if (existingJob.isPresent()) {
+            validateDuplicateContent(existingJob.get(), payloads.configurationCheck(request));
             return OperationJobResponse.from(existingJob.get());
         }
 
@@ -178,12 +180,19 @@ public class JobService implements JobOperations {
                 databaseId, CONFIGURATION_APPLY, duplicateKey);
 
         if (existingJob.isPresent()) {
+            validateDuplicateContent(existingJob.get(), payloads.configurationApply(request));
             return OperationJobResponse.from(existingJob.get());
         }
 
         configurationChanges.validate(configurationCommands.change(databaseId, request));
 
         return saveConfigurationApply(databaseId, duplicateKey, request);
+    }
+
+    private void validateDuplicateContent(OperationJob job, String payload) {
+        if (!java.util.Objects.equals(job.getRequestPayload(), payload)) {
+            throw new IllegalArgumentException("같은 요청 ID를 다른 내용으로 재사용할 수 없습니다.");
+        }
     }
 
     private Optional<OperationJob> findDuplicateJob(Long databaseId, JobType jobType,
@@ -198,6 +207,7 @@ public class JobService implements JobOperations {
     private DatabaseExecutionTarget requireActiveDatabase(Long databaseId) {
         notNull(databaseId, "관리 DB ID는 필수입니다.");
 
+        databases.lockDatabase(databaseId);
         DatabaseExecutionTarget database = databases.findDatabase(databaseId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "관리 DB를 찾을 수 없습니다. databaseId=" + databaseId));

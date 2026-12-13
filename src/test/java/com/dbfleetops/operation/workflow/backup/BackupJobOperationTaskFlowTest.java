@@ -67,7 +67,7 @@ class BackupJobOperationTaskFlowTest {
                 new TaskSuccessDispatcher(List.of(backupSuccessHandler)),
                 new LinkedJobFailureService(jobs, CLOCK),
                 Clock.systemUTC(),
-                new OperationTaskResultFingerprint());
+                new OperationTaskResultFingerprint(), org.mockito.Mockito.mock(com.dbfleetops.operation.shared.application.required.OperationSafety.class));
 
         reports.completeTask(1L, backup.getId(), new CompleteOperationTaskRequest("token", """
                 {"status":"VERIFIED","backupFile":"/tmp/orders.sql"}
@@ -95,7 +95,7 @@ class BackupJobOperationTaskFlowTest {
                 new TaskSuccessDispatcher(List.of()),
                 new LinkedJobFailureService(jobs, CLOCK),
                 Clock.systemUTC(),
-                new OperationTaskResultFingerprint());
+                new OperationTaskResultFingerprint(), org.mockito.Mockito.mock(com.dbfleetops.operation.shared.application.required.OperationSafety.class));
 
         reports.failTask(1L, 10L, new FailOperationTaskRequest("token", "BACKUP_FAILED", "failed"));
 

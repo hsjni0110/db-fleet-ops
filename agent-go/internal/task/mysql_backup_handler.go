@@ -13,13 +13,14 @@ const TaskTypeMySQLLogicalBackup = "MYSQL_LOGICAL_BACKUP"
 
 // MySQLBackupRequest는 원본 연결 정보와 백업 옵션을 담은 논리 백업 작업 요청 데이터입니다.
 type MySQLBackupRequest struct {
-	DatabaseName string `json:"databaseName"`
-	Host         string `json:"host"`
-	Port         int    `json:"port"`
-	Username     string `json:"username"`
-	Password     string `json:"password"`
-	BackupType   string `json:"backupType"`
-	Compression  bool   `json:"compression"`
+	ExpectedServerUUID string `json:"expectedServerUuid"`
+	DatabaseName       string `json:"databaseName"`
+	Host               string `json:"host"`
+	Port               int    `json:"port"`
+	Username           string `json:"username"`
+	Password           string `json:"password"`
+	BackupType         string `json:"backupType"`
+	Compression        bool   `json:"compression"`
 }
 
 // MySQLBackupRunner는 덤프 파일을 생성하고 검증 메타데이터 또는 오류를 반환합니다.
@@ -83,13 +84,14 @@ func (h *MySQLBackupHandler) Handle(
 		h.runner.Run(
 			ctx,
 			backup.MySQLDumpRequest{
-				Host:            request.Host,
-				Port:            request.Port,
-				Username:        request.Username,
-				Password:        request.Password,
-				DatabaseName:    request.DatabaseName,
-				BackupDirectory: h.backupDirectory,
-				Compression:     request.Compression,
+				ExpectedServerUUID: request.ExpectedServerUUID,
+				Host:               request.Host,
+				Port:               request.Port,
+				Username:           request.Username,
+				Password:           request.Password,
+				DatabaseName:       request.DatabaseName,
+				BackupDirectory:    h.backupDirectory,
+				Compression:        request.Compression,
 			},
 		)
 
