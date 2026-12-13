@@ -306,6 +306,10 @@ func addCredentialToParameters(task *port.Task, credential port.TaskCredential) 
 	}
 	parameters["username"] = credential.Username
 	parameters["password"] = credential.Password
+	if credential.ServiceUsername != "" {
+		parameters["serviceUsername"] = credential.ServiceUsername
+		parameters["servicePassword"] = credential.ServicePassword
+	}
 	encoded, err := json.Marshal(parameters)
 	if err != nil {
 		return err

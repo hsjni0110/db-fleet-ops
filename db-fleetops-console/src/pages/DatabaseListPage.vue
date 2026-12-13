@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InstanceProvisionPanel from "../components/InstanceProvisionPanel.vue";
 import FieldHelp from "../components/FieldHelp.vue";
 import { operationalLabel } from "../labels";
 import { onMounted, reactive, ref } from "vue";
@@ -296,6 +297,7 @@ onMounted(() => {
 
 <template>
   <section class="page-stack">
+    <InstanceProvisionPanel @changed="loadDatabases" />
     <el-card shadow="never">
       <template #header>
         <div class="card-header">

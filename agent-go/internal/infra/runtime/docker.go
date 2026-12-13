@@ -10,8 +10,8 @@ import (
 	"strings"
 )
 
-// Docker는 격리된 PITR 프로필만 실행한다. 네트워크/계정 프로필 확장은 실제 구축 단계에서 추가한다.
-type Docker struct{ HostID string }
+// Docker는 검증된 PITR 및 관리형 MySQL 프로필만 실행한다.
+type Docker struct{ HostID, ManagedNetwork string }
 
 func command(ctx context.Context, args ...string) ([]byte, error) {
 	out, err := exec.CommandContext(ctx, "docker", args...).Output()
@@ -30,10 +30,18 @@ func DaemonIdentity(ctx context.Context) (string, error) {
 func (d *Docker) Ensure(ctx context.Context, s port.InstanceSpec) (port.RuntimeInstance, error) {
 	empty := port.RuntimeInstance{}
 	valid := regexp.MustCompile(`^[a-f0-9-]{36}$`)
-	if d.HostID == "" || s.HostID != d.HostID || !valid.MatchString(s.InstanceID) || !valid.MatchString(s.VolumeID) || s.CommandID == "" || s.ImageDigest != "mysql:8.0-debian" || s.NetworkMode != "none" {
+	managed := s.ProfileID == "mysql-8.4.13"
+	profileValid := s.ProfileID == "" && s.ImageDigest == "mysql:8.0-debian" && s.NetworkMode == "none"
+	if managed {
+		profileValid = s.ImageDigest == ManagedImage && s.NetworkMode == d.network() && s.RootPassword != "" && s.CPU == "1" && s.MemoryBytes == 1<<30 && regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`).MatchString(s.DatabaseName)
+	}
+	if d.HostID == "" || s.HostID != d.HostID || !valid.MatchString(s.InstanceID) || !valid.MatchString(s.VolumeID) || s.CommandID == "" || !profileValid {
 		return empty, fmt.Errorf("PITR 자원 소유권·프로필 오류")
 	}
 	name := "fleetops-recovery-" + s.InstanceID
+	if managed {
+		name = "fleetops-db-" + s.InstanceID
+	}
 	// 같은 이름이 남아 있어도 복원 SQL을 자동 재실행하지 않는다.
 	ids, err := command(ctx, "ps", "-a", "--filter", "name=^/"+name+"$", "--format", "{{.ID}}")
 	if err != nil {
@@ -53,6 +61,9 @@ func (d *Docker) Ensure(ctx context.Context, s port.InstanceSpec) (port.RuntimeI
 	labels := []string{"--label", "db-fleetops.host-id=" + s.HostID, "--label", "db-fleetops.instance-id=" + s.InstanceID, "--label", "db-fleetops.volume-id=" + s.VolumeID, "--label", "db-fleetops.command-id=" + s.CommandID}
 	if _, err = command(ctx, append(append([]string{"volume", "create"}, labels...), volume)...); err != nil {
 		return port.RuntimeInstance{VolumeID: s.VolumeID, State: "UNKNOWN"}, err
+	}
+	if managed {
+		return d.ensureManaged(ctx, s, name, volume, labels)
 	}
 	args := append([]string{"run", "-d", "--name", name}, labels...)
 	args = append(args, "--label", "db-fleetops.recovery=true", "--network", "none", "--platform", "linux/amd64", "--memory", fmt.Sprint(s.MemoryBytes), "--cpus", s.CPU, "--mount", "type=volume,source="+volume+",target=/var/lib/mysql", "-e", "MYSQL_ALLOW_EMPTY_PASSWORD=yes", "-e", "MYSQL_DATABASE="+s.DatabaseName, s.ImageDigest, "--skip-log-bin")
@@ -86,6 +97,9 @@ func (d *Docker) Inspect(ctx context.Context, r port.InstanceRef) (port.RuntimeI
 		return empty, fmt.Errorf("외부 자원 변경 금지")
 	}
 	volume := l["db-fleetops.volume-id"]
+	if (r.VolumeID != "" && volume != r.VolumeID) || (r.CommandID != "" && l["db-fleetops.command-id"] != r.CommandID) {
+		return empty, fmt.Errorf("중앙 소유 기록과 자원이 다릅니다")
+	}
 	found := false
 	for _, m := range v.Mounts {
 		if m.Destination == "/var/lib/mysql" && m.Name == "fleetops-volume-"+volume {

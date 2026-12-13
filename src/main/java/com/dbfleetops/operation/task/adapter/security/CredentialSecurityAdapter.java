@@ -14,6 +14,7 @@ import java.util.Optional;
 public class CredentialSecurityAdapter implements CredentialReader {
     private final DatabaseCredentialRepository credentials;
     private final CredentialCipher cipher;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager em;
 
     public CredentialSecurityAdapter(DatabaseCredentialRepository credentials, CredentialCipher cipher) {
         this.credentials = credentials;
@@ -38,5 +39,12 @@ public class CredentialSecurityAdapter implements CredentialReader {
                 .orElseThrow(() -> new IllegalArgumentException("Credential not found."));
         return new ResolvedTaskCredential(credential.getDatabaseId(), credential.getUsername(),
                 credential.revealPassword(cipher));
+    }
+    @Override
+    public ResolvedTaskCredential provisioningServiceCredential(Long databaseId) {
+        var d=em.createQuery("select d from InstanceDeployment d where d.databaseId=:db",com.dbfleetops.topology.domain.InstanceDeployment.class)
+                .setParameter("db",databaseId).getSingleResult();
+        var c=em.find(com.dbfleetops.topology.domain.ProvisioningCredential.class,d.getCredentialRef());
+        return new ResolvedTaskCredential(databaseId,c.getUsername(),cipher.decrypt(c.getEncryptedPassword()));
     }
 }

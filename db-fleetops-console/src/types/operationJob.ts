@@ -1,4 +1,6 @@
 export type OperationJobType =
+  | "INSTANCE_PROVISION"
+  | "INSTANCE_RETIRE"
   | "BACKUP"
   | "RECOVERY"
   | "CONFIGURATION_CHECK"
@@ -14,6 +16,8 @@ export type OperationJobStatus =
   | "TIMED_OUT";
 
 export type OperationTaskType =
+  | "MYSQL_INSTANCE_PROVISION"
+  | "MYSQL_INSTANCE_RETIRE"
   | "COLLECT_LINUX_STATUS"
   | "MYSQL_LOGICAL_BACKUP"
   | "MYSQL_RESTORE_VERIFY"

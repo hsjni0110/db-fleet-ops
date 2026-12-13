@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InstanceProvisionPanel from "../components/InstanceProvisionPanel.vue";
 import { operationalLabel } from "../labels";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -320,6 +321,7 @@ onMounted(() => {
 
 <template>
   <section class="page-stack">
+    <InstanceProvisionPanel :database-id="databaseId" />
     <el-card shadow="never">
       <template #header>
         <div class="card-header">

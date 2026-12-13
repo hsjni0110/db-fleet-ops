@@ -228,8 +228,10 @@ func (c *ControlPlaneClient) FetchNextTask(
 }
 
 type taskCredentialResponse struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	ServiceUsername string `json:"serviceUsername"`
+	ServicePassword string `json:"servicePassword"`
+	Username        string `json:"username"`
+	Password        string `json:"password"`
 }
 
 // ResolveTaskCredential은 지정된 실행 시도에 허가된 인증 정보를 조회하며, 충돌 시 ErrTaskExecutionConflict를 반환합니다.
@@ -241,7 +243,7 @@ func (c *ControlPlaneClient) ResolveTaskCredential(ctx context.Context, taskID i
 	if err := c.postJSON(ctx, path, request, &response); err != nil {
 		return port.TaskCredential{}, err
 	}
-	return port.TaskCredential{Username: response.Username, Password: response.Password}, nil
+	return port.TaskCredential{Username: response.Username, Password: response.Password, ServiceUsername: response.ServiceUsername, ServicePassword: response.ServicePassword}, nil
 }
 
 type taskTokenRequest struct {

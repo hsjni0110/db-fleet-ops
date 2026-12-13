@@ -90,6 +90,7 @@ services:
       start_period: 40s
     networks:
       - db-fleetops-net
+      - fleetops-managed
 
   db-fleetops-worker:
     image: db-fleetops-api:local
@@ -132,6 +133,7 @@ services:
       start_period: 40s
     networks:
       - db-fleetops-net
+      - fleetops-managed
 
   db-fleet-agent:
     platform: linux/amd64
@@ -142,6 +144,7 @@ services:
       dockerfile: Dockerfile
     restart: on-failure
     environment:
+      MANAGED_DOCKER_NETWORK: fleetops-managed
       CONTROL_PLANE_URL: http://db-fleetops-api:8080
       AGENT_NAME: ${AGENT_NAME:-compose-agent-1}
       AGENT_VERSION: ${AGENT_VERSION:-0.1.0}
@@ -161,6 +164,7 @@ services:
         condition: service_healthy
     networks:
       - db-fleetops-net
+      - fleetops-managed
 
   prometheus:
     image: prom/prometheus:v2.54.1
@@ -214,4 +218,8 @@ volumes:
 
 networks:
   db-fleetops-net:
+    driver: bridge
+
+  fleetops-managed:
+    name: fleetops-managed
     driver: bridge

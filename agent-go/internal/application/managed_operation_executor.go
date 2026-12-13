@@ -67,6 +67,8 @@ func (e *ManagedOperationExecutor) Dispatch(ctx context.Context, t port.Task) (s
 	}
 	delete(parameters, "password")
 	delete(parameters, "username")
+	delete(parameters, "servicePassword")
+	delete(parameters, "serviceUsername")
 	payload, err := json.Marshal(parameters)
 	if err != nil {
 		return "", err
@@ -116,7 +118,11 @@ func (e *ManagedOperationExecutor) Dispatch(ctx context.Context, t port.Task) (s
 	record.State = "COMPLETED"
 	var original map[string]any
 	json.Unmarshal([]byte(t.ParametersJSON), &original)
-	if secret, ok := original["password"].(string); ok && secret != "" {
+	for _, key := range []string{"password", "servicePassword"} {
+		secret, ok := original[key].(string)
+		if !ok || secret == "" {
+			continue
+		}
 		var payload any
 		if json.Unmarshal([]byte(result), &payload) != nil {
 			return "", ErrExecutionUnknown

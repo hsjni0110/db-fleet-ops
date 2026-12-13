@@ -17,6 +17,17 @@ class TopologyServiceTest {
     @Autowired AgentService agents;
     @Autowired ManagedDatabaseRepository databases;
     @Autowired com.dbfleetops.topology.adapter.ManagedVolumeRepository volumes;
+    @Autowired com.dbfleetops.topology.adapter.DatabaseInstanceRepository instances;
+    @Test void managedIdentityCannotBeReplacedByObservedDifferentServer() {
+        var a=agents.register(new RegisterAgentRequest("managed","host","ip","linux","arm64","1"));
+        String host=topology.bindHost(a.agentId(),a.agentToken(),UUID.randomUUID().toString());
+        String id=UUID.randomUUID().toString(),uuid=UUID.randomUUID().toString();
+        instances.save(com.dbfleetops.topology.domain.DatabaseInstance.managed(id,host,"runtime",uuid));
+        var db=ManagedDatabase.register(new RegisterManagedDatabaseRequest("orders","db",3306,"orders",DatabaseEngine.MYSQL,"test",null,null,null));
+        db.assignAgent(a.agentId());db.linkInstance(id);databases.save(db);
+        assertThatThrownBy(()->topology.observe(a.agentId(),a.agentToken(),db.getId(),topology.targetVersion(db),UUID.randomUUID().toString(),"UP",Instant.now())).hasMessageContaining("관리형");
+        assertThat(databases.findById(db.getId()).orElseThrow().getInstanceId()).isEqualTo(id);
+    }
     @Test void hostBindingSurvivesRestartAndRejectsAnotherAgent() {
         var a = agents.register(new RegisterAgentRequest("a",  "host",  "ip",  "linux",  "arm64",  "1"));
         var b = agents.register(new RegisterAgentRequest("b",  "host",  "ip",  "linux",  "arm64",  "1"));

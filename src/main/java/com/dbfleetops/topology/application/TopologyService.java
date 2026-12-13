@@ -85,6 +85,11 @@ public class TopologyService {
             catch(Exception e) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "server UUID 오류");
             }
+            if(db.getInstanceId()!=null) {
+                var managed=instances.findById(db.getInstanceId()).orElse(null);
+                if(managed!=null && "FLEETOPS_MANAGED".equals(managed.getOwnership()) && !uuid.equals(managed.getServerUuid()))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,"관리형 DB의 UUID가 변경되었습니다. 자원 확인이 필요합니다.");
+            }
             var instance=instances.findByServerUuid(uuid).orElseGet(()->instances.saveAndFlush(DatabaseInstance.external(uuid)));
             instanceId=instance.getId();
             db.linkInstance(instanceId);

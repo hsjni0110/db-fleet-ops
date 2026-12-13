@@ -5,6 +5,7 @@ import (
 	"db-fleetops-agent/internal/port"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -53,5 +54,25 @@ func TestFailedStartReturnsRetainedVolume(t *testing.T) {
 	result, err := d.Ensure(context.Background(), port.InstanceSpec{CommandID: "command", HostID: "host", InstanceID: id, VolumeID: id, ImageDigest: "mysql:8.0-debian", NetworkMode: "none", CPU: "1", MemoryBytes: 1 << 30})
 	if err == nil || result.VolumeID != id || result.State != "REQUIRES_INSPECTION" {
 		t.Fatalf("실패 후 보존 자원 누락: %+v %v", result, err)
+	}
+}
+
+func TestManagedCreateUsesSecretFileAndLocalPublishedPort(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\necho \"$*\" >> '" + dir + "/commands'\ncase \"$1\" in\nps) exit 0;;\nvolume) [ \"$2\" = ls ] && exit 0; echo created;;\ncreate) echo container-id;;\ncp) /bin/cat >/dev/null;;\nport) echo 127.0.0.1:33123;;\nesac\n"
+	os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0700)
+	t.Setenv("PATH", dir)
+	id := "12345678-1234-1234-1234-123456789abc"
+	d := Docker{HostID: "host"}
+	result, err := d.Ensure(context.Background(), port.InstanceSpec{CommandID: "job-1", HostID: "host", InstanceID: id, VolumeID: id, ProfileID: "mysql-8.4.13", ImageDigest: "mysql:8.4.13@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902", NetworkMode: "fleetops-managed", CPU: "1", MemoryBytes: 1 << 30, DatabaseName: "orders", RootPassword: "not-in-command-line"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.PublishedPort != 33123 {
+		t.Fatal("로컬 접속점 누락")
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "commands"))
+	if !strings.Contains(string(data), "127.0.0.1::3306") || strings.Contains(string(data), "not-in-command-line") {
+		t.Fatal("접속 범위 또는 비밀 전달 오류")
 	}
 }

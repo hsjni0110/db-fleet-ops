@@ -23,8 +23,9 @@ import static com.dbfleetops.operation.workflow.application.service.OperationGua
 public class OperationSafetyAdapter implements OperationSafety {
     private final EntityManager em;
     private final TopologyService topology;
+    private final com.dbfleetops.topology.application.InstanceProvisioningService provisioning;
     private final OperationGuard guard = new OperationGuard();
-    public OperationSafetyAdapter(EntityManager em, TopologyService topology) { this.em=em; this.topology=topology; }
+    public OperationSafetyAdapter(EntityManager em, TopologyService topology, com.dbfleetops.topology.application.InstanceProvisioningService provisioning) { this.em=em; this.topology=topology; this.provisioning=provisioning; }
 
     public void captureTarget(OperationTask task) {
         if(task.getTaskType()==OperationTaskType.COLLECT_LINUX_STATUS || task.getOperationJobId()==null) return;
@@ -41,6 +42,7 @@ public class OperationSafetyAdapter implements OperationSafety {
         if (job==null || job.isCancellationRequested() || job.getStatus()!=com.dbfleetops.operation.job.domain.JobStatus.RUNNING)
             return "실행 중인 Job에 연결된 명령만 허용합니다.";
         var type=task.getTaskType();
+        if(type==OperationTaskType.MYSQL_INSTANCE_PROVISION || type==OperationTaskType.MYSQL_INSTANCE_RETIRE) return provisioning.admit(task,job);
         boolean backup=type==OperationTaskType.MYSQL_LOGICAL_BACKUP || type==OperationTaskType.MYSQL_RESTORE_VERIFY;
         if(backup != (job.getJobType()==com.dbfleetops.operation.job.domain.JobType.BACKUP)
                 || (!backup && job.getJobType()!=com.dbfleetops.operation.job.domain.JobType.RECOVERY))
@@ -56,6 +58,7 @@ public class OperationSafetyAdapter implements OperationSafety {
         if(isolated && parameters.path("candidateId").asText().isBlank()) return "복구 대상 식별자가 없습니다.";
         var boundDatabase=em.find(ManagedDatabase.class,job.getTargetDatabaseId(),LockModeType.PESSIMISTIC_WRITE);
         if(boundDatabase==null) return "DB 대상이 없습니다.";
+        if(boundDatabase.getStatus()!=com.dbfleetops.database.domain.DatabaseStatus.ACTIVE) return "사용 가능하거나 활성 상태인 DB가 아닙니다.";
         if(!topology.targetVersion(boundDatabase).equals(task.getExpectedTopologyVersion())
                 || !java.util.Objects.equals(boundDatabase.getInstanceId(),task.getExpectedInstanceId()))
             return "명령 생성 이후 topology 버전 또는 물리 인스턴스가 변경되었습니다.";
@@ -92,6 +95,7 @@ public class OperationSafetyAdapter implements OperationSafety {
     private String admit(String command, OperationJob job, Long agentId, Kind kind, Resources request,
                          java.time.LocalDateTime createdAt, String isolatedTarget) {
         var db=em.find(ManagedDatabase.class,job.getTargetDatabaseId(),LockModeType.PESSIMISTIC_WRITE);
+        if(db!=null && db.getStatus()!=com.dbfleetops.database.domain.DatabaseStatus.ACTIVE) return "비활성 DB 작업은 차단합니다.";
         if (db==null || agentId==null || !agentId.equals(db.getAssignedAgentId())) return "DB 호스트 배정이 변경되었습니다.";
         if(db.getInstanceId()!=null && isolatedTarget==null)
             em.find(com.dbfleetops.topology.domain.DatabaseInstance.class,db.getInstanceId(),LockModeType.PESSIMISTIC_WRITE);
@@ -126,6 +130,11 @@ public class OperationSafetyAdapter implements OperationSafety {
     }
     public void configurationFinished(Long id, boolean verified) { finish("job-"+id,verified,false); }
     public void taskFinished(OperationTask task, boolean verified) {
+        if(task.getTaskType()==OperationTaskType.MYSQL_INSTANCE_PROVISION || task.getTaskType()==OperationTaskType.MYSQL_INSTANCE_RETIRE) {
+            var job=em.find(OperationJob.class,task.getOperationJobId());
+            if(!verified || task.isCancellationRequested() || (job!=null&&job.isCancellationRequested())) provisioning.result(task,verified);
+            return;
+        }
         if(!verified) {
             if("TASK_EXECUTION_REJECTED".equals(task.getErrorCode())) finish("task-"+task.getId(),true,false);
             else {

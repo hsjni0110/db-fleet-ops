@@ -49,6 +49,7 @@ func main() {
 	linuxStatusCollector :=
 		agentlinux.NewLinuxStatusCollector()
 
+	bootstrapHandler := &agentmysql.Bootstrap{}
 	recoveryHandler := task.NewMySQLRecoveryHandler(cfg.BackupDirectory)
 	dispatcher :=
 		task.NewDispatcher(
@@ -62,6 +63,7 @@ func main() {
 				),
 				task.NewMySQLRestoreVerifyHandler(),
 				recoveryHandler,
+				bootstrapHandler,
 			},
 		)
 
@@ -88,12 +90,15 @@ func main() {
 	if err != nil {
 		log.Fatalf("호스트 식별 등록 실패: %v", err)
 	}
-	runtime := &runtimeadapter.Docker{}
+	runtime := &runtimeadapter.Docker{ManagedNetwork: os.Getenv("MANAGED_DOCKER_NETWORK")}
 	if dockerAvailable {
 		runtime.HostID = hostID
 	} else {
 		log.Print("Docker 식별 미확인 · PITR 생성 차단, 관측·일반 작업 계속")
 	}
+	bootstrapHandler.Runtime = runtime
+	bootstrapHandler.HostID = hostID
+	bootstrapHandler.Network = os.Getenv("MANAGED_DOCKER_NETWORK")
 	managedExecutor.Runtime = runtime
 	managedExecutor.HostID = hostID
 	recoveryHandler.ConfigureRuntime(cfg.BackupDirectory, runtime, hostID)

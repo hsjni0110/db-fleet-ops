@@ -19,8 +19,10 @@ type Task struct {
 
 // TaskCredential은 할당받은 작업 실행 시도에 사용하도록 허가된 DB 인증 정보를 담습니다.
 type TaskCredential struct {
-	Username string
-	Password string
+	ServiceUsername string
+	ServicePassword string
+	Username        string
+	Password        string
 }
 
 // TaskPort는 작업을 할당받고 실행 권한을 갱신하며, 인증 정보를 조회하고 결과를 제어 서버에 보고합니다.

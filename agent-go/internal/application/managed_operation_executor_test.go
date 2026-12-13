@@ -156,3 +156,16 @@ func TestFlushCannotOverwriteAnotherExecutorJournal(t *testing.T) {
 		t.Fatalf("실행기 잠금 무시: %v", err)
 	}
 }
+
+func TestProvisioningServiceSecretIsNotWrittenToJournal(t *testing.T) {
+	executor := &ManagedOperationExecutor{Directory: t.TempDir(), Next: secretResult{}}
+	result, err := executor.Dispatch(context.Background(), port.Task{TaskID: 91, ExecutionAttempt: 1, TaskType: "MYSQL_INSTANCE_PROVISION", ParametersJSON: `{"password":"internal","servicePassword":"a\"b"}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]string
+	json.Unmarshal([]byte(result), &payload)
+	if payload["errorMessage"] != "failed: [REDACTED]" {
+		t.Fatal("서비스 계정 비밀번호가 실행 원장에 남음")
+	}
+}

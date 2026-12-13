@@ -22,6 +22,9 @@ public class DatabaseInstance {
         i.ownership="FLEETOPS_MANAGED";
         return i;
     }
+    public static DatabaseInstance managed(String id,String host,String runtime,String uuid) {
+        var i=recovery(id,host,runtime,uuid); i.purpose="SERVICE"; return i;
+    }
     public static DatabaseInstance external(String uuid) {
         var i=new DatabaseInstance();
         i.id=UUID.randomUUID().toString();

@@ -126,6 +126,8 @@ public class ManagedDatabase {
         this.updatedAt = LocalDateTime.now();
     }
 
+    public void activate() { this.status=DatabaseStatus.ACTIVE; }
+
     public void requireActive() {
         state(status == DatabaseStatus.ACTIVE,
                 "비활성화된 데이터베이스는 운영 작업을 수행할 수 없습니다.");

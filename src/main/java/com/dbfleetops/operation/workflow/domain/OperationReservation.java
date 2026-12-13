@@ -23,5 +23,6 @@ public class OperationReservation {
         this.commandId=commandId; this.hostId=hostId; this.targetId=targetId; this.kind=kind;
         this.cpu=resources.cpu(); this.memoryBytes=resources.memoryBytes(); this.storageBytes=resources.storageBytes();
     }
+    public void releaseCompute() {cpu=0;memoryBytes=0;}
     public void retain() { retained=true; }
 }
