@@ -1,0 +1,88 @@
+{
+  "instanceId" : "75b5975f-e5bc-44dd-b16d-d73540d3ddbe",
+  "clusterId" : "adcbdd15-a028-4f7d-a768-485ef6fe00dd",
+  "hostId" : "cfdea243-5647-4ad9-9089-a984883a8f4c",
+  "jobId" : 3,
+  "retireJobId" : 5,
+  "state" : "STOPPED",
+  "serverUuid" : "b7753058-f78b-11f1-82b2-2a7ad5bc312b",
+  "serverId" : 1974835039,
+  "volumeId" : "75b5975f-e5bc-44dd-b16d-d73540d3ddbe",
+  "runtimeId" : "2c83799cff064bcce97d8f78a794b722ce71f28cf73b9e44d535bc8d3aeea190",
+  "publishedPort" : null,
+  "reason" : null,
+  "eligible" : false,
+  "observedAt" : "2026-12-14T06:58:34.256164Z",
+  "routingState" : "APPLIED",
+  "evidence" : {
+    "hostId" : "cfdea243-5647-4ad9-9089-a984883a8f4c",
+    "instanceId" : "75b5975f-e5bc-44dd-b16d-d73540d3ddbe",
+    "manifest" : {
+      "checksum" : "a9be3d8dfc72b308ecf29e93d77d3ecee6b810d9672a74bdb403d3aaf3cfd3e7",
+      "executedGtid" : "a23ba25a-f78b-11f1-a6d7-2e3fd0b601d7:1-15",
+      "schemas" : [ "orders" ],
+      "scope" : "INSTANCE_USER_DATA",
+      "serverVersion" : "8.4.13",
+      "sourceInstanceId" : "238d38b2-2f87-4943-895b-2af12a215ace",
+      "sourceUuid" : "a23ba25a-f78b-11f1-a6d7-2e3fd0b601d7"
+    },
+    "proxy" : {
+      "readPort" : 57547,
+      "runtimeId" : "f173106a0b930ad7af32efa9c0bde198fa57a350021fc898a76c4597df012a74",
+      "writePort" : 57546
+    },
+    "publishedPort" : 0,
+    "runtimeId" : "2c83799cff064bcce97d8f78a794b722ce71f28cf73b9e44d535bc8d3aeea190",
+    "serverUuid" : "b7753058-f78b-11f1-82b2-2a7ad5bc312b",
+    "stages" : [ {
+      "name" : "SOURCE_VALIDATION",
+      "observedAt" : "2026-12-14T06:58:06.283700822Z"
+    }, {
+      "name" : "CONTAINER_CREATION",
+      "observedAt" : "2026-12-14T06:58:06.577574229Z"
+    }, {
+      "name" : "BOOTSTRAP",
+      "observedAt" : "2026-12-14T06:58:14.489273022Z"
+    }, {
+      "name" : "WRITE_PAUSE",
+      "observedAt" : "2026-12-14T06:58:14.666787699Z"
+    }, {
+      "name" : "FULL_SEED_DUMP",
+      "observedAt" : "2026-12-14T06:58:14.826391882Z"
+    }, {
+      "name" : "SEED_RESTORE",
+      "observedAt" : "2026-12-14T06:58:14.968742659Z"
+    }, {
+      "name" : "GTID_AND_DATA_VERIFICATION",
+      "observedAt" : "2026-12-14T06:58:15.102980966Z"
+    }, {
+      "name" : "WRITE_RESUMED",
+      "observedAt" : "2026-12-14T06:58:15.107979624Z"
+    }, {
+      "name" : "SEED_VERIFIED",
+      "observedAt" : "2026-12-14T06:58:15.252246372Z"
+    } ],
+    "verified" : true,
+    "volumeId" : "75b5975f-e5bc-44dd-b16d-d73540d3ddbe",
+    "writePausedMillis" : 441
+  },
+  "observation" : {
+    "serverUuid" : "b7753058-f78b-11f1-82b2-2a7ad5bc312b",
+    "sourceUuid" : "a23ba25a-f78b-11f1-a6d7-2e3fd0b601d7",
+    "executedGtid" : "a23ba25a-f78b-11f1-a6d7-2e3fd0b601d7:1-15",
+    "receivedGtid" : "",
+    "missingGtid" : "",
+    "errantGtid" : "",
+    "receiverRunning" : true,
+    "applierRunning" : true,
+    "readOnly" : true,
+    "superReadOnly" : true,
+    "autoPosition" : true,
+    "filtered" : false,
+    "lagSeconds" : 0,
+    "receiverError" : 0,
+    "applierError" : 0,
+    "observedAt" : "2026-12-14T06:58:34.256163756Z",
+    "error" : ""
+  }
+}

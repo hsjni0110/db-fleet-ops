@@ -1,6 +1,6 @@
 # Step 05. Replica 생성과 읽기 경로
 
-상태: 최종 수용 검증 중. 기준 main `3cad697e`. 기능 브랜치 `feat/step05-replica-lifecycle`.
+상태: 구현·수용 검증 완료, 최종 코드 검토 중. 기준 main `3cad697e`. 기능 브랜치 `feat/step05-replica-lifecycle`.
 
 ## 무엇을 왜 바꿨는가
 
@@ -15,6 +15,8 @@
 | 읽기 배출 후 컨테이너 제거·볼륨 보존 | 사용 중인 읽기를 끊거나 데이터 볼륨까지 지우지 않는다 | `replication/retirement.go` |
 
 Java 경로는 `src/main/java/com/dbfleetops/`, Go의 축약 경로는 `agent-go/internal/infra/` 기준이다.
+
+Java 391개·Docker 수용 25개가 실패 0·skip 0으로 통과했다. Go 전체 패키지와 콘솔 빌드도 통과했다. [실행 증거](../../experiments/platform/STEP-05/2026-12-14/README.md).
 
 ## 직접 확인
 
