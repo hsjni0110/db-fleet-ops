@@ -1,7 +1,9 @@
 === RUN   TestProtectionCollectionIntegration
 === RUN   TestProtectionCollectionIntegration/dumpSessionRejectsSourceChangedAfterProbe
+=== RUN   TestProtectionCollectionIntegration/downloadRejectsDifferentServerDespiteMatchingPositions
 === NAME  TestProtectionCollectionIntegration
-    protection_integration_test.go:192: source=BOUND version=8.4 restart=IDEMPOTENT rotation=CONTINUOUS corruption=BLOCKED
---- PASS: TestProtectionCollectionIntegration (30.82s)
-    --- PASS: TestProtectionCollectionIntegration/dumpSessionRejectsSourceChangedAfterProbe (0.15s)
+    protection_integration_test.go:229: source=BOUND version=8.4 restart=IDEMPOTENT rotation=CONTINUOUS corruption=BLOCKED
+--- PASS: TestProtectionCollectionIntegration (69.28s)
+    --- PASS: TestProtectionCollectionIntegration/dumpSessionRejectsSourceChangedAfterProbe (0.24s)
+    --- PASS: TestProtectionCollectionIntegration/downloadRejectsDifferentServerDespiteMatchingPositions (12.30s)
 PASS

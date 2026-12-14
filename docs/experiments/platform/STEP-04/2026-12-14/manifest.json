@@ -13,7 +13,7 @@
   "load": "functional fixture, 3-4 rows; no throughput claim",
   "suites": {
     "test": {
-      "tests": 385,
+      "tests": 387,
       "failures": 0,
       "errors": 0,
       "skipped": 0
@@ -27,5 +27,6 @@
   },
   "go": "go test ./... PASS",
   "console": "npm run build PASS; existing chunk-size warning",
-  "uiBrowserTested": false
+  "uiBrowserTested": false,
+  "implementationCommit": "e3e8d9d"
 }
