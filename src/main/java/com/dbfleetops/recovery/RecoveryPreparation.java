@@ -38,7 +38,7 @@ final class RecoveryPreparation {
         var assignedAgentId = coordinator.agent(databaseId);
         var request = coordinator.request(databaseId, "catalog");
         request.set("backup", backups.latest(databaseId, assignedAgentId));
-        return enqueue(databaseId,assignedAgentId,"catalog",request);
+        return enqueue(databaseId, assignedAgentId, "catalog", request);
     }
 
     JsonNode preview(Long databaseId, PlanRequest input) {
@@ -62,15 +62,16 @@ final class RecoveryPreparation {
                                 ? List.of()
                                 : input.excludedTransactions()));
         var assignedAgentId = coordinator.agent(databaseId);
-        request.set("backup", backups.forTime(databaseId, assignedAgentId,input.incidentAt()));
-        return enqueue(databaseId,assignedAgentId,"plan",request);
+        request.set("backup", backups.forTime(databaseId, assignedAgentId, input.incidentAt()));
+        return enqueue(databaseId, assignedAgentId, "plan", request);
     }
 
-    private JsonNode enqueue(Long databaseId,Long agentId,String action,ObjectNode request) {
-        var backup=request.path("backup");
-        if(backup.hasNonNull("collectedArchiveId")) request.put("archiveId",backup.path("collectedArchiveId").asText());
-        var work=coordinator.enqueue(databaseId,agentId,null,action,request);
-        backups.pin(backup,"preparation-"+work.getId());
+    private JsonNode enqueue(Long databaseId, Long agentId, String action, ObjectNode request) {
+        var backup = request.path("backup");
+        if (backup.hasNonNull("collectedArchiveId"))
+            request.put("archiveId", backup.path("collectedArchiveId").asText());
+        var work = coordinator.enqueue(databaseId, agentId, null, action, request);
+        backups.pin(backup, "preparation-" + work.getId());
         return view(work);
     }
 
@@ -91,7 +92,9 @@ final class RecoveryPreparation {
         if (work.getResultJson() != null) {
             var data = coordinator.read(work.getResultJson());
             if (work.getAction().equals("plan"))
-                ((ObjectNode) data).put("approvalToken", work.getToken()).put("preparationId",work.getId());
+                ((ObjectNode) data)
+                        .put("approvalToken", work.getToken())
+                        .put("preparationId", work.getId());
             result.set("result", data);
         }
         return result;
@@ -136,9 +139,9 @@ final class RecoveryPreparation {
                                 plan.path("expectations"),
                                 new TypeReference<Map<String, String>>() {}));
         run.bindAgent(work.getAgentId());
-        var saved=runs.save(run);
-        backups.pin(plan.path("backupSource"),"run-"+saved.getId());
-        backups.release(plan.path("backupSource"),"preparation-"+work.getId());
+        var saved = runs.save(run);
+        backups.pin(plan.path("backupSource"), "run-" + saved.getId());
+        backups.release(plan.path("backupSource"), "preparation-" + work.getId());
         return saved;
     }
 }

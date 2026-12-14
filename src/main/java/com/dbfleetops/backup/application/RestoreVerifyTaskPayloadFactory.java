@@ -1,21 +1,24 @@
 package com.dbfleetops.backup.application;
 
+import com.dbfleetops.backup.domain.BusinessVerificationProfile;
+import com.dbfleetops.backup.domain.BusinessVerificationProfiles;
+import com.dbfleetops.backup.dto.BusinessRulePayload;
 import com.dbfleetops.backup.dto.MysqlBackupTaskPayload;
 import com.dbfleetops.backup.dto.MysqlBackupTaskResultPayload;
 import com.dbfleetops.backup.dto.MysqlRestoreVerifyTaskPayload;
-import com.dbfleetops.backup.dto.BusinessRulePayload;
-import com.dbfleetops.backup.domain.BusinessVerificationProfile;
-import com.dbfleetops.backup.domain.BusinessVerificationProfiles;
 import com.dbfleetops.backup.infra.CodeBusinessVerificationProfiles;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.UUID;
 
 @Component
 public class RestoreVerifyTaskPayloadFactory {
@@ -24,8 +27,8 @@ public class RestoreVerifyTaskPayloadFactory {
     private final BusinessVerificationProfiles profiles;
 
     @Autowired
-    public RestoreVerifyTaskPayloadFactory(ObjectMapper objectMapper,
-            BusinessVerificationProfiles profiles) {
+    public RestoreVerifyTaskPayloadFactory(
+            ObjectMapper objectMapper, BusinessVerificationProfiles profiles) {
         this.objectMapper = objectMapper;
         this.profiles = profiles;
     }
@@ -34,8 +37,10 @@ public class RestoreVerifyTaskPayloadFactory {
         this(objectMapper, new CodeBusinessVerificationProfiles());
     }
 
-    public String createRestoreVerifyTaskPayloadJson(Long restoreVerifyTaskOperationJobId,
-            Long backupTaskId, String backupTaskParametersJson,
+    public String createRestoreVerifyTaskPayloadJson(
+            Long restoreVerifyTaskOperationJobId,
+            Long backupTaskId,
+            String backupTaskParametersJson,
             String backupTaskResultPayloadJson) {
         MysqlBackupTaskPayload backupTaskPayload = parseBackupTaskPayload(backupTaskParametersJson);
 
@@ -44,30 +49,44 @@ public class RestoreVerifyTaskPayloadFactory {
 
         validateBackupResultPayload(backupResultPayload);
 
-        BusinessVerificationProfile profile = findProfile(
-                backupTaskPayload.businessVerificationProfileKey());
+        BusinessVerificationProfile profile =
+                findProfile(backupTaskPayload.businessVerificationProfileKey());
 
-        MysqlRestoreVerifyTaskPayload restoreVerifyTaskPayload = new MysqlRestoreVerifyTaskPayload(
-                restoreVerifyTaskOperationJobId, backupTaskPayload.databaseId(), backupTaskId,
-                backupTaskPayload.databaseName(), backupResultPayload.backupFile(),
-                backupResultPayload.checksumSha256(),
-                backupTaskPayload.host(), backupTaskPayload.port(), null, null,
-                buildTemporaryDatabaseName(backupTaskPayload.databaseName(),
-                        restoreVerifyTaskOperationJobId),
-                expectedTables(backupTaskPayload.expectedTables(), profile),
-                backupTaskPayload.shouldVerifyRowCount(), backupTaskPayload.shouldCleanup(),
-                profile == null ? null : profile.key(), rules(profile));
+        MysqlRestoreVerifyTaskPayload restoreVerifyTaskPayload =
+                new MysqlRestoreVerifyTaskPayload(
+                        restoreVerifyTaskOperationJobId,
+                        backupTaskPayload.databaseId(),
+                        backupTaskId,
+                        backupTaskPayload.databaseName(),
+                        backupResultPayload.backupFile(),
+                        backupResultPayload.checksumSha256(),
+                        backupTaskPayload.host(),
+                        backupTaskPayload.port(),
+                        null,
+                        null,
+                        buildTemporaryDatabaseName(
+                                backupTaskPayload.databaseName(), restoreVerifyTaskOperationJobId),
+                        expectedTables(backupTaskPayload.expectedTables(), profile),
+                        backupTaskPayload.shouldVerifyRowCount(),
+                        backupTaskPayload.shouldCleanup(),
+                        profile == null ? null : profile.key(),
+                        rules(profile));
 
         try {
-            var payload=(com.fasterxml.jackson.databind.node.ObjectNode)objectMapper.valueToTree(restoreVerifyTaskPayload);
-            if(objectMapper.readTree(backupTaskParametersJson).path("protection").asBoolean()) {
-                payload.put("isolated",true).put("candidateId",java.util.UUID.randomUUID().toString());
-                payload.put("serverVersion",objectMapper.readTree(backupTaskResultPayloadJson).path("serverVersion").asText());
+            var payload = (ObjectNode) objectMapper.valueToTree(restoreVerifyTaskPayload);
+            if (objectMapper.readTree(backupTaskParametersJson).path("protection").asBoolean()) {
+                payload.put("isolated", true).put("candidateId", UUID.randomUUID().toString());
+                payload.put(
+                        "serverVersion",
+                        objectMapper
+                                .readTree(backupTaskResultPayloadJson)
+                                .path("serverVersion")
+                                .asText());
             }
             return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException exception) {
-            throw new IllegalArgumentException("Failed to serialize restore verify task payload.",
-                    exception);
+            throw new IllegalArgumentException(
+                    "Failed to serialize restore verify task payload.", exception);
         }
     }
 
@@ -113,12 +132,15 @@ public class RestoreVerifyTaskPayloadFactory {
         if (profileKey == null || profileKey.isBlank()) {
             return null;
         }
-        return profiles.find(profileKey).orElseThrow(() -> new IllegalArgumentException(
-                "업무 검증 Profile을 찾을 수 없습니다. profileKey=" + profileKey));
+        return profiles.find(profileKey)
+                .orElseThrow(
+                        () ->
+                                new IllegalArgumentException(
+                                        "업무 검증 Profile을 찾을 수 없습니다. profileKey=" + profileKey));
     }
 
-    private List<String> expectedTables(List<String> expectedTables,
-            BusinessVerificationProfile profile) {
+    private List<String> expectedTables(
+            List<String> expectedTables, BusinessVerificationProfile profile) {
         LinkedHashSet<String> tables = new LinkedHashSet<>();
         if (expectedTables != null) {
             tables.addAll(expectedTables);
@@ -133,15 +155,26 @@ public class RestoreVerifyTaskPayloadFactory {
         if (profile == null) {
             return List.of();
         }
-        return profile.rules().stream().map(rule -> new BusinessRulePayload(rule.code(),
-                rule.name(), rule.query(), rule.timeoutMillis())).toList();
+        return profile.rules().stream()
+                .map(
+                        rule ->
+                                new BusinessRulePayload(
+                                        rule.code(),
+                                        rule.name(),
+                                        rule.query(),
+                                        rule.timeoutMillis()))
+                .toList();
     }
 
     private String buildTemporaryDatabaseName(String databaseName, Long operationJobId) {
         String timestamp =
                 LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
 
-        return "restore_verify_" + sanitizeDatabaseName(databaseName) + "_" + operationJobId + "_"
+        return "restore_verify_"
+                + sanitizeDatabaseName(databaseName)
+                + "_"
+                + operationJobId
+                + "_"
                 + timestamp;
     }
 

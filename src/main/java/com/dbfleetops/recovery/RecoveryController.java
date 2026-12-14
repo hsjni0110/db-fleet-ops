@@ -2,6 +2,9 @@ package com.dbfleetops.recovery;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,27 +15,33 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-@org.springframework.context.annotation.Profile("!worker")
+@Profile("!worker")
 @RestController
 @RequestMapping("/api/v1/database-instances/{databaseId}/recoveries")
 public class RecoveryController {
     /** 요청한 복구 상태 전이가 현재 상태와 충돌하면 HTTP 409를 반환합니다. */
     @ExceptionHandler(IllegalStateException.class)
-    public org.springframework.http.ProblemDetail conflict(IllegalStateException exception) {
-        return org.springframework.http.ProblemDetail.forStatusAndDetail(
-                org.springframework.http.HttpStatus.CONFLICT, exception.getMessage());
+    public ProblemDetail conflict(IllegalStateException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
     }
 
     private final RecoveryService service;
     private final RecoveryArtifactReferences references;
 
-    public RecoveryController(RecoveryService service,RecoveryArtifactReferences references) {
-        this.references=references;
+    public RecoveryController(RecoveryService service, RecoveryArtifactReferences references) {
+        this.references = references;
         this.service = service;
     }
 
-    @PostMapping("/{id}/release-artifacts") public RecoveryRun release(@PathVariable Long databaseId,@PathVariable Long id){return references.releaseRun(databaseId,id);}
-    @PostMapping("/preparations/{id}/release-artifacts") public void releasePreparation(@PathVariable Long databaseId,@PathVariable Long id){references.releasePreparation(databaseId,id);}
+    @PostMapping("/{id}/release-artifacts")
+    public RecoveryRun release(@PathVariable Long databaseId, @PathVariable Long id) {
+        return references.releaseRun(databaseId, id);
+    }
+
+    @PostMapping("/preparations/{id}/release-artifacts")
+    public void releasePreparation(@PathVariable Long databaseId, @PathVariable Long id) {
+        references.releasePreparation(databaseId, id);
+    }
 
     /** 복구 가능 백업과 로그 구간 조회를 대기열에 등록하고 상태 조회용 준비 작업 ID를 반환합니다. */
     @PostMapping("/catalog")

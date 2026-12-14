@@ -1,10 +1,10 @@
 package com.dbfleetops.operation.job.application.service;
 
 import com.dbfleetops.operation.job.application.execution.JobExecutionOutcome;
-import com.dbfleetops.operation.job.application.service.OperationJobLeaseProperties;
-import com.dbfleetops.operation.shared.application.required.AuditWriter;
 import com.dbfleetops.operation.job.domain.JobRetryPolicy;
 import com.dbfleetops.operation.job.domain.OperationJob;
+import com.dbfleetops.operation.shared.application.required.AuditWriter;
+
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -19,8 +19,8 @@ public class JobExecutionResultService {
     private final OperationJobLeaseProperties lease;
     private final JobRetryPolicy retryPolicy = new JobRetryPolicy();
 
-    public JobExecutionResultService(AuditWriter audit, Clock clock,
-            OperationJobLeaseProperties lease) {
+    public JobExecutionResultService(
+            AuditWriter audit, Clock clock, OperationJobLeaseProperties lease) {
         this.audit = audit;
         this.clock = clock;
         this.lease = lease;
@@ -28,12 +28,21 @@ public class JobExecutionResultService {
 
     public void apply(String workerId, OperationJob job, JobExecutionOutcome outcome) {
         switch (outcome.status()) {
-            case IN_PROGRESS -> record(workerId, job, "OPERATION_TASK_CREATED", "SUCCESS",
-                    outcome.resultMessage());
-            case SUCCEEDED -> succeed(workerId, job, outcome.resultMessage(),
-                    completedAction(job));
-            case FAILED -> fail(workerId, job, outcome.resultCode(), outcome.resultMessage(),
-                    outcome.retryable());
+            case IN_PROGRESS ->
+                    record(
+                            workerId,
+                            job,
+                            "OPERATION_TASK_CREATED",
+                            "SUCCESS",
+                            outcome.resultMessage());
+            case SUCCEEDED -> succeed(workerId, job, outcome.resultMessage(), completedAction(job));
+            case FAILED ->
+                    fail(
+                            workerId,
+                            job,
+                            outcome.resultCode(),
+                            outcome.resultMessage(),
+                            outcome.retryable());
         }
     }
 
@@ -41,7 +50,11 @@ public class JobExecutionResultService {
         succeed(workerId, job, resultMessage, "JOB_SUCCEEDED");
     }
 
-    public void fail(String workerId, OperationJob job, String resultCode, String resultMessage,
+    public void fail(
+            String workerId,
+            OperationJob job,
+            String resultCode,
+            String resultMessage,
             boolean retryable) {
         job.fail(now(), resultCode, resultMessage);
         record(workerId, job, "JOB_FAILED", "FAILED", resultMessage);
@@ -52,7 +65,11 @@ public class JobExecutionResultService {
 
         LocalDateTime retriedAt = now();
         job.retry(retriedAt, retriedAt.plus(lease.retryDelay()));
-        record(workerId, job, "JOB_RETRIED", "SUCCESS",
+        record(
+                workerId,
+                job,
+                "JOB_RETRIED",
+                "SUCCESS",
                 "Job re-queued. retryCount=" + job.getRetryCount());
     }
 
@@ -65,14 +82,15 @@ public class JobExecutionResultService {
         return switch (job.getJobType()) {
             case CONFIGURATION_CHECK -> "CONFIGURATION_CHECK_COMPLETED";
             case CONFIGURATION_APPLY -> "CONFIGURATION_APPLY_COMPLETED";
-            case ARTIFACT_RETIRE, BACKUP, RECOVERY, INSTANCE_PROVISION, INSTANCE_RETIRE -> "JOB_SUCCEEDED";
+            case ARTIFACT_RETIRE, BACKUP, RECOVERY, INSTANCE_PROVISION, INSTANCE_RETIRE ->
+                    "JOB_SUCCEEDED";
         };
     }
 
-    private void record(String workerId, OperationJob job, String action, String result,
-            String message) {
-        audit.record(workerId, action, "OPERATION_JOB", String.valueOf(job.getId()), result,
-                message);
+    private void record(
+            String workerId, OperationJob job, String action, String result, String message) {
+        audit.record(
+                workerId, action, "OPERATION_JOB", String.valueOf(job.getId()), result, message);
     }
 
     private LocalDateTime now() {
