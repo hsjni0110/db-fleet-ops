@@ -16,6 +16,8 @@ public class RecoveryRun {
     private Long jobId;
     void bindAgent(Long agent) { agentId=agent; }
     void attachJob(Long job) { jobId=job; }
+    private boolean artifactsReleased;
+    void releaseArtifacts() {state(!running(),"복구 실행 중에는 참조를 해제할 수 없습니다.");artifactsReleased=true;}
     private String purpose;
     private String status = "PLANNED";
     private String candidateId;
@@ -53,6 +55,7 @@ public class RecoveryRun {
     boolean running() { return List.of("RESTORING","REPLAYING","VERIFYING","APPROVING").contains(status); }
     void start() { state(status.equals("PLANNED"),"실행 완료 계획 · 결과 확인 필요"); freshCandidate(); }
     private void freshCandidate() {
+        state(!artifactsReleased,"백업 참조가 해제된 계획입니다. 새 계획이 필요합니다.");
         candidateId=UUID.randomUUID().toString(); candidateVersion=null; results.clear(); status="RESTORING";
         summary="백업 복원 중 · 신규 인스턴스";
     }

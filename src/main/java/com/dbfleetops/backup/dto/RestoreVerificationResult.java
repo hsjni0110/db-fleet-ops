@@ -6,6 +6,7 @@ import com.dbfleetops.backup.domain.TechnicalVerificationStatus;
 import java.util.List;
 
 /** Backup 영역이 해석하고 저장하는 복원 검증 결과입니다. */
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown=true)
 public record RestoreVerificationResult(String status, Long operationJobId, Long databaseId,
         Long backupTaskId, String sourceDatabaseName, String backupFile,
         String temporaryDatabaseName, Integer restoredTableCount, Integer checkedTableCount,

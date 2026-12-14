@@ -122,6 +122,7 @@ final class RecoveryWorkCoordinator {
     }
 
     void requireBinding(RecoveryRun run) {
+        state(!run.isArtifactsReleased(),"백업 참조가 해제된 계획입니다.");
         state(
                 run.getAgentId() != null
                         && Objects.equals(agent(run.getDatabaseId()), run.getAgentId()),
@@ -155,6 +156,7 @@ final class RecoveryWorkCoordinator {
                 return new Outcome(null, false, work.getMessage());
             }
             work.completed(resultJson);
+            if(work.getAction().equals("catalog")) backups.release(read(work.getRequestJson()).path("backup"),"preparation-"+work.getId());
             return new Outcome(null, true, "복구 분석 완료");
         }
         var run = load(work.getDatabaseId(), work.getRunId());

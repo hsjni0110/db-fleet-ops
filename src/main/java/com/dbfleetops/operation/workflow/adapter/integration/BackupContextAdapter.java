@@ -8,11 +8,16 @@ import org.springframework.stereotype.Component;
 @Component
 public class BackupContextAdapter implements BackupVerificationWriter {
     private final BackupRestoreVerificationResultRecorder recorder;
-    public BackupContextAdapter(BackupRestoreVerificationResultRecorder recorder) {
+    private final com.dbfleetops.backup.application.BackupArtifactService artifacts;
+    @org.springframework.beans.factory.annotation.Autowired
+    public BackupContextAdapter(BackupRestoreVerificationResultRecorder recorder,com.dbfleetops.backup.application.BackupArtifactService artifacts) {
+        this.artifacts=artifacts;
         this.recorder = recorder;
     }
+    public BackupContextAdapter(BackupRestoreVerificationResultRecorder recorder) {this(recorder,null);}
     public RestoreVerificationOutcome record(Long jobId, Long taskId, String payload) {
         var result = recorder.record(jobId, taskId, payload);
+        if(result.isVerified() && artifacts!=null) artifacts.recordVerified(result.backupTaskId(),taskId,payload);
         return new RestoreVerificationOutcome(result.isVerified(), result.finalErrorCode(),
                 result.errorMessage() == null ? result.message() : result.errorMessage());
     }

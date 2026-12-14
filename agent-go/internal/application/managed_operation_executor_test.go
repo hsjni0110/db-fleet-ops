@@ -169,3 +169,24 @@ func TestProvisioningServiceSecretIsNotWrittenToJournal(t *testing.T) {
 		t.Fatal("서비스 계정 비밀번호가 실행 원장에 남음")
 	}
 }
+
+func TestDeletedFilesAreReconciledWithoutRepeatingDispatch(t *testing.T) {
+	dir := t.TempDir()
+	record := commandRecord{TaskID: 91, Attempt: 1, TaskType: "MYSQL_ARTIFACT_DELETE", ReconcileParameters: `{"artifactId":4}`, State: "STARTED", ReportID: "retirement-report"}
+	if err := writeCommand(filepath.Join(dir, "91.json"), record); err != nil {
+		t.Fatal(err)
+	}
+	executor := ManagedOperationExecutor{Directory: dir, Next: durableEffect{filepath.Join(dir, "should-not-run")}, Reconcile: func(ctx context.Context, t port.Task) (string, bool) {
+		return `{"artifactId":4,"state":"DELETED"}`, true
+	}}
+	p := &fakeTaskPort{}
+	if err := executor.Flush(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	if !p.completeCalled || p.failCalled || p.resultReportID != "retirement-report" {
+		t.Fatal("정리 대조 결과 보고 실패")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "should-not-run")); !os.IsNotExist(err) {
+		t.Fatal("정리 명령 재실행")
+	}
+}

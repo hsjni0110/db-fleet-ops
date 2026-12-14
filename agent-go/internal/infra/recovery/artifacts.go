@@ -41,7 +41,7 @@ type manifest struct {
 func hash(data []byte) string { s := sha256.Sum256(data); return hex.EncodeToString(s[:]) }
 func (r Runner) root() string { return filepath.Join(r.BackupDirectory, "recovery") }
 func (r Runner) backupFile(b Backup) ([]byte, error) {
-	root, err := filepath.Abs(r.BackupDirectory)
+	root, err := filepath.EvalSymlinks(r.BackupDirectory)
 	if err != nil {
 		return nil, err
 	}
@@ -172,22 +172,9 @@ func (r Runner) decode(ctx context.Context, m manifest) ([]DecodedLog, error) {
 	return out, nil
 }
 func (r Runner) artifacts(ctx context.Context, req Request) (manifest, error) {
-	var m manifest
 	id, _ := req.Plan["archiveId"].(string)
-	if !regexp.MustCompile(`^archive-[0-9]+$`).MatchString(id) {
-		return m, fmt.Errorf("복구 아카이브 식별자 오류")
-	}
-	data, err := os.ReadFile(filepath.Join(r.root(), id, "manifest.json"))
+	m, err := r.storedArchive(req, id)
 	if err != nil {
-		return m, fmt.Errorf("복구 아카이브 조회 실패")
-	}
-	if json.Unmarshal(data, &m) != nil {
-		return m, fmt.Errorf("복구 아카이브 형식 오류")
-	}
-	if m.Host != req.Host || m.Port != req.Port || m.ID != id || m.DatabaseID != req.DatabaseID || m.DatabaseName != req.DatabaseName || m.Schema != req.Schema || !reflect.DeepEqual(m.Backup, req.Backup) {
-		return m, fmt.Errorf("DB·백업 매핑 변경")
-	}
-	if _, err = r.backupFile(m.Backup); err != nil {
 		return m, err
 	}
 	req.Purpose, _ = req.Plan["purpose"].(string)
@@ -244,4 +231,42 @@ func sourceLogNames(ctx context.Context, db *sql.DB, firstFile, lastFile string)
 		return nil, fmt.Errorf("백업 이후 binlog 누락")
 	}
 	return names, nil
+}
+
+// 저장 근거만 검사하며 원본 서버에 연결하지 않는다.
+func (r Runner) storedArchive(req Request, id string) (manifest, error) {
+	var m manifest
+	if !regexp.MustCompile(`^archive-[0-9]+$`).MatchString(id) {
+		return m, fmt.Errorf("복구 아카이브 식별자 오류")
+	}
+	data, err := os.ReadFile(filepath.Join(r.root(), id, "manifest.json"))
+	if err != nil {
+		return m, fmt.Errorf("복구 아카이브 조회 실패")
+	}
+	if json.Unmarshal(data, &m) != nil {
+		return m, fmt.Errorf("복구 아카이브 형식 오류")
+	}
+	if m.Backup.ArtifactID > 0 {
+		expected, idErr := archiveContentID(m)
+		if idErr != nil || expected != m.ID {
+			return m, fmt.Errorf("불변 아카이브 근거 변경")
+		}
+	}
+	legacyEndpointChanged := req.Backup.ArtifactID == 0 && (m.Host != req.Host || m.Port != req.Port || m.DatabaseName != req.DatabaseName)
+	if legacyEndpointChanged || m.ID != id || m.DatabaseID != req.DatabaseID || m.Schema != req.Schema || !sameBackup(m.Backup, req.Backup) {
+		return m, fmt.Errorf("DB·백업 매핑 변경")
+	}
+	if _, err = r.backupFile(m.Backup); err != nil {
+		return m, err
+	}
+	return m, nil
+}
+
+// 업무 검증 규칙은 복구 요청 시 고정하며 파일 출처와 별도로 비교한다.
+func sameBackup(a, b Backup) bool {
+	if a.ArtifactID > 0 && b.ArtifactID == a.ArtifactID {
+		a.Rules = nil
+		b.Rules = nil
+	}
+	return reflect.DeepEqual(a, b)
 }

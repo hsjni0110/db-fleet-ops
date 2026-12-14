@@ -19,6 +19,7 @@ public class RecoveryBackupSource {
     private final TaskStore tasks;
     private final ObjectMapper json;
     private final RecoveryRules rules;
+    private final com.dbfleetops.backup.application.BackupArtifactService artifacts;
     private final com.dbfleetops.database.infra.ManagedDatabaseRepository databases;
 
     public RecoveryBackupSource(
@@ -27,7 +28,8 @@ public class RecoveryBackupSource {
             TaskStore tasks,
             ObjectMapper json,
             com.dbfleetops.database.infra.ManagedDatabaseRepository databases,
-            RecoveryRules rules) {
+            RecoveryRules rules, com.dbfleetops.backup.application.BackupArtifactService artifacts) {
+        this.artifacts=artifacts;
         this.verifications = verifications;
         this.items = items;
         this.tasks = tasks;
@@ -36,13 +38,27 @@ public class RecoveryBackupSource {
         this.rules = rules;
     }
 
+    void pin(com.fasterxml.jackson.databind.JsonNode backup,String owner) {
+        if(backup.path("artifactId").asLong()>0) artifacts.pin(backup.path("artifactId").asLong(),owner);
+    }
+    void release(com.fasterxml.jackson.databind.JsonNode backup,String owner) {
+        if(backup.path("artifactId").asLong()>0) artifacts.release(backup.path("artifactId").asLong(),owner);
+    }
     /** 저장된 사용자 정의 검증 규칙을 DB의 현재 규칙과 비교합니다. */
     public boolean rulesMatch(Long databaseId, com.fasterxml.jackson.databind.JsonNode saved) {
         return rules.matches(databaseId, saved);
     }
 
     /** 배정된 Agent의 사용 가능한 최신 검증 백업으로 복구용 백업 정보를 구성합니다. 사용할 수 없는 백업은 거부합니다. */
-    public ObjectNode latest(Long databaseId, Long agentId) {
+    public ObjectNode latest(Long databaseId,Long agentId) {return select(databaseId,agentId,null);}
+    public ObjectNode forTime(Long databaseId,Long agentId,String at) {return select(databaseId,agentId,java.time.Instant.parse(at));}
+    private ObjectNode select(Long databaseId,Long agentId,java.time.Instant at) {
+        var stored=at==null?artifacts.recoveryBackup(databaseId,agentId):artifacts.recoveryBackup(databaseId,agentId,at);
+        if(stored!=null) {
+            var combined=stored.withArray("rules");
+            for(var rule:rules.snapshot(databaseId)) combined.add(json.valueToTree(rule));
+            return stored;
+        }
         var current = databases.findById(databaseId).orElseThrow();
         for (var verified :
                 verifications.findByDatabaseIdAndStatusOrderByCreatedAtDesc(
@@ -52,6 +68,7 @@ public class RecoveryBackupSource {
             if (!task.getAgentId().equals(agentId)) continue;
             try {
                 var original = json.readTree(task.getParametersJson());
+                if(original.path("protection").asBoolean()) continue;
                 if (!original.path("host").asText().equals(current.getHost())
                         || original.path("port").asInt() != current.getPort()
                         || !original.path("databaseName")
@@ -68,6 +85,7 @@ public class RecoveryBackupSource {
                                 .put("sourceServerUuid", result.path("sourceServerUuid").asText())
                                 .put("checksum", result.path("checksumSha256").asText())
                                 .put("createdAt", result.path("createdAt").asText());
+                if(result.hasNonNull("serverVersion")) backup.put("serverVersion",result.path("serverVersion").asText());
                 backup.set("position", result.path("binlogPosition"));
                 var validationTask =
                         tasks.findById(verified.getRestoreVerifyTaskId()).orElseThrow();

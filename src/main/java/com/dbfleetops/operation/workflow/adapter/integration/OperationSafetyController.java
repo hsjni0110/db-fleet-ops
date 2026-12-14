@@ -14,8 +14,9 @@ import java.util.List;
 @RequestMapping("/api/v1/jobs/{jobId}/safety")
 public class OperationSafetyController {
     private final EntityManager em;
+    private final com.dbfleetops.backup.application.ArtifactRetentionService retention;
     private final com.dbfleetops.topology.application.InstanceProvisioningService provisioning;
-    public OperationSafetyController(EntityManager em,com.dbfleetops.topology.application.InstanceProvisioningService provisioning) {this.em=em;this.provisioning=provisioning;}
+    public OperationSafetyController(EntityManager em,com.dbfleetops.topology.application.InstanceProvisioningService provisioning,com.dbfleetops.backup.application.ArtifactRetentionService retention) {this.retention=retention;this.em=em;this.provisioning=provisioning;}
     public record TaskView(Long taskId,String status,boolean cancellationRequested,String reason,String errorCode,boolean reservationHeld) {}
     @GetMapping @Transactional(readOnly=true)
     public List<TaskView> view(@PathVariable Long jobId) {
@@ -36,7 +37,7 @@ public class OperationSafetyController {
             if(task.getStatus()==OperationTaskStatus.RUNNING || task.getStatus()==OperationTaskStatus.QUEUED)
                 task.requestCancellation(LocalDateTime.now());
         }
-        if(!active) {job.cancel(LocalDateTime.now());provisioning.cancelBeforeExecution(job,current); }
+        if(!active) {job.cancel(LocalDateTime.now());provisioning.cancelBeforeExecution(job,current);retention.cancelBeforeExecution(job,current); }
         return view(jobId);
     }
     private List<OperationTask> tasks(Long id,boolean lock) {

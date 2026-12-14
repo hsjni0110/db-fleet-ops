@@ -52,6 +52,7 @@ export interface RecoveryPlan {
   }>;
 }
 export interface RecoveryRun {
+  artifactsReleased?: boolean;
   id: number;
   databaseId: number;
   purpose: RecoveryPurpose;
@@ -78,7 +79,7 @@ export interface RecoveryPlanRequest {
   excludedTransactions: string[];
   approvalToken?: string;
 }
-export type RecoveryAction = 'execute' | 'retry' | 'reverify' | 'approve';
+export type RecoveryAction = 'execute' | 'retry' | 'reverify' | 'approve' | 'release-artifacts';
 export interface PreparationOptions {
   signal?: AbortSignal;
   /** 시작 POST 요청과 모든 상태 조회를 포함한 클라이언트의 총 대기 시간입니다. 단위는 밀리초입니다. */

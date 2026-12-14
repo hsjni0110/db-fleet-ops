@@ -35,6 +35,8 @@ const operationalLabels: Record<string, string> = {
   NON_COMPLIANT: "불일치",
   MISSING: "누락",
   INSTANCE_PROVISION: "DB 구축",
+  ARTIFACT_RETIRE: "백업·로그 정리",
+  MYSQL_ARTIFACT_DELETE: "백업·로그 파일 삭제",
   INSTANCE_RETIRE: "DB 컨테이너 정리",
   MYSQL_INSTANCE_PROVISION: "MySQL 구축·검증",
   MYSQL_INSTANCE_RETIRE: "MySQL 컨테이너 정리",

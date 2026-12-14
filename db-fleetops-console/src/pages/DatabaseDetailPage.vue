@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataProtectionPanel from "../components/DataProtectionPanel.vue";
 import InstanceProvisionPanel from "../components/InstanceProvisionPanel.vue";
 import { operationalLabel } from "../labels";
 import { computed, onMounted, onUnmounted, ref } from "vue";
@@ -322,6 +323,7 @@ onMounted(() => {
 <template>
   <section class="page-stack">
     <InstanceProvisionPanel :database-id="databaseId" />
+    <DataProtectionPanel :database-id="databaseId" />
     <el-card shadow="never">
       <template #header>
         <div class="card-header">

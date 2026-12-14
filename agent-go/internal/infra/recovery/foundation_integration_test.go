@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"bytes"
 	"context"
 	"db-fleetops-agent/internal/infra/backup"
 	"db-fleetops-agent/internal/infra/restore"
@@ -9,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +46,11 @@ func TestFoundationRecoveryIntegration(t *testing.T) {
 	dir := t.TempDir()
 	dump, err := backup.NewMySQLDumpRunner(true).Run(ctx, backup.MySQLDumpRequest{Host: name, Port: 3306, Username: "root", DatabaseName: "foundation", BackupDirectory: dir})
 	if err != nil {
-		t.Fatal(err)
+		var stderr bytes.Buffer
+		probe := exec.CommandContext(ctx, "mysqldump", "-h"+name, "-uroot", "--single-transaction", "--routines", "--triggers", "--events", "--set-gtid-purged=OFF", "--source-data=2", "foundation")
+		probe.Stderr = &stderr
+		probe.Run()
+		t.Fatalf("%v; 테스트 덤프 진단: %s", err, stderr.String())
 	}
 	time.Sleep(1100 * time.Millisecond)
 	if _, err = mysql(ctx, name, "foundation", "INSERT INTO stock VALUES(2,20)", nil); err != nil {

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -36,7 +37,15 @@ func (r Runner) restore(ctx context.Context, name string, req Request) (failure 
 		hostID = daemon
 		runtime = &runtimeadapter.Docker{HostID: hostID}
 	}
-	resource, err := runtime.Ensure(ctx, port.InstanceSpec{CommandID: req.CandidateID, HostID: hostID, InstanceID: req.CandidateID, VolumeID: req.CandidateID, ImageDigest: recoveryImage, DatabaseName: req.Schema, NetworkMode: "none", CPU: "1", MemoryBytes: 1 << 30})
+	image := recoveryImage
+	if req.Backup.ServerVersion != "" {
+		if req.Backup.ServerVersion == "8.4.13" {
+			image = runtimeadapter.ManagedImage
+		} else if !strings.HasPrefix(req.Backup.ServerVersion, "8.0.") {
+			return fmt.Errorf("지원하지 않는 백업 버전")
+		}
+	}
+	resource, err := runtime.Ensure(ctx, port.InstanceSpec{CommandID: req.CandidateID, HostID: hostID, InstanceID: req.CandidateID, VolumeID: req.CandidateID, ImageDigest: image, DatabaseName: req.Schema, NetworkMode: "none", CPU: "1", MemoryBytes: 1 << 30})
 	defer func() {
 		if failure != nil && resource.VolumeID != "" {
 			failure = &resourceFailure{cause: failure, hostID: hostID, instanceID: req.CandidateID, resource: resource}
@@ -79,8 +88,9 @@ func (r Runner) replay(ctx context.Context, name string, req Request, m manifest
 	if json.Unmarshal(raw, &spans) != nil {
 		return fmt.Errorf("binlog 범위 오류")
 	}
+	// 스키마 복구본은 원본 복제 멤버가 아니므로 원본 GTID를 실행 이력에 이식하지 않는다.
 	for _, span := range spans {
-		sql, err := exec.CommandContext(ctx, "mysqlbinlog", "--verify-binlog-checksum", "--database="+req.Schema, fmt.Sprintf("--start-position=%d", span.Start), fmt.Sprintf("--stop-position=%d", span.End), filepath.Join(r.root(), m.ID, span.File)).Output()
+		sql, err := exec.CommandContext(ctx, "mysqlbinlog", "--verify-binlog-checksum", "--skip-gtids", "--database="+req.Schema, fmt.Sprintf("--start-position=%d", span.Start), fmt.Sprintf("--stop-position=%d", span.End), filepath.Join(r.root(), m.ID, span.File)).Output()
 		if err != nil {
 			return fmt.Errorf("binlog 재생 SQL 생성 실패")
 		}

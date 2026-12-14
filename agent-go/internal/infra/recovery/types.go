@@ -21,6 +21,8 @@ type Rule struct {
 
 // Backup은 검증된 덤프를 원본 식별 정보, 로그 위치, 테이블 행 수, 검증 규칙과 연결합니다.
 type Backup struct {
+	ArtifactID       int64            `json:"artifactId,omitempty"`
+	ServerVersion    string           `json:"serverVersion,omitempty"`
 	SourceServerUUID string           `json:"sourceServerUuid"`
 	Rules            []Rule           `json:"rules"`
 	JobID            int64            `json:"jobId"`
@@ -34,6 +36,7 @@ type Backup struct {
 
 // Request는 제어 서버의 복구 동작, 원본 인증 정보, 승인된 계획 근거를 담습니다.
 type Request struct {
+	ArchiveID    string         `json:"archiveId,omitempty"`
 	DatabaseID   int64          `json:"databaseId"`
 	DatabaseName string         `json:"databaseName"`
 	Schema       string         `json:"schema"`
@@ -53,6 +56,9 @@ type Request struct {
 
 // Runner는 복구 근거를 수집하고 로컬 파일과 Docker로 격리된 MySQL 복구 후보를 운영합니다.
 type Runner struct {
+	// 프로세스 종료 실험에서 파일 확정 경계를 주입한다. 일반 실행에서는 사용하지 않는다.
+	publicationBarrier func(string)
+
 	BackupDirectory string
 	Runtime         port.InstanceRuntime
 	HostID          string

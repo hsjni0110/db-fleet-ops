@@ -125,3 +125,21 @@ func TestBackupRejectsChangedSourceUUID(t *testing.T) {
 		t.Fatalf("변경된 원본 백업 허용: %v", err)
 	}
 }
+
+func TestProtectionDumpUsesUniqueDurableArtifact(t *testing.T) {
+	// 같은 스키마의 동시 백업이 초 단위 파일명을 덮어쓰는 것을 막는다.
+	dir := t.TempDir()
+	first, err := newDumpFile(dir, "orders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := newDumpFile(dir, "orders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	if first.Name() == second.Name() {
+		t.Fatal("백업 경로 충돌")
+	}
+}

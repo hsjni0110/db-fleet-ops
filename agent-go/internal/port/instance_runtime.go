@@ -22,3 +22,8 @@ type RuntimeInstance struct {
 	RuntimeID, VolumeID, State string
 	Created                    bool
 }
+
+// 검증용 임시 인스턴스의 볼륨 정리는 컨테이너 제거와 별도 명령이다.
+type VolumeRemover interface {
+	RemoveVolume(context.Context, InstanceRef) error
+}

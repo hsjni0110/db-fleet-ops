@@ -22,18 +22,21 @@ type ManagedOperationExecutor struct {
 	Next      TaskDispatcher
 	Runtime   port.InstanceRuntime
 	HostID    string
+	Reconcile func(context.Context, port.Task) (string, bool)
 }
 type commandRecord struct {
-	TaskID          int64
-	Attempt         int
-	Fingerprint     string
-	State           string
-	Result          string
-	ReportID        string
-	Acknowledged    bool
-	CandidateID     string
-	InspectionState string
-	ErrorCode       string
+	TaskType            string
+	ReconcileParameters string
+	TaskID              int64
+	Attempt             int
+	Fingerprint         string
+	State               string
+	Result              string
+	ReportID            string
+	Acknowledged        bool
+	CandidateID         string
+	InspectionState     string
+	ErrorCode           string
 }
 
 var ErrExecutionUnknown = errors.New("실제 실행 종료 미확인 · 자원과 실행 기록 확인 필요")
@@ -99,6 +102,10 @@ func (e *ManagedOperationExecutor) Dispatch(ctx context.Context, t port.Task) (s
 	}
 	candidate, _ := parameters["candidateId"].(string)
 	record = commandRecord{CandidateID: candidate, TaskID: t.TaskID, Attempt: t.ExecutionAttempt, Fingerprint: fingerprint, State: "STARTED", ReportID: reportID}
+	if t.TaskType == "MYSQL_ARTIFACT_DELETE" {
+		record.TaskType = t.TaskType
+		record.ReconcileParameters = string(payload)
+	}
 	if err = writeCommand(path, record); err != nil {
 		return "", err
 	}
@@ -170,6 +177,15 @@ func (e *ManagedOperationExecutor) Flush(ctx context.Context, p port.TaskPort) e
 		}
 		if r.Acknowledged {
 			continue
+		}
+		if r.State != "COMPLETED" && r.TaskType == "MYSQL_ARTIFACT_DELETE" && e.Reconcile != nil {
+			if result, ok := e.Reconcile(ctx, port.Task{TaskID: r.TaskID, TaskType: r.TaskType, ParametersJSON: r.ReconcileParameters, ExecutionAttempt: r.Attempt}); ok {
+				r.State = "COMPLETED"
+				r.Result = result
+				if err = writeCommand(path, r); err != nil {
+					return err
+				}
+			}
 		}
 		if r.State != "COMPLETED" && r.State != "FAILED" {
 			if e.Runtime != nil && r.CandidateID != "" {

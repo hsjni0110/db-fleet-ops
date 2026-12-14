@@ -13,6 +13,7 @@ const TaskTypeMySQLLogicalBackup = "MYSQL_LOGICAL_BACKUP"
 
 // MySQLBackupRequest는 원본 연결 정보와 백업 옵션을 담은 논리 백업 작업 요청 데이터입니다.
 type MySQLBackupRequest struct {
+	Protection         bool   `json:"protection"`
 	ExpectedServerUUID string `json:"expectedServerUuid"`
 	DatabaseName       string `json:"databaseName"`
 	Host               string `json:"host"`
@@ -84,6 +85,7 @@ func (h *MySQLBackupHandler) Handle(
 		h.runner.Run(
 			ctx,
 			backup.MySQLDumpRequest{
+				Protection:         request.Protection,
 				ExpectedServerUUID: request.ExpectedServerUUID,
 				Host:               request.Host,
 				Port:               request.Port,

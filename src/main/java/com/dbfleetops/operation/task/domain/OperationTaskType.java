@@ -1,6 +1,7 @@
 package com.dbfleetops.operation.task.domain;
 
 public enum OperationTaskType {
+    MYSQL_ARTIFACT_DELETE,
     MYSQL_INSTANCE_PROVISION,
     MYSQL_INSTANCE_RETIRE,
     COLLECT_LINUX_STATUS,

@@ -41,14 +41,14 @@ func (r Runner) makePlan(ctx context.Context, req Request, m manifest) (map[stri
 		}
 	}
 	p["archiveId"] = m.ID
-	p["backupSource"] = m.Backup
+	p["backupSource"] = req.Backup
 	p["schema"] = m.Schema
 	p["serverUuid"] = m.ServerUUID
 	// 기술 검증을 업무 승인으로 간주하지 않습니다.
-	for _, rule := range m.Backup.Rules {
+	for _, rule := range req.Backup.Rules {
 		p["expectations"].(map[string]string)["rule:"+rule.Code] = "0"
 	}
-	if req.Purpose == "RESUME_SERVICE" && len(m.Backup.Rules) == 0 {
+	if req.Purpose == "RESUME_SERVICE" && len(req.Backup.Rules) == 0 {
 		p["blockers"] = append(p["blockers"].([]string), "서비스 전환 승인 기준 미등록 · 시점 데이터 조회 가능")
 	}
 	return p, nil

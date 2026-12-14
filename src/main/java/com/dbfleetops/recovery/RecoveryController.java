@@ -24,10 +24,15 @@ public class RecoveryController {
     }
 
     private final RecoveryService service;
+    private final RecoveryArtifactReferences references;
 
-    public RecoveryController(RecoveryService service) {
+    public RecoveryController(RecoveryService service,RecoveryArtifactReferences references) {
+        this.references=references;
         this.service = service;
     }
+
+    @PostMapping("/{id}/release-artifacts") public RecoveryRun release(@PathVariable Long databaseId,@PathVariable Long id){return references.releaseRun(databaseId,id);}
+    @PostMapping("/preparations/{id}/release-artifacts") public void releasePreparation(@PathVariable Long databaseId,@PathVariable Long id){references.releasePreparation(databaseId,id);}
 
     /** 복구 가능 백업과 로그 구간 조회를 대기열에 등록하고 상태 조회용 준비 작업 ID를 반환합니다. */
     @PostMapping("/catalog")

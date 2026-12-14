@@ -59,7 +59,12 @@ public class RestoreVerifyTaskPayloadFactory {
                 profile == null ? null : profile.key(), rules(profile));
 
         try {
-            return objectMapper.writeValueAsString(restoreVerifyTaskPayload);
+            var payload=(com.fasterxml.jackson.databind.node.ObjectNode)objectMapper.valueToTree(restoreVerifyTaskPayload);
+            if(objectMapper.readTree(backupTaskParametersJson).path("protection").asBoolean()) {
+                payload.put("isolated",true).put("candidateId",java.util.UUID.randomUUID().toString());
+                payload.put("serverVersion",objectMapper.readTree(backupTaskResultPayloadJson).path("serverVersion").asText());
+            }
+            return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Failed to serialize restore verify task payload.",
                     exception);

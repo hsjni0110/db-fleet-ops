@@ -6,6 +6,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 
 class RecoveryRunTest {
+    @Test void releasedArtifactCannotBeReusedForAnotherRecovery() {
+        var run=run();run.releaseArtifacts();
+        assertThatThrownBy(run::start).isInstanceOf(IllegalStateException.class);
+    }
     private RecoveryRun run() {
         return new RecoveryRun(3L, "RESUME_SERVICE", "{}", Map.of("technical", "통과", "business", "0", "request:101", "10001", "request:102", "10002"));
     }

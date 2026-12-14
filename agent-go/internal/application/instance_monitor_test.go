@@ -74,14 +74,16 @@ func TestFoundationObservationDuringBackup(t *testing.T) {
 	if err != nil || len(targets) != 1 {
 		t.Fatalf("관측 대상 오류: %v", err)
 	}
-	realDump, err := exec.LookPath("mysqldump")
-	if err != nil {
-		t.Fatal(err)
-	}
 	bin := t.TempDir()
-	script := "#!/bin/sh\nsleep 20\nexec " + realDump + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "mysqldump"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
+	for _, tool := range []string{"mysqldump", "mysqldump80"} {
+		realDump, err := exec.LookPath(tool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		script := "#!/bin/sh\nsleep 20\nexec " + realDump + " \"$@\"\n"
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	parameters, _ := json.Marshal(targets[0])

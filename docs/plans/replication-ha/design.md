@@ -1,6 +1,6 @@
 # FleetOps DB 운영지원 플랫폼 설계 계약
 
-**상태:** Step 00~03 완료 · Step 04~08 구현 전
+**상태:** Step 00~04 완료 · Step 05~08 구현 전
 **근거:** [전체 계획](../../11-Replication-HA-DR-확장-계획.md), [ADR-0012](../../adr/0012-host-agent-docker-platform.md), [ADR-0013](../../adr/0013-platform-operation-contracts.md)
 
 ## 1. 목적·범위·전역 제약
@@ -111,6 +111,8 @@ Job/Task lease 만료만으로 승격/seed/재생/삭제를 재실행하지 않�
 관측과 시간에 민감한 관리 실행을 긴 백업 Task의 동기 대기열에서 분리하되 제한된 worker/연결/CPU 예산을 둔다. 진행 상태와 취소 결과를 API에서 구분한다. 무제한 retry/큐는 두지 않는다.
 
 ## 7. 데이터 보호·복구와 정책 재연결
+
+Step 04 구현은 [ADR-0016](../../adr/0016-data-protection-and-retention.md)과 [실측 결과](04-result.md)를 따른다. 신규 보호 정책은 MySQL 8.4.13의 SCHEMA 범위이며 기존 8.0 수동 백업/PITR 호환은 유지한다. 복제 seed와 GTID 적격성은 Step 05의 별도 계약이다. 현재 확정 경계는 파일·위치와 완전한 거래 시각으로 게시하며, 수집 진행 중 상태는 artifact의 VALIDATED와 수신/확정 좌표로 표시한다.
 
 정기 백업은 단순 interval/보존 정책부터 제공하고 policyId+dueAt으로 중복 기동을 막는다. Binlog는 관리형 소스의 연속 수집 구간과 공백을 기록한다. 외부 DB는 권한/보존 조건이 충족되는 범위만 표시하며 데이터가 없는 구간을 복구 가능하다고 표시하지 않는다. 요청 시 수집한 과거 자료를 연속 보호 정책으로 과장하지 않는다.
 

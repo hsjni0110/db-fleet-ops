@@ -151,6 +151,13 @@ public class BackupWorkflow implements BackupStarter, BackupTaskResults {
     private OperationTask createLogicalBackupTask(Long jobId, DatabaseExecutionTarget database,
             AgentExecutionTarget agent, CredentialReference credential) {
         String parameters = createBackupParameters(jobId, database);
+        if(jobs.findById(jobId).map(job->"{\"protection\":true}".equals(job.getRequestPayload())).orElse(false)) {
+            try {
+                var mapper=new com.fasterxml.jackson.databind.ObjectMapper();
+                var node=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.readTree(parameters);
+                node.put("protection",true);parameters=node.toString();
+            } catch(java.io.IOException e) {throw new IllegalStateException("보호 백업 요청 오류",e);}
+        }
 
         return OperationTask.createForJob(agent.id(), jobId, credential.id(),
                 OperationTaskType.MYSQL_LOGICAL_BACKUP, parameters);

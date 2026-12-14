@@ -31,7 +31,7 @@ func (d *Docker) Ensure(ctx context.Context, s port.InstanceSpec) (port.RuntimeI
 	empty := port.RuntimeInstance{}
 	valid := regexp.MustCompile(`^[a-f0-9-]{36}$`)
 	managed := s.ProfileID == "mysql-8.4.13"
-	profileValid := s.ProfileID == "" && s.ImageDigest == "mysql:8.0-debian" && s.NetworkMode == "none"
+	profileValid := s.ProfileID == "" && (s.ImageDigest == "mysql:8.0-debian" || s.ImageDigest == ManagedImage) && s.NetworkMode == "none"
 	if managed {
 		profileValid = s.ImageDigest == ManagedImage && s.NetworkMode == d.network() && s.RootPassword != "" && s.CPU == "1" && s.MemoryBytes == 1<<30 && regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`).MatchString(s.DatabaseName)
 	}
@@ -66,7 +66,8 @@ func (d *Docker) Ensure(ctx context.Context, s port.InstanceSpec) (port.RuntimeI
 		return d.ensureManaged(ctx, s, name, volume, labels)
 	}
 	args := append([]string{"run", "-d", "--name", name}, labels...)
-	args = append(args, "--label", "db-fleetops.recovery=true", "--network", "none", "--platform", "linux/amd64", "--memory", fmt.Sprint(s.MemoryBytes), "--cpus", s.CPU, "--mount", "type=volume,source="+volume+",target=/var/lib/mysql", "-e", "MYSQL_ALLOW_EMPTY_PASSWORD=yes", "-e", "MYSQL_DATABASE="+s.DatabaseName, s.ImageDigest, "--skip-log-bin")
+	if s.ImageDigest=="mysql:8.0-debian" {args=append(args,"--platform","linux/amd64")}
+    args = append(args, "--label", "db-fleetops.recovery=true", "--network", "none", "--memory", fmt.Sprint(s.MemoryBytes), "--cpus", s.CPU, "--mount", "type=volume,source="+volume+",target=/var/lib/mysql", "-e", "MYSQL_ALLOW_EMPTY_PASSWORD=yes", "-e", "MYSQL_DATABASE="+s.DatabaseName, s.ImageDigest, "--skip-log-bin")
 	out, err := command(ctx, args...)
 	if err != nil {
 		return port.RuntimeInstance{RuntimeID: name, VolumeID: s.VolumeID, State: "REQUIRES_INSPECTION", Created: true}, err
@@ -128,5 +129,34 @@ func (d *Docker) Remove(ctx context.Context, r port.InstanceRef) error {
 		return fmt.Errorf("실행 중 자원 제거 금지")
 	}
 	_, err = command(ctx, "rm", v.RuntimeID)
+	return err
+}
+
+// 생성 명령·호스트·볼륨의 중앙 식별을 대조하고 참조 컨테이너가 없어야 삭제한다.
+func (d *Docker) RemoveVolume(ctx context.Context, r port.InstanceRef) error {
+	if r.HostID != d.HostID || r.InstanceID == "" || r.VolumeID == "" || r.CommandID == "" {
+		return fmt.Errorf("볼륨 소유 근거 필수")
+	}
+	name := "fleetops-volume-" + r.VolumeID
+	raw, err := command(ctx, "volume", "inspect", name)
+	if err != nil {
+		return err
+	}
+	var rows []struct{ Labels map[string]string }
+	if json.Unmarshal(raw, &rows) != nil || len(rows) != 1 {
+		return fmt.Errorf("볼륨 조회 오류")
+	}
+	labels := rows[0].Labels
+	if labels["db-fleetops.host-id"] != r.HostID || labels["db-fleetops.instance-id"] != r.InstanceID || labels["db-fleetops.volume-id"] != r.VolumeID || labels["db-fleetops.command-id"] != r.CommandID {
+		return fmt.Errorf("외부 볼륨 삭제 금지")
+	}
+	refs, err := command(ctx, "ps", "-a", "--filter", "volume="+name, "--format", "{{.ID}}")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(refs)) != "" {
+		return fmt.Errorf("참조 중 볼륨 삭제 금지")
+	}
+	_, err = command(ctx, "volume", "rm", name)
 	return err
 }

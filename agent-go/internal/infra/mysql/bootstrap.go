@@ -118,6 +118,7 @@ func (b *Bootstrap) initialize(ctx context.Context, container string, r Provisio
 	schema := "`" + strings.ReplaceAll(r.DatabaseName, "_", `\_`) + "`"
 	query := "SET SESSION sql_mode='NO_BACKSLASH_ESCAPES'; CREATE USER 'fleetops_admin'@'%' IDENTIFIED BY " + literal(r.Password) + "; " +
 		"GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, RELOAD, PROCESS, REPLICATION CLIENT, REPLICATION SLAVE ON *.* TO 'fleetops_admin'@'%'; " +
+		"GRANT EVENT, TRIGGER, SHOW VIEW ON " + schema + ".* TO 'fleetops_admin'@'%'; " +
 		"GRANT SYSTEM_VARIABLES_ADMIN, SESSION_VARIABLES_ADMIN, BACKUP_ADMIN ON *.* TO 'fleetops_admin'@'%'; " +
 		"CREATE USER " + literal(r.ServiceUsername) + "@'%' IDENTIFIED BY " + literal(r.ServicePassword) + "; " +
 		"GRANT SELECT, INSERT, UPDATE, DELETE ON " + schema + ".* TO " + literal(r.ServiceUsername) + "@'%';"

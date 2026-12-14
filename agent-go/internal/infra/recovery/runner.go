@@ -22,12 +22,20 @@ func (r Runner) Execute(ctx context.Context, req Request) (map[string]any, error
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	if req.Action == "catalog" || req.Action == "plan" {
-		m, err := r.capture(ctx, req)
+		var m manifest
+		var err error
+		if req.ArchiveID != "" {
+			m, err = r.storedArchive(req, req.ArchiveID)
+		} else {
+			m, err = r.capture(ctx, req)
+		}
 		if err != nil {
 			return nil, err
 		}
 		if req.Action == "catalog" {
-			defer os.RemoveAll(filepath.Join(r.root(), m.ID))
+			if req.ArchiveID == "" {
+				defer os.RemoveAll(filepath.Join(r.root(), m.ID))
+			}
 			if _, err = r.decode(ctx, m); err != nil {
 				return nil, err
 			}

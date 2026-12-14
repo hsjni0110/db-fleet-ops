@@ -88,6 +88,11 @@ class FoundationAcceptanceTest {
                 }
                 String provisioningMigration=Files.readString(Path.of("docs/migrations/003-instance-provisioning.sql"));
                 for(String command:provisioningMigration.split(";")) if(!command.isBlank()) s.execute(command);
+                s.execute("CREATE TABLE recovery_run(id BIGINT PRIMARY KEY)");
+                s.execute("INSERT INTO recovery_run VALUES(101)");
+                String protectionMigration=Files.readString(Path.of("docs/migrations/004-data-protection.sql"));
+                for(String command:protectionMigration.split(";")) if(!command.isBlank()) s.execute(command);
+                try(var r=s.executeQuery("SELECT artifacts_released FROM recovery_run WHERE id=101")){assertThat(r.next()).isTrue();assertThat(r.getBoolean(1)).isFalse();}
                 try(var r=s.executeQuery("SELECT d.id,d.host,d.instance_id,h.id FROM managed_database d JOIN preserved_history h ON d.id=h.database_id")) {
                     assertThat(r.next()).isTrue();
                     assertThat(r.getLong(1)).isEqualTo(71);

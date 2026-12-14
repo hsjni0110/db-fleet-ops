@@ -27,6 +27,7 @@ type TaskDispatcher interface {
 // AgentService는 등록, 하트비트, 작업 임대, 실행, 결과 보고를 조정합니다.
 type AgentService struct {
 	Monitor              *InstanceMonitor
+	ProtectionLoop       func(context.Context)
 	registrationPort     port.RegistrationPort
 	heartbeatPort        port.HeartbeatPort
 	taskPort             port.TaskPort
@@ -359,6 +360,11 @@ func (s *AgentService) Run(
 	heartbeatContext, stopHeartbeat := context.WithCancel(ctx)
 	defer stopHeartbeat()
 	go s.runHeartbeatLoop(heartbeatContext, heartbeatInterval)
+	if s.ProtectionLoop != nil {
+		done := make(chan struct{})
+		go func() { defer close(done); s.ProtectionLoop(heartbeatContext) }()
+		defer func() { stopHeartbeat(); <-done }()
+	}
 	if s.Monitor != nil {
 		done := make(chan struct{})
 		go func() { defer close(done); s.Monitor.Run(heartbeatContext) }()

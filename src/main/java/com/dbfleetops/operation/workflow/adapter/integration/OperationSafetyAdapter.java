@@ -24,8 +24,9 @@ public class OperationSafetyAdapter implements OperationSafety {
     private final EntityManager em;
     private final TopologyService topology;
     private final com.dbfleetops.topology.application.InstanceProvisioningService provisioning;
+    private final com.dbfleetops.backup.application.ArtifactRetentionService retention;
     private final OperationGuard guard = new OperationGuard();
-    public OperationSafetyAdapter(EntityManager em, TopologyService topology, com.dbfleetops.topology.application.InstanceProvisioningService provisioning) { this.em=em; this.topology=topology; this.provisioning=provisioning; }
+    public OperationSafetyAdapter(EntityManager em, TopologyService topology, com.dbfleetops.topology.application.InstanceProvisioningService provisioning,com.dbfleetops.backup.application.ArtifactRetentionService retention) { this.retention=retention; this.em=em; this.topology=topology; this.provisioning=provisioning; }
 
     public void captureTarget(OperationTask task) {
         if(task.getTaskType()==OperationTaskType.COLLECT_LINUX_STATUS || task.getOperationJobId()==null) return;
@@ -42,6 +43,7 @@ public class OperationSafetyAdapter implements OperationSafety {
         if (job==null || job.isCancellationRequested() || job.getStatus()!=com.dbfleetops.operation.job.domain.JobStatus.RUNNING)
             return "실행 중인 Job에 연결된 명령만 허용합니다.";
         var type=task.getTaskType();
+        if(type==OperationTaskType.MYSQL_ARTIFACT_DELETE) return retention.admit(task,job);
         if(type==OperationTaskType.MYSQL_INSTANCE_PROVISION || type==OperationTaskType.MYSQL_INSTANCE_RETIRE) return provisioning.admit(task,job);
         boolean backup=type==OperationTaskType.MYSQL_LOGICAL_BACKUP || type==OperationTaskType.MYSQL_RESTORE_VERIFY;
         if(backup != (job.getJobType()==com.dbfleetops.operation.job.domain.JobType.BACKUP)
@@ -53,7 +55,8 @@ public class OperationSafetyAdapter implements OperationSafety {
             if(!(node instanceof com.fasterxml.jackson.databind.node.ObjectNode object)) return "Task 입력은 JSON 객체여야 합니다.";
             parameters=object;
         } catch(Exception invalid) { return "Task JSON 형식이 올바르지 않습니다."; }
-        boolean isolated=type==OperationTaskType.MYSQL_RECOVERY_RESTORE || type==OperationTaskType.MYSQL_RECOVERY_REPLAY
+        boolean archivedPreparation=(type==OperationTaskType.MYSQL_RECOVERY_PLAN || type==OperationTaskType.MYSQL_RECOVERY_CATALOG) && parameters.path("archiveId").asText().matches("archive-[0-9]+");
+        boolean isolated=(type==OperationTaskType.MYSQL_RESTORE_VERIFY && parameters.path("isolated").asBoolean()) || type==OperationTaskType.MYSQL_RECOVERY_RESTORE || type==OperationTaskType.MYSQL_RECOVERY_REPLAY
                 || type==OperationTaskType.MYSQL_RECOVERY_VERIFY;
         if(isolated && parameters.path("candidateId").asText().isBlank()) return "복구 대상 식별자가 없습니다.";
         var boundDatabase=em.find(ManagedDatabase.class,job.getTargetDatabaseId(),LockModeType.PESSIMISTIC_WRITE);
@@ -73,9 +76,9 @@ public class OperationSafetyAdapter implements OperationSafety {
             case MYSQL_RESTORE_VERIFY, MYSQL_RECOVERY_RESTORE, MYSQL_RECOVERY_REPLAY -> Kind.RESTORE;
             default -> Kind.DIAGNOSE;
         };
-        Resources request=type==OperationTaskType.MYSQL_RECOVERY_RESTORE
+        Resources request=(type==OperationTaskType.MYSQL_RECOVERY_RESTORE || (type==OperationTaskType.MYSQL_RESTORE_VERIFY && isolated))
                 ? new Resources(1,1073741824L,10737418240L) : Resources.NONE;
-        String blocked=admit("task-"+task.getId(),job,task.getAgentId(),kind,request,task.getCreatedAt(),isolated?parameters.path("candidateId").asText():null);
+        String blocked=admit("task-"+task.getId(),job,task.getAgentId(),kind,request,task.getCreatedAt(),isolated?parameters.path("candidateId").asText():archivedPreparation?"artifact-"+parameters.path("backup").path("artifactId").asLong():null);
         if(blocked==null && backup) {
             var db=em.find(ManagedDatabase.class,job.getTargetDatabaseId());
             var instance=db.getInstanceId()==null?null:em.find(com.dbfleetops.topology.domain.DatabaseInstance.class,db.getInstanceId());

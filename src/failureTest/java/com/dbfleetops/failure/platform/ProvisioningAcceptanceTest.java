@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.*;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ProvisioningAcceptanceTest {
+    String platformProfile="worker";
     Network network;
     org.testcontainers.mysql.MySQLContainer metadata;
     GenericContainer<?> api,agent;
@@ -29,7 +30,9 @@ class ProvisioningAcceptanceTest {
         api=new GenericContainer<>("eclipse-temurin:21-jre");
         api.withNetwork(network).withNetworkAliases("fleetops-api").withExposedPorts(8080)
             .withCopyFileToContainer(MountableFile.forHostPath("build/libs/db-fleetops-0.0.1-SNAPSHOT.jar"),"/app.jar")
-            .withEnv("SPRING_PROFILES_ACTIVE","worker")
+            .withEnv("SPRING_PROFILES_ACTIVE",platformProfile)
+            .withEnv("DB_FLEETOPS_WORKER_ENABLED","true")
+            .withEnv("DB_FLEETOPS_BACKUP_POLICY_POLL_MS","1000")
             .withEnv("DB_FLEETOPS_CREDENTIAL_ENCRYPTION_KEY","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
             .withEnv("DB_FLEETOPS_DATASOURCE_URL","jdbc:mysql://metadata:3306/"+metadata.getDatabaseName()+"?allowPublicKeyRetrieval=true&useSSL=false")
             .withEnv("DB_FLEETOPS_DATASOURCE_DRIVER","com.mysql.cj.jdbc.Driver")
@@ -122,7 +125,7 @@ class ProvisioningAcceptanceTest {
     }
     @AfterAll void stopPlatform() throws Exception {
         if(api!=null&&api.isRunning()){Files.createDirectories(Path.of("build/reports/platform"));Files.writeString(Path.of("build/reports/platform/provisioning-api.log"),api.getLogs());}
-        if(agent!=null&&agent.isRunning()){Files.writeString(Path.of("build/reports/platform/provisioning-agent.log"),agent.getLogs());for(String id:resources){agent.execInContainer("docker","rm","-f","fleetops-db-"+id);agent.execInContainer("docker","volume","rm","fleetops-volume-"+id);}agent.close();}
+        if(agent!=null&&agent.isRunning()){Files.writeString(Path.of("build/reports/platform/provisioning-agent.log"),agent.getLogs());for(String id:resources){agent.execInContainer("docker","rm","-f","fleetops-db-"+id);agent.execInContainer("docker","rm","-f","fleetops-recovery-"+id);agent.execInContainer("docker","volume","rm","fleetops-volume-"+id);}agent.close();}
         if(api!=null)api.close();if(metadata!=null)metadata.close();if(network!=null)network.close();
     }
 }

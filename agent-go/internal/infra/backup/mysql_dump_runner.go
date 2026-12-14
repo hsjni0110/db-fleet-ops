@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,6 +22,8 @@ const (
 
 // MySQLDumpRequest는 원본 연결과 덤프 저장 위치를 지정하며, Compression은 현재 적용하지 않습니다.
 type MySQLDumpRequest struct {
+	Protection bool
+
 	ExpectedServerUUID string
 	Host               string
 	Port               int
@@ -35,6 +36,9 @@ type MySQLDumpRequest struct {
 
 // MySQLDumpResult는 저장된 덤프와 체크섬을 나타내며, 수집을 활성화한 경우 원본 식별 정보와 로그 위치를 포함합니다.
 type MySQLDumpResult struct {
+	ServerVersion string `json:"serverVersion,omitempty"`
+	SourceBound   bool   `json:"sourceBound"`
+
 	Scope            string          `json:"scope"`
 	SourceServerUUID string          `json:"sourceServerUuid,omitempty"`
 	Status           string          `json:"status"`
@@ -101,15 +105,6 @@ func (r *MySQLDumpRunner) Run(
 		return MySQLDumpResult{}, err
 	}
 
-	timestamp :=
-		time.Now().Format("20060102-150405")
-
-	backupFile :=
-		filepath.Join(
-			request.BackupDirectory,
-			sanitizeFileName(request.DatabaseName)+"-"+timestamp+".sql",
-		)
-
 	defaultsFile, err :=
 		createDefaultsFile(request)
 
@@ -134,14 +129,30 @@ func (r *MySQLDumpRunner) Run(
 		return MySQLDumpResult{}, fmt.Errorf("백업 원본 UUID가 관측 대상과 다릅니다")
 	}
 
+	versionRaw, versionErr := exec.CommandContext(ctx, "mysql", "--defaults-extra-file="+defaultsFile, "--batch", "--skip-column-names", "-e", "SELECT VERSION()").Output()
+	version := ""
+	if versionErr == nil {
+		version = strings.TrimSpace(string(versionRaw))
+	}
+	if request.Protection && version != "8.4.13" {
+		return MySQLDumpResult{}, fmt.Errorf("보호 백업은 검증된 MySQL 8.4.13 프로필만 지원합니다")
+	}
+	dumpCommand := "mysqldump"
+	if strings.HasPrefix(version, "8.0.") {
+		if _, lookupErr := exec.LookPath("mysqldump80"); lookupErr != nil {
+			return MySQLDumpResult{}, fmt.Errorf("MySQL 8.0 호환 덤프 도구가 없습니다")
+		}
+		dumpCommand = "mysqldump80"
+	}
 	outputFile, err :=
-		os.Create(backupFile)
+		newDumpFile(request.BackupDirectory, request.DatabaseName)
 
 	if err != nil {
 		return MySQLDumpResult{}, err
 	}
 
 	defer outputFile.Close()
+	backupFile := outputFile.Name()
 
 	args := []string{
 		"--defaults-extra-file=" + defaultsFile,
@@ -152,10 +163,17 @@ func (r *MySQLDumpRunner) Run(
 		"--events",
 		"--set-gtid-purged=OFF",
 	}
-	if r.captureBinlogPosition {
+	if request.Protection {
+		if request.ExpectedServerUUID == "" {
+			return MySQLDumpResult{}, fmt.Errorf("보호 백업에는 관측된 출처 UUID가 필요합니다")
+		}
+		// 덤프 세션 자체에서 출처를 검사한다. DNS/Proxy가 달라져도 다른 서버의 덤프는 실패한다.
+		args = append(args, "--init-command=SET SESSION sql_mode=IF(@@server_uuid='"+serverUUID+"' AND VERSION()='8.4.13',@@sql_mode,'FLEETOPS_SOURCE_MISMATCH')")
+	}
+	if r.captureBinlogPosition || request.Protection {
 		args = append(args, "--source-data=2")
 	}
-	command := exec.CommandContext(ctx, "mysqldump", append(args, request.DatabaseName)...)
+	command := exec.CommandContext(ctx, dumpCommand, append(args, request.DatabaseName)...)
 
 	command.Stdout = outputFile
 
@@ -172,13 +190,25 @@ func (r *MySQLDumpRunner) Run(
 	}
 
 	var position *BinlogPosition
-	if r.captureBinlogPosition {
+	if r.captureBinlogPosition || request.Protection {
 		position, err = readBinlogPosition(backupFile)
 		if err != nil {
 			return MySQLDumpResult{}, err
 		}
 	}
 
+	if err = outputFile.Sync(); err != nil {
+		return MySQLDumpResult{}, err
+	}
+	directory, e := os.Open(request.BackupDirectory)
+	if e != nil {
+		return MySQLDumpResult{}, e
+	}
+	e = directory.Sync()
+	directory.Close()
+	if e != nil {
+		return MySQLDumpResult{}, e
+	}
 	verificationResult, err :=
 		VerifyBackupOrError(
 			ctx,
@@ -190,6 +220,8 @@ func (r *MySQLDumpRunner) Run(
 	}
 
 	return MySQLDumpResult{
+		ServerVersion:    version,
+		SourceBound:      request.Protection,
 		Scope:            "SCHEMA",
 		Status:           "VERIFIED",
 		SourceServerUUID: serverUUID,

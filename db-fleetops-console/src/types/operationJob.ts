@@ -1,6 +1,7 @@
 export type OperationJobType =
   | "INSTANCE_PROVISION"
   | "INSTANCE_RETIRE"
+  | "ARTIFACT_RETIRE"
   | "BACKUP"
   | "RECOVERY"
   | "CONFIGURATION_CHECK"
@@ -18,6 +19,7 @@ export type OperationJobStatus =
 export type OperationTaskType =
   | "MYSQL_INSTANCE_PROVISION"
   | "MYSQL_INSTANCE_RETIRE"
+  | "MYSQL_ARTIFACT_DELETE"
   | "COLLECT_LINUX_STATUS"
   | "MYSQL_LOGICAL_BACKUP"
   | "MYSQL_RESTORE_VERIFY"

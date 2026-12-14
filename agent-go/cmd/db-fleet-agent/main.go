@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	agentmysql "db-fleetops-agent/internal/infra/mysql"
+	"db-fleetops-agent/internal/infra/recovery"
 	runtimeadapter "db-fleetops-agent/internal/infra/runtime"
 	"log"
 	"os"
@@ -51,6 +52,8 @@ func main() {
 
 	bootstrapHandler := &agentmysql.Bootstrap{}
 	recoveryHandler := task.NewMySQLRecoveryHandler(cfg.BackupDirectory)
+	verifyHandler := task.NewMySQLRestoreVerifyHandler()
+	retirementHandler := &task.ArtifactRetirementHandler{}
 	dispatcher :=
 		task.NewDispatcher(
 			[]task.Handler{
@@ -61,7 +64,8 @@ func main() {
 					cfg.BackupDirectory,
 					cfg.BackupCaptureBinlogPosition,
 				),
-				task.NewMySQLRestoreVerifyHandler(),
+				verifyHandler,
+				retirementHandler,
 				recoveryHandler,
 				bootstrapHandler,
 			},
@@ -102,8 +106,15 @@ func main() {
 	managedExecutor.Runtime = runtime
 	managedExecutor.HostID = hostID
 	recoveryHandler.ConfigureRuntime(cfg.BackupDirectory, runtime, hostID)
+	verifyHandler.ConfigureIsolation(cfg.BackupDirectory, runtime, hostID)
+	retirementHandler.Runner = recovery.Runner{BackupDirectory: cfg.BackupDirectory, HostID: hostID}
+	managedExecutor.Reconcile = retirementHandler.Reconcile
 	log.Printf("managed_host_ready hostId=%s", hostID)
 	service.Monitor = &application.InstanceMonitor{Source: controlPlaneClient, Probe: agentmysql.InstanceProbe{}, Interval: 5 * time.Second, Timeout: 3 * time.Second}
+	service.ProtectionLoop = func(ctx context.Context) {
+		collector := recovery.Runner{BackupDirectory: cfg.BackupDirectory, Runtime: runtime, HostID: hostID}
+		collector.CollectLoop(ctx, controlPlaneClient.ProtectionTargets, controlPlaneClient.ReportProtection)
+	}
 	log.Print("agent_runtime_started")
 
 	if err := service.Run(

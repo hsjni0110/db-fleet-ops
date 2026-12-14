@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElMessageBox } from 'element-plus';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import RecoveryRuleEditor from '../components/RecoveryRuleEditor.vue';
@@ -85,6 +86,10 @@ async function invoke(command: RecoveryAction) {
     if (!disposed) run.value = result;
   });
 }
+async function releaseArtifacts() {
+  try { await ElMessageBox.confirm('백업 참조를 해제하면 이 계획으로 재복구·재검증할 수 없습니다. 복구본과 결과 이력은 유지합니다.', '복구 참조 해제', {confirmButtonText:'참조 해제',cancelButtonText:'취소',type:'warning'}); } catch { return; }
+  await invoke('release-artifacts');
+}
 function toggleExclusion(id:string) { excluded.value=excluded.value.includes(id)?excluded.value.filter(v=>v!==id):[...excluded.value,id];confirmed.value=false; }
 function revise() {
   const prior=visiblePlan.value;
@@ -164,7 +169,7 @@ onUnmounted(() => {
         <p v-if="!catalog" role="status">백업 및 복구 가능 구간 조회 중</p>
         <div v-if="catalog?.available" class="backup-summary">
           <strong>{{catalog.backup?.label}} ({{catalog.backup?.verification}})</strong>
-          <p>복구 가능 구간: {{time(catalog.rangeFrom)}} ~ {{time(catalog.rangeTo)}}</p>
+          <p>최근 백업의 복구 가능 구간: {{time(catalog.rangeFrom)}} ~ {{time(catalog.rangeTo)}}</p>
 
         </div>
         <el-alert v-else-if="catalog" type="warning" :title="catalog.message.replaceAll(' · ', '. ')" :closable="false" show-icon/>
@@ -224,7 +229,9 @@ onUnmounted(() => {
         <div v-for="rule in visiblePlan.backupSource.rules" :key="rule.code"><strong>{{rule.name}}</strong><pre class="rule-sql">{{rule.query}}</pre></div>
       </details>
       <p v-for="result in run.results.filter(r=>r.status==='ERROR')" :key="result.checkKey">{{result.label}}: {{result.message.replaceAll(' · ', '. ')}}</p>
-      <div class="recovery-actions">
+      <p v-if="run.artifactsReleased">백업 참조 해제 완료 · 다시 실행하려면 새 계획이 필요합니다.</p>
+      <el-button v-if="!running && !run.artifactsReleased" :loading="busy" @click="releaseArtifacts">백업 참조 해제</el-button>
+      <div v-if="!run.artifactsReleased" class="recovery-actions">
         <RouterLink v-if="run.status==='CHECK_ERROR'" :to="{path:`/jobs/recovery/${db}`,query:{run:run.id,edit:'1'}}" class="el-button">검증 규칙 수정</RouterLink>
         <template v-if="verificationOnly">
           <el-button v-if="run.status==='CHECK_ERROR'" type="primary" :loading="busy" @click="invoke('reverify')">재검증</el-button>

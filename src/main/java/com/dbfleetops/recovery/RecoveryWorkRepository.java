@@ -14,5 +14,6 @@ public interface RecoveryWorkRepository extends JpaRepository<RecoveryWork, Long
 
     Optional<RecoveryWork> findByJobId(Long jobId);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     Optional<RecoveryWork> findByToken(String token);
 }
