@@ -22,10 +22,17 @@ func (d *Docker) network() string {
 func (d *Docker) ensureManaged(ctx context.Context, s port.InstanceSpec, name, volume string, labels []string) (port.RuntimeInstance, error) {
 	result := port.RuntimeInstance{RuntimeID: name, VolumeID: s.VolumeID, State: "REQUIRES_INSPECTION", Created: true}
 	args := append([]string{"create", "--name", name}, labels...)
+	serverID := s.ServerID
+	if serverID == 0 {
+		serverID = 1
+	}
+	if !s.InternalOnly {
+		args = append(args, "--publish", "127.0.0.1::3306")
+	}
 	args = append(args, "--network", d.network(), "--restart=no", "--memory", fmt.Sprint(s.MemoryBytes), "--cpus", s.CPU,
-		"--publish", "127.0.0.1::3306", "--mount", "type=volume,source="+volume+",target=/var/lib/mysql",
+		"--mount", "type=volume,source="+volume+",target=/var/lib/mysql",
 		"-e", "MYSQL_ROOT_PASSWORD_FILE=/run/fleetops-root", "-e", "MYSQL_DATABASE="+s.DatabaseName, s.ImageDigest,
-		"--server-id=1", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--log-bin=mysql-bin", "--binlog-format=ROW", "--sync-binlog=1", "--innodb-flush-log-at-trx-commit=1")
+		fmt.Sprintf("--server-id=%d", serverID), "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--log-bin=mysql-bin", "--binlog-format=ROW", "--sync-binlog=1", "--innodb-flush-log-at-trx-commit=1")
 	out, err := command(ctx, args...)
 	if err != nil {
 		return result, err
@@ -50,6 +57,10 @@ func (d *Docker) ensureManaged(ctx context.Context, s port.InstanceSpec, name, v
 	}
 	if _, err = command(ctx, "start", result.RuntimeID); err != nil {
 		return result, err
+	}
+	if s.InternalOnly {
+		result.State = "running"
+		return result, nil
 	}
 	out, err = command(ctx, "port", result.RuntimeID, "3306/tcp")
 	if err != nil {

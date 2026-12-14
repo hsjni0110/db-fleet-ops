@@ -25,11 +25,14 @@ public class OperationSafetyController {
     private final EntityManager em;
     private final ArtifactRetentionService retention;
     private final InstanceProvisioningService provisioning;
+    private final com.dbfleetops.replication.application.ReplicaOperationService replicas;
 
     public OperationSafetyController(
             EntityManager em,
             InstanceProvisioningService provisioning,
-            ArtifactRetentionService retention) {
+            ArtifactRetentionService retention,
+            com.dbfleetops.replication.application.ReplicaOperationService replicas) {
+        this.replicas = replicas;
         this.retention = retention;
         this.em = em;
         this.provisioning = provisioning;
@@ -88,6 +91,7 @@ public class OperationSafetyController {
             job.cancel(LocalDateTime.now());
             provisioning.cancelBeforeExecution(job, current);
             retention.cancelBeforeExecution(job, current);
+            replicas.cancelBeforeExecution(job, current);
         }
         return view(jobId);
     }

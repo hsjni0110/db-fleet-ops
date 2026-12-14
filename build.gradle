@@ -145,12 +145,19 @@ tasks.register('provisioningGoTests', Exec) {
     environment 'CGO_ENABLED', '0'
     commandLine 'go', 'test', '-c', '-o', '../build/provisioning.test', './internal/infra/mysql'
 }
+tasks.register('replicationGoTests', Exec) {
+    workingDir 'agent-go'
+    environment 'GOOS', 'linux'
+    environment 'GOARCH', 'amd64'
+    environment 'CGO_ENABLED', '0'
+    commandLine 'go', 'test', '-c', '-o', '../build/replication.test', './internal/infra/replication'
+}
 tasks.register('foundationAgentImage', Exec) {
     commandLine 'docker', 'build', '--platform', 'linux/amd64', '-t', 'fleetops-foundation-agent:step01', '-f', 'agent-go/Dockerfile', 'agent-go'
 }
 tasks.register('platformAcceptanceTest', Test) {
     group = 'verification'
-    dependsOn tasks.named('bootJar'), tasks.named('provisioningGoTests'), tasks.named('foundationGoTests'), tasks.named('foundationMonitorTests'), tasks.named('foundationAgentImage')
+    dependsOn tasks.named('bootJar'), tasks.named('replicationGoTests'), tasks.named('provisioningGoTests'), tasks.named('foundationGoTests'), tasks.named('foundationMonitorTests'), tasks.named('foundationAgentImage')
     testClassesDirs = sourceSets.failureTest.output.classesDirs
     classpath = sourceSets.failureTest.runtimeClasspath
     useJUnitPlatform { includeTags 'platform-acceptance' }

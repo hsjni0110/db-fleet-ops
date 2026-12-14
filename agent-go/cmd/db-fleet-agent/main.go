@@ -4,6 +4,8 @@ import (
 	"context"
 	agentmysql "db-fleetops-agent/internal/infra/mysql"
 	"db-fleetops-agent/internal/infra/recovery"
+	"db-fleetops-agent/internal/infra/replication"
+	"db-fleetops-agent/internal/infra/routing"
 	runtimeadapter "db-fleetops-agent/internal/infra/runtime"
 	"log"
 	"os"
@@ -16,6 +18,7 @@ import (
 	agenthttp "db-fleetops-agent/internal/infra/http"
 	agentlinux "db-fleetops-agent/internal/infra/linux"
 	agentstate "db-fleetops-agent/internal/infra/state"
+	"db-fleetops-agent/internal/port"
 	"db-fleetops-agent/internal/task"
 )
 
@@ -51,6 +54,7 @@ func main() {
 		agentlinux.NewLinuxStatusCollector()
 
 	bootstrapHandler := &agentmysql.Bootstrap{}
+	replicaHandler := &replication.Handler{}
 	recoveryHandler := task.NewMySQLRecoveryHandler(cfg.BackupDirectory)
 	verifyHandler := task.NewMySQLRestoreVerifyHandler()
 	retirementHandler := &task.ArtifactRetirementHandler{}
@@ -68,6 +72,7 @@ func main() {
 				retirementHandler,
 				recoveryHandler,
 				bootstrapHandler,
+				replicaHandler,
 			},
 		)
 
@@ -103,6 +108,12 @@ func main() {
 	bootstrapHandler.Runtime = runtime
 	bootstrapHandler.HostID = hostID
 	bootstrapHandler.Network = os.Getenv("MANAGED_DOCKER_NETWORK")
+	replicaHandler.Builder = replication.SeedBuilder{Runtime: runtime, HostID: hostID, Network: os.Getenv("MANAGED_DOCKER_NETWORK"), Directory: cfg.BackupDirectory}
+	if replicaHandler.Builder.Network == "" {
+		replicaHandler.Builder.Network = "fleetops-managed"
+	}
+	router := &routing.HAProxy{HostID: hostID, Network: replicaHandler.Builder.Network}
+	replicaHandler.Router = router
 	managedExecutor.Runtime = runtime
 	managedExecutor.HostID = hostID
 	recoveryHandler.ConfigureRuntime(cfg.BackupDirectory, runtime, hostID)
@@ -111,6 +122,15 @@ func main() {
 	managedExecutor.Reconcile = retirementHandler.Reconcile
 	log.Printf("managed_host_ready hostId=%s", hostID)
 	service.Monitor = &application.InstanceMonitor{Source: controlPlaneClient, Probe: agentmysql.InstanceProbe{}, Interval: 5 * time.Second, Timeout: 3 * time.Second}
+	service.ReplicationMonitor = &application.ReplicationMonitor{
+		Targets:       controlPlaneClient.ReplicationTargets,
+		Report:        controlPlaneClient.ReportReplication,
+		Apply:         router.Apply,
+		RoutingReport: controlPlaneClient.ReportRouting,
+		Probe: func(ctx context.Context, target port.ReplicationTarget) port.ReplicationObservation {
+			return replication.Probe(ctx, target.SourceInstanceID, target.InstanceID, target.Username, target.Password)
+		},
+	}
 	service.ProtectionLoop = func(ctx context.Context) {
 		collector := recovery.Runner{BackupDirectory: cfg.BackupDirectory, Runtime: runtime, HostID: hostID}
 		collector.CollectLoop(ctx, controlPlaneClient.ProtectionTargets, controlPlaneClient.ReportProtection)

@@ -13,5 +13,11 @@ public interface CredentialReader {
     /** 암호화되어 저장된 비밀번호를 Task 실행에 사용할 수 있도록 복호화합니다. */
     ResolvedTaskCredential resolve(Long credentialId);
 
-    default ResolvedTaskCredential provisioningServiceCredential(Long databaseId) { return null; }
+    default ResolvedTaskCredential replicaReadCredential(Long databaseId) {
+        return null;
+    }
+
+    default ResolvedTaskCredential provisioningServiceCredential(Long databaseId) {
+        return null;
+    }
 }

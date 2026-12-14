@@ -44,13 +44,16 @@ public class OperationSafetyAdapter implements OperationSafety {
     private final TopologyService topology;
     private final InstanceProvisioningService provisioning;
     private final ArtifactRetentionService retention;
+    private final com.dbfleetops.replication.application.ReplicaOperationService replicas;
     private final OperationGuard guard = new OperationGuard();
 
     public OperationSafetyAdapter(
             EntityManager em,
             TopologyService topology,
             InstanceProvisioningService provisioning,
-            ArtifactRetentionService retention) {
+            ArtifactRetentionService retention,
+            com.dbfleetops.replication.application.ReplicaOperationService replicas) {
+        this.replicas = replicas;
         this.retention = retention;
         this.em = em;
         this.topology = topology;
@@ -77,6 +80,8 @@ public class OperationSafetyAdapter implements OperationSafety {
         if (job == null || job.isCancellationRequested() || job.getStatus() != JobStatus.RUNNING)
             return "실행 중인 Job에 연결된 명령만 허용합니다.";
         var type = task.getTaskType();
+        if (type == OperationTaskType.MYSQL_REPLICA_CREATE
+                || type == OperationTaskType.MYSQL_REPLICA_RETIRE) return replicas.admit(task, job);
         if (type == OperationTaskType.MYSQL_ARTIFACT_DELETE) return retention.admit(task, job);
         if (type == OperationTaskType.MYSQL_INSTANCE_PROVISION
                 || type == OperationTaskType.MYSQL_INSTANCE_RETIRE)
@@ -303,6 +308,15 @@ public class OperationSafetyAdapter implements OperationSafety {
     }
 
     public void taskFinished(OperationTask task, boolean verified) {
+        if (task.getTaskType() == OperationTaskType.MYSQL_REPLICA_CREATE
+                || task.getTaskType() == OperationTaskType.MYSQL_REPLICA_RETIRE) {
+            var job = em.find(OperationJob.class, task.getOperationJobId());
+            if (!verified
+                    || task.isCancellationRequested()
+                    || (job != null && job.isCancellationRequested()))
+                replicas.result(task, verified);
+            return;
+        }
         if (task.getTaskType() == OperationTaskType.MYSQL_INSTANCE_PROVISION
                 || task.getTaskType() == OperationTaskType.MYSQL_INSTANCE_RETIRE) {
             var job = em.find(OperationJob.class, task.getOperationJobId());

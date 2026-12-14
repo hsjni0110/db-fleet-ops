@@ -15,6 +15,8 @@ type InstanceSpec struct {
 	CPU                                                                string
 	MemoryBytes                                                        int64
 	NetworkMode                                                        string
+	InternalOnly                                                       bool
+	ServerID                                                           uint32
 }
 type InstanceRef struct{ HostID, InstanceID, RuntimeID, VolumeID, CommandID string }
 type RuntimeInstance struct {

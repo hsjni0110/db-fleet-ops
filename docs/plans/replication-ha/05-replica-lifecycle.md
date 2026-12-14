@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 체크리스트 순서로 실행하며 전체 변경 후 검토한다.
 
-**상태:** 구현 미착수 · **선행:** 04
+**상태:** 구현 중 · **선행:** 04
 **Goal:** 검증된 전체 업무 데이터 seed로 Replica를 생성하고 동기화 후 읽기에 편입한다.
 **Architecture:** FleetOps 제어부 + 호스트별 Agent + Docker. 기존 업무 흐름과 공통 식별·실행 경계를 연결한다.
 **Tech Stack:** 기존 Spring Boot/Java, Go, MySQL, Docker, Vue, Testcontainers.
@@ -21,7 +21,7 @@
 
 축약된 Java 패키지 경로는 `src/main/java/com/dbfleetops/`, Go `internal/` 경로는 `agent-go/` 기준이다. Create/Modify 구분은 신규/수정 표기를 따른다.
 
-- 신규 `topology/domain/DatabaseCluster.java`, `replication/application/ReplicaService.java`, `replication/api/ReplicaController.java`
+- 신규 `topology/domain/DatabaseCluster.java`, `replication/application/ReplicaService.java`, `replication/api/ClusterController.java`
 - 신규 `agent-go/internal/infra/replication/{seed,mysql_probe,admin}.go`, `internal/infra/routing/haproxy.go`, 기존 InstanceRuntime 재사용
 - 신규 `db-fleetops-console/src/pages/ClusterDetailPage.vue`, `src/api/clusterApi.ts`
 - 신규 `src/failureTest/java/com/dbfleetops/failure/platform/ReplicaLifecycleAcceptanceTest.java`
@@ -41,6 +41,10 @@ POST /api/clusters는 관리 Primary와 정책을, POST /api/clusters/{id}/repli
 | `lostCreateReplyKeepsOneReplica` | 실제 새 UUID/볼륨 1개, 명령 재전송 중 중복 생성 0 |
 | `connectionsReachNewReplica` | 새 Replica로 실제 읽기 도달, 쓰기 계정/경로 혼용 거부 |
 | `longReadCancelsScaleDown` | drain 미완료 시 제거 취소, 최소 수/목표 수 유지 |
+
+## 승인된 seed 쓰기 중지 정책
+
+원본 쓰기는 최대 30초까지 중지할 수 있다. 제한 시간을 넘기면 생성을 중단하고 미완성 Replica를 읽기에 편입하지 않는다. 컨테이너 준비를 먼저 끝내고 쓰기 중지 구간에서 전체 dump·복원·공통 GTID 및 데이터 대조를 수행한다. 잠금 해제 확인 실패는 성공으로 처리하지 않는다. 구현 근거와 제한은 [ADR-0017](../../adr/0017-replica-seed-and-read-routing.md)에 기록한다.
 
 ## Task 5.1: 전체 seed 계약 검증
 
@@ -76,7 +80,7 @@ POST /api/clusters는 관리 Primary와 정책을, POST /api/clusters/{id}/repli
 
 API/UI로 Replica를 추가하고 생성·seed·catch-up·읽기 편입 상태를 본다. 각 노드의 실제 읽기 수와 UUID를 확인한다. SQL 적용 중단 시 읽기에서 제외되고 긴 조회 중 축소 요청은 취소되는지 확인한다.
 
-구현 후 제공할 명령(현재는 태스크/클래스가 아직 없음):
+실제 Docker 수용 테스트 명령:
 
 ```bash
 FAILURE_TEST_REQUIRE_DOCKER=true ./gradlew platformAcceptanceTest --tests "com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest"
@@ -95,7 +99,7 @@ Expected: 위 assertion 전부 통과, 필수 Docker 실행, 선택된 테스트
 
 ## 무엇을 어떻게 왜 바꾸고 효과를 확인하는가
 
-고정 fixture 사본 → 플랫폼이 생성하고 검증한 Replica → seed 시간·GTID 차이·실제 읽기 분산·배출 결과를 확인한다. 현재 신규 효과는 미측정이다. [완료 보고 형식](completion-report-template.md)으로 전후 commit·DB 프로필·데이터·부하·판정·비용을 남긴다.
+고정 fixture 사본 → 플랫폼이 생성하고 검증한 Replica → seed 시간·GTID 차이·실제 읽기 분산·배출 결과를 확인한다. 실측 결과와 확인 절차는 [Step 05 결과](05-result.md)에 기록한다. [완료 보고 형식](completion-report-template.md)으로 전후 commit·DB 프로필·데이터·부하·판정·비용을 남긴다.
 
 증거: `docs/experiments/platform/STEP-05/<runId>/`에 manifest·API 요청/응답·SQL·원장·단계 결과·로그·필요한 캡처를 저장한다. runId/hostId/instanceId/jobId/artifactId/topologyVersion으로 연결하고 비밀 값은 제외한다.
 

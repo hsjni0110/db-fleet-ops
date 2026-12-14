@@ -198,6 +198,15 @@ class FoundationAcceptanceTest {
                         Files.readString(Path.of("docs/migrations/004-data-protection.sql"));
                 for (String command : protectionMigration.split(";"))
                     if (!command.isBlank()) s.execute(command);
+                String replicationMigration =
+                        Files.readString(Path.of("docs/migrations/005-replica-lifecycle.sql"));
+                for (String command : replicationMigration.split(";")) {
+                    if (!command.isBlank()) s.execute(command);
+                }
+                s.execute("INSERT INTO operation_job(id,job_type) VALUES(92,'REPLICA_CREATE')");
+                s.execute(
+                        "INSERT INTO operation_task(id,task_type,status)"
+                                + " VALUES(82,'MYSQL_REPLICA_CREATE','QUEUED')");
                 try (var r =
                         s.executeQuery(
                                 "SELECT artifacts_released FROM recovery_run WHERE id=101")) {

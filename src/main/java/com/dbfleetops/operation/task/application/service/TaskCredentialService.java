@@ -1,25 +1,26 @@
 package com.dbfleetops.operation.task.application.service;
 
-import com.dbfleetops.operation.task.application.provided.TaskCredential;
+import static org.springframework.util.Assert.hasText;
+import static org.springframework.util.Assert.notNull;
+
 import com.dbfleetops.operation.shared.application.required.AgentReader;
 import com.dbfleetops.operation.shared.application.required.CredentialReader;
 import com.dbfleetops.operation.shared.application.required.CredentialReference;
 import com.dbfleetops.operation.shared.application.required.DatabaseExecutionTarget;
 import com.dbfleetops.operation.shared.application.required.DatabaseReader;
 import com.dbfleetops.operation.shared.application.required.ResolvedTaskCredential;
+import com.dbfleetops.operation.task.application.provided.TaskCredential;
 import com.dbfleetops.operation.task.application.required.TaskStore;
 import com.dbfleetops.operation.task.domain.OperationTask;
 import com.dbfleetops.operation.task.domain.TaskExecutionConflictException;
 import com.dbfleetops.operation.task.dto.ResolveTaskCredentialRequest;
 import com.dbfleetops.operation.task.dto.TaskCredentialResponse;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-
-import static org.springframework.util.Assert.hasText;
-import static org.springframework.util.Assert.notNull;
 
 @Service
 public class TaskCredentialService implements TaskCredential {
@@ -30,8 +31,12 @@ public class TaskCredentialService implements TaskCredential {
     private final DatabaseReader databases;
     private final Clock clock;
 
-    public TaskCredentialService(AgentReader agents, TaskStore tasks,
-            CredentialReader credentials, DatabaseReader databases, Clock clock) {
+    public TaskCredentialService(
+            AgentReader agents,
+            TaskStore tasks,
+            CredentialReader credentials,
+            DatabaseReader databases,
+            Clock clock) {
         this.agents = agents;
         this.tasks = tasks;
         this.credentials = credentials;
@@ -41,8 +46,8 @@ public class TaskCredentialService implements TaskCredential {
 
     @Override
     @Transactional
-    public TaskCredentialResponse resolve(Long agentId, Long taskId,
-            ResolveTaskCredentialRequest request) {
+    public TaskCredentialResponse resolve(
+            Long agentId, Long taskId, ResolveTaskCredentialRequest request) {
         validateRequest(agentId, taskId, request);
         authenticateAgent(agentId, request.agentToken());
 
@@ -53,23 +58,42 @@ public class TaskCredentialService implements TaskCredential {
         CredentialReference credential = requireCredential(task);
         requireAssignedDatabase(agentId, credential);
 
-        if(task.getTaskType()==com.dbfleetops.operation.task.domain.OperationTaskType.MYSQL_INSTANCE_PROVISION) {
-            var internal=credentials.resolve(credential.id());
-            var service=credentials.provisioningServiceCredential(credential.databaseId());
-            return new TaskCredentialResponse(internal.username(),internal.password(),service.username(),service.password());
+        if (task.getTaskType()
+                == com.dbfleetops.operation.task.domain.OperationTaskType
+                        .MYSQL_INSTANCE_PROVISION) {
+            var internal = credentials.resolve(credential.id());
+            var service = credentials.provisioningServiceCredential(credential.databaseId());
+            return new TaskCredentialResponse(
+                    internal.username(),
+                    internal.password(),
+                    service.username(),
+                    service.password());
+        }
+        if (task.getTaskType()
+                        == com.dbfleetops.operation.task.domain.OperationTaskType
+                                .MYSQL_REPLICA_CREATE
+                || task.getTaskType()
+                        == com.dbfleetops.operation.task.domain.OperationTaskType
+                                .MYSQL_REPLICA_RETIRE) {
+            var internal = credentials.resolve(credential.id());
+            var read = credentials.replicaReadCredential(credential.databaseId());
+            return new TaskCredentialResponse(
+                    internal.username(), internal.password(), read.username(), read.password());
         }
         return resolveCredential(credential);
     }
 
     private CredentialReference requireCredential(OperationTask task) {
-        return credentials.findCredential(task.getCredentialId())
+        return credentials
+                .findCredential(task.getCredentialId())
                 .orElseThrow(() -> conflict("Task의 DB 접속 인증 정보를 찾을 수 없습니다."));
     }
 
     private void requireAssignedDatabase(Long agentId, CredentialReference credential) {
-        DatabaseExecutionTarget database = databases.findDatabase(credential.databaseId())
-                .orElseThrow(() -> conflict(
-                        "DB 접속 인증 정보에 연결된 관리 DB를 찾을 수 없습니다."));
+        DatabaseExecutionTarget database =
+                databases
+                        .findDatabase(credential.databaseId())
+                        .orElseThrow(() -> conflict("DB 접속 인증 정보에 연결된 관리 DB를 찾을 수 없습니다."));
 
         if (!agentId.equals(database.assignedAgentId())) {
             throw conflict("관리 DB가 다른 Agent에 배정되어 있습니다.");
@@ -82,8 +106,9 @@ public class TaskCredentialService implements TaskCredential {
     }
 
     private OperationTask requireOwnedTask(Long agentId, Long taskId) {
-        OperationTask task = tasks.findById(taskId)
-                .orElseThrow(() -> conflict("Task를 찾을 수 없습니다. taskId=" + taskId));
+        OperationTask task =
+                tasks.findById(taskId)
+                        .orElseThrow(() -> conflict("Task를 찾을 수 없습니다. taskId=" + taskId));
 
         if (!agentId.equals(task.getAgentId())) {
             throw conflict("다른 Agent에게 배정된 Task입니다.");
@@ -101,8 +126,7 @@ public class TaskCredentialService implements TaskCredential {
         }
     }
 
-    private void validateRequest(Long agentId, Long taskId,
-            ResolveTaskCredentialRequest request) {
+    private void validateRequest(Long agentId, Long taskId, ResolveTaskCredentialRequest request) {
         notNull(agentId, "Agent ID는 필수입니다.");
         notNull(taskId, "Task ID는 필수입니다.");
         notNull(request, "DB 접속 인증 정보 요청은 필수입니다.");

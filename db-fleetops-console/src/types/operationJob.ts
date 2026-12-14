@@ -1,4 +1,6 @@
 export type OperationJobType =
+  | "REPLICA_CREATE"
+  | "REPLICA_RETIRE"
   | "INSTANCE_PROVISION"
   | "INSTANCE_RETIRE"
   | "ARTIFACT_RETIRE"
@@ -17,6 +19,8 @@ export type OperationJobStatus =
   | "TIMED_OUT";
 
 export type OperationTaskType =
+  | "MYSQL_REPLICA_CREATE"
+  | "MYSQL_REPLICA_RETIRE"
   | "MYSQL_INSTANCE_PROVISION"
   | "MYSQL_INSTANCE_RETIRE"
   | "MYSQL_ARTIFACT_DELETE"

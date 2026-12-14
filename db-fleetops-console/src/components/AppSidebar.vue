@@ -18,6 +18,7 @@ const appName = import.meta.env.VITE_APP_NAME || "DB FleetOps";
 const menus = [
   { path: "/dashboard", icon: DataAnalysis },
   { path: "/databases", icon: Platform },
+  { path: "/clusters", icon: Platform },
   { path: "/jobs", icon: Operation },
   { path: "/verifications", title: "검증", icon: Files, children: [
     { path: "/verifications/recovery", title: "복구 검증" },

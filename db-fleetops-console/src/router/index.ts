@@ -17,6 +17,7 @@ import RecoveryVerificationsPage from "../pages/RecoveryVerificationsPage.vue";
 import RecoveryVerificationDetailPage from "../pages/RecoveryVerificationDetailPage.vue";
 import RecoveryPage from "../pages/RecoveryPage.vue";
 import InvestigationPage from "../pages/InvestigationPage.vue";
+import ClusterDetailPage from "../pages/ClusterDetailPage.vue";
 import NotFoundPage from "../pages/NotFoundPage.vue";
 
 export const router = createRouter({
@@ -27,6 +28,7 @@ export const router = createRouter({
       component: AppLayout,
       redirect: "/dashboard",
       children: [
+        { path: "clusters", component: ClusterDetailPage, meta: { title: "클러스터" } },
         {
           path: "dashboard",
           name: "Dashboard",
