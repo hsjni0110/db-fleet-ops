@@ -13,6 +13,7 @@ type ReplicationTarget struct {
 }
 
 type RoutingDecision struct {
+	PrimaryReady     *bool  `json:"primaryReady,omitempty"`
 	ClusterID        string `json:"clusterId"`
 	TopologyVersion  int64  `json:"topologyVersion"`
 	InstanceID       string `json:"instanceId"`
@@ -22,6 +23,8 @@ type RoutingDecision struct {
 }
 
 type ReplicationObservation struct {
+	PrimaryUUID     string    `json:"primaryUuid"`
+	PrimaryWritable bool      `json:"primaryWritable"`
 	ServerUUID      string    `json:"serverUuid"`
 	SourceUUID      string    `json:"sourceUuid"`
 	ExecutedGTID    string    `json:"executedGtid"`

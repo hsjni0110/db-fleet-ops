@@ -1,14 +1,26 @@
 {
-  "test": {
+  "java": {
     "tests": 391,
     "failures": 0,
     "errors": 0,
     "skipped": 0
   },
-  "platformAcceptanceTest": {
-    "tests": 25,
+  "existingPlatformRegression": {
+    "tests": 17,
     "failures": 0,
     "errors": 0,
     "skipped": 0
-  }
+  },
+  "replicaLifecycleAcceptance": {
+    "tests": 11,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "commands": {
+    "java": "./gradlew test",
+    "existingPlatformRegression": "FAILURE_TEST_REQUIRE_DOCKER=true ./gradlew platformAcceptanceTest (기존 17개 결과)",
+    "replicaLifecycleAcceptance": "FAILURE_TEST_REQUIRE_DOCKER=true ./gradlew platformAcceptanceTest --tests '*ReplicaLifecycleAcceptanceTest'"
+  },
+  "note": "동일 운영 코드의 기존 플랫폼 17개 결과를 보존하고, Step 05 테스트의 관측 대기 조건만 수정한 뒤 11개를 다시 실행했다."
 }

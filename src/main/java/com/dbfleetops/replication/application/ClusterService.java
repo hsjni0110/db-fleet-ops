@@ -147,7 +147,8 @@ public class ClusterService {
                 cluster.getWritePort(),
                 cluster.getReadPort(),
                 read.getUsername(),
-                "Controller 중단 시 GTID 신선도 자동 제외를 보장하지 않습니다. 최신 읽기는 Primary 접속점을 사용하세요.");
+                "관측이 15초 이상 갱신되지 않거나 Controller 상태 확인이 실패하면 분산 읽기를 차단합니다. 최신 읽기는 Primary 접속점을"
+                    + " 사용하세요.");
     }
 
     static void requireUuid(String id) {

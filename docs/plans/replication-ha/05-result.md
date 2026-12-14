@@ -1,6 +1,6 @@
 # Step 05. Replica 생성과 읽기 경로
 
-상태: 구현·수용 검증 완료, 최종 코드 검토 중. 기준 main `3cad697e`. 기능 브랜치 `feat/step05-replica-lifecycle`.
+상태: 구현·수용 검증 완료. 기준 main `3cad697e`. 기능 브랜치 `feat/step05-replica-lifecycle`.
 
 ## 무엇을 왜 바꿨는가
 
@@ -16,7 +16,7 @@
 
 Java 경로는 `src/main/java/com/dbfleetops/`, Go의 축약 경로는 `agent-go/internal/infra/` 기준이다.
 
-Java 391개·Docker 수용 25개가 실패 0·skip 0으로 통과했다. Go 전체 패키지와 콘솔 빌드도 통과했다. [실행 증거](../../experiments/platform/STEP-05/2026-12-14/README.md).
+Java 391개·기존 플랫폼 수용 17개·Step 05 Docker 수용 11개가 실패 0·skip 0으로 통과했다. 기존 회귀 결과를 보존하고, 관측 대기 조건을 수정한 Step 05는 선택 실행으로 다시 검증했다. Go 전체 패키지와 콘솔 빌드도 통과했다. [실행 증거](../../experiments/platform/STEP-05/2026-12-14/README.md).
 
 ## 직접 확인
 
@@ -48,6 +48,9 @@ FAILURE_TEST_REQUIRE_DOCKER=true ./gradlew platformAcceptanceTest --tests '*Repl
 | `longReadCancelsScaleDown` | 8초 읽기와 1초 drain 제한에서 제거 취소·목표 유지 |
 | `proxyRestartRejectsReadsUntilReconciled` | Agent 일시 정지 중 Proxy 재시작 시 접속 실패, 재관측 후 복귀 |
 | `drainedReplicaStopsButKeepsItsVolume` | 컨테이너 없음, 볼륨 존재, 목표 수 1 감소 |
+| `staleAgentCannotKeepServingReads` | Agent 정지 후 관측 만료 시 새 읽기와 기존 연결 차단 |
+| `primaryEndpointRecoversWithoutEligibleReplica` | 모든 사본의 SQL applier 중지 상태에서도 Proxy 재시작 후 Primary INSERT 성공 |
+| `failedRetirementQuarantinesAndClosesExistingReads` | Drain 이전 식별 오류로 격리된 사본의 기존 연결 종료·새 읽기 제외 |
 | `boundedSeedAndAbandonedLockUseRealMysql` | 실제 잠금/시간 초과/유휴 세션 만료, 두 스키마 행 대조, journal 재전송 실행 1회 |
 
 ## 지원 범위와 비용
@@ -57,7 +60,7 @@ FAILURE_TEST_REQUIRE_DOCKER=true ./gradlew platformAcceptanceTest --tests '*Repl
 - 컨테이너 준비 후 잠금 획득 최대 5초·seed 작업 최대 23초·해제 확인 최대 1초, 전체 30초 제한이다. 정상 MySQL의 타이머를 전제로 하며 서버 Hang/VM 정지까지 30초 복구를 보장하지 않는다. 제한 초과/종료 불명은 격리한다.
 - Proxy는 클러스터별 고정 포트 쌍(20000~59999)을 사용한다. 충돌 시 생성 실패로 남기며 다른 클러스터를 임의 재설정하지 않는다.
 - Replica 포트는 Mac에 직접 공개하지 않는다. Primary 기존 포트와 Proxy의 쓰기/읽기 포트는 Mac 로컬로 제공한다. Docker 관리 네트워크와 관리자 권한은 신뢰 경계 안이다.
-- Controller 중단 시 기존 Proxy 경로의 GTID 최신성 자동 제외는 보장하지 않는다. Proxy 재시작은 기본 비활성이고 관측·재조정 후 편입한다.
+- Proxy가 1초 주기로 Controller readiness를 직접 확인한다. 15초 관측 만료·격리·Controller 응답 실패 시 분산 읽기 신규/기존 연결을 차단한다. 검사 주기·1초 연결/검사 timeout 만큼 추가 지연이 있을 수 있다. 정상 배출은 기존 연결을 유지한다. Controller/metadata 장애 때 분산 읽기도 차단되는 비용이 있다. Primary 경로는 독립적으로 조정한다.
 - seed 파일, 실패 자원, 종료한 Replica 볼륨, 원본의 사본별 복제 계정은 자동 삭제하지 않는다. 예산과 디스크 비용이 남는다. 일반 사용자 데이터 계정과 복제 전용 계정은 분리한다.
 - 이번 단계는 수동 Replica 생성·배출과 관측 기반 읽기 편입이다. 부하 기반 자동 확장·Primary 장애 전환은 후속 단계다. 작은 테스트 데이터/20개 연결 결과를 처리량 향상이나 RPO 보장으로 해석하지 않는다.
 - 브라우저 수동 조작은 수행하지 않았다. UI는 타입 검사·빌드와 대응 API·실제 SQL 수용 테스트로 확인한다.

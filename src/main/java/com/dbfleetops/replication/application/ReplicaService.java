@@ -120,6 +120,12 @@ public class ReplicaService {
         return view(replica);
     }
 
+    @Transactional(readOnly = true)
+    public boolean readyForReadCheck(String instanceId) {
+        var replica = em.find(ReplicaDeployment.class, instanceId);
+        return replica != null && replica.passesReadinessCheck(Instant.now());
+    }
+
     public record Retire(String requestId, int drainTimeoutSeconds) {}
 
     public View retire(String clusterId, String instanceId, Retire request) {

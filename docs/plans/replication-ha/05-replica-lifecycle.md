@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 체크리스트 순서로 실행하며 전체 변경 후 검토한다.
 
-**상태:** 구현 중 · **선행:** 04
+**상태:** 구현·수용 검증 완료 · **선행:** 04
 **Goal:** 검증된 전체 업무 데이터 seed로 Replica를 생성하고 동기화 후 읽기에 편입한다.
 **Architecture:** FleetOps 제어부 + 호스트별 Agent + Docker. 기존 업무 흐름과 공통 식별·실행 경계를 연결한다.
 **Tech Stack:** 기존 Spring Boot/Java, Go, MySQL, Docker, Vue, Testcontainers.
@@ -50,31 +50,31 @@ POST /api/clusters는 관리 Primary와 정책을, POST /api/clusters/{id}/repli
 
 **Files:** 위 파일 중 이 책임을 가진 구현/화면과 `ReplicaLifecycleAcceptanceTest.java`. **Interfaces:** 위 입력/출력 계약을 사용하며 새 우회 실행 경로를 추가하지 않는다.
 
-- [ ] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
-- [ ] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
-- [ ] INSTANCE_USER_DATA snapshot/GTID·전체 업무 스키마·bootstrap 계정/설정 검증을 구현한다. 동일 프로필 InnoDB/통제된 DDL을 먼저 지원하고 범위 밖 작업은 거부한다.
-- [ ] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
-- [ ] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
+- [x] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
+- [x] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
+- [x] INSTANCE_USER_DATA snapshot/GTID·전체 업무 스키마·bootstrap 계정/설정 검증을 구현한다. 동일 프로필 InnoDB/통제된 DDL을 먼저 지원하고 범위 밖 작업은 거부한다.
+- [x] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
+- [x] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
 
 ## Task 5.2: 복제/관측 연결
 
 **Files:** 위 파일 중 이 책임을 가진 구현/화면과 `ReplicaLifecycleAcceptanceTest.java`. **Interfaces:** 위 입력/출력 계약을 사용하며 새 우회 실행 경로를 추가하지 않는다.
 
-- [ ] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
-- [ ] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
-- [ ] 고유 UUID/볼륨 생성→seed→GTID auto-position→catch-up을 단계 기록한다. receiver/applier/오류/GTID/시각을 수집한다. 출처 변경이나 불완전 seed는 격리한다.
-- [ ] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
-- [ ] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
+- [x] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
+- [x] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
+- [x] 고유 UUID/볼륨 생성→seed→GTID auto-position→catch-up을 단계 기록한다. receiver/applier/오류/GTID/시각을 수집한다. 출처 변경이나 불완전 seed는 격리한다.
+- [x] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
+- [x] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
 
 ## Task 5.3: 읽기 편입과 배출
 
 **Files:** 위 파일 중 이 책임을 가진 구현/화면과 `ReplicaLifecycleAcceptanceTest.java`. **Interfaces:** 위 입력/출력 계약을 사용하며 새 우회 실행 경로를 추가하지 않는다.
 
-- [ ] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
-- [ ] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
-- [ ] 쓰기/최신 읽기 endpoint와 읽기 endpoint를 분리한다. 적격/fresh/read-only 확인 후 편입하고 기존 연결 풀 재분산을 측정한다. 정상 축소는 drain timeout 시 취소한다.
-- [ ] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
-- [ ] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
+- [x] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
+- [x] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
+- [x] 쓰기/최신 읽기 endpoint와 읽기 endpoint를 분리한다. 적격/fresh/read-only 확인 후 편입하고 기존 연결 풀 재분산을 측정한다. 정상 축소는 drain timeout 시 취소한다.
+- [x] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
+- [x] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
 
 ## 직접 확인
 

@@ -14,11 +14,10 @@
 | [0011](0011-step00-lab-and-oracle.md) | 채택·실험 검증 | 격리 3노드와 독립 거래 판정기 |
 | [0012](0012-host-agent-docker-platform.md) | 채택·구현 전 | FleetOps + 호스트별 Agent + Docker, 대안 및 선택 근거 |
 | [0013](0013-platform-operation-contracts.md) | 채택·구현 전 | 전체 운영 공통 계약·업무 경계·PITR 명시적 전환 |
-
 | [0014](0014-operation-admission-and-durable-results.md) | 채택·검증 완료 | 작업 충돌·원자 예약·영속 결과 재전송 |
-| [0015](0015-managed-mysql-provisioning.md) | 채택·검증 중 | 관리형 MySQL 구축·계정·접속점·AVAILABLE 판정 |
-
-| [0017](0017-replica-seed-and-read-routing.md) | 구현·최종 검증 중 | 전체 seed·30초 쓰기 제한·읽기 편입·배출 |
+| [0015](0015-managed-mysql-provisioning.md) | 채택·검증 완료 | 관리형 MySQL 구축·계정·접속점·AVAILABLE 판정 |
+| [0016](0016-data-protection-and-retention.md) | 채택·검증 완료 | 백업·확정 Binlog·PITR 참조·명시적 보존 정리 |
+| [0017](0017-replica-seed-and-read-routing.md) | 채택·검증 완료 | 전체 seed·30초 쓰기 제한·읽기 편입·배출 |
 
 ## 변경과 성공 기준
 

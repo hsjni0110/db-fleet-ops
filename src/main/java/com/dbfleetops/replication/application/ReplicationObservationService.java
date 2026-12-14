@@ -26,7 +26,8 @@ import java.util.Set;
 @Service
 @Transactional
 public class ReplicationObservationService {
-    private static final Set<String> OBSERVABLE = Set.of("CATCHING_UP", "READY", "DRAINING");
+    private static final Set<String> OBSERVABLE =
+            Set.of("CATCHING_UP", "READY", "DRAINING", "QUARANTINED");
     private final EntityManager em;
     private final AgentRepository agents;
     private final CredentialCipher cipher;
@@ -54,7 +55,8 @@ public class ReplicationObservationService {
             String instanceId,
             String sourceInstanceId,
             String proxyRuntimeId,
-            String mode) {}
+            String mode,
+            boolean primaryReady) {}
 
     public List<Target> targets(Long agentId, String token) {
         authenticate(agentId, token);
@@ -63,6 +65,9 @@ public class ReplicationObservationService {
                 em.createQuery("select r from ReplicaDeployment r", ReplicaDeployment.class)
                         .getResultList()) {
             if (!OBSERVABLE.contains(replica.getState())) {
+                continue;
+            }
+            if ("QUARANTINED".equals(replica.getState()) && replica.getRuntimeId() == null) {
                 continue;
             }
             var host = em.find(ManagedHost.class, replica.getHostId());
@@ -124,11 +129,13 @@ public class ReplicationObservationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이전 관측 보고입니다.");
         }
         String rejection =
-                policy.rejection(
-                        observation,
-                        replica.getSourceUuid(),
-                        replica.getServerUuid(),
-                        Instant.now());
+                "QUARANTINED".equals(replica.getState())
+                        ? "격리된 사본 · 읽기 차단 유지"
+                        : policy.rejection(
+                                observation,
+                                replica.getSourceUuid(),
+                                replica.getServerUuid(),
+                                Instant.now());
         replica.observe(rejection == null, rejection, observation.toString(), at);
         String mode =
                 rejection != null
@@ -140,7 +147,10 @@ public class ReplicationObservationService {
                 replica.getId(),
                 cluster.getPrimaryInstanceId(),
                 cluster.getProxyRuntimeId(),
-                mode);
+                mode,
+                replica.getSourceUuid().equals(observation.path("primaryUuid").asText())
+                        && observation.path("primaryWritable").asBoolean()
+                        && at.isAfter(Instant.now().minusSeconds(15)));
     }
 
     public void routing(

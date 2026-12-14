@@ -47,6 +47,17 @@ public class ClusterController {
         return replicas.list(id);
     }
 
+    /** Proxy 전용 상태 확인: 비밀·자산 정보 없이 HTTP 상태만 반환한다. */
+    @GetMapping("/replicas/{instanceId}/readiness")
+    public org.springframework.http.ResponseEntity<Void> readiness(
+            @PathVariable String instanceId) {
+        return org.springframework.http.ResponseEntity.status(
+                        replicas.readyForReadCheck(instanceId)
+                                ? HttpStatus.OK
+                                : HttpStatus.SERVICE_UNAVAILABLE)
+                .build();
+    }
+
     @PostMapping("/{id}/replicas/{instanceId}/retire")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ReplicaService.View retire(

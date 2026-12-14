@@ -13,6 +13,16 @@ type Observation = port.ReplicationObservation
 
 func Probe(ctx context.Context, sourceID, replicaID, username, password string) Observation {
 	observation := Observation{ObservedAt: time.Now().UTC(), LagSeconds: -1}
+	source, err := openDatabase("fleetops-db-"+sourceID, username, password)
+	if err != nil {
+		observation.Error = "Primary 연결 실패"
+		return observation
+	}
+	defer source.Close()
+	var primaryReadOnly, primarySuperReadOnly bool
+	if err := source.QueryRowContext(ctx, "SELECT @@server_uuid,@@read_only,@@super_read_only").Scan(&observation.PrimaryUUID, &primaryReadOnly, &primarySuperReadOnly); err == nil {
+		observation.PrimaryWritable = !primaryReadOnly && !primarySuperReadOnly
+	}
 	target, err := openDatabase("fleetops-db-"+replicaID, username, password)
 	if err != nil {
 		observation.Error = "Replica 연결 실패"
@@ -21,17 +31,15 @@ func Probe(ctx context.Context, sourceID, replicaID, username, password string) 
 	defer target.Close()
 	if err = probeTarget(ctx, target, &observation); err != nil {
 		observation.Error = "Replica 상태 조회 실패"
-		return observation
 	}
-	source, err := openDatabase("fleetops-db-"+sourceID, username, password)
-	if err != nil {
-		observation.Error = "Primary 연결 실패"
-		return observation
-	}
-	defer source.Close()
 	// Replica 실행 집합을 먼저 읽어 정상적인 동시 쓰기를 errant GTID로 오판하지 않는다.
 	var actualSource string
-	err = source.QueryRowContext(ctx, "SELECT @@server_uuid,GTID_SUBTRACT(@@GLOBAL.gtid_executed,?),GTID_SUBTRACT(?,@@GLOBAL.gtid_executed)", observation.ExecutedGTID, observation.ExecutedGTID).Scan(&actualSource, &observation.MissingGTID, &observation.ErrantGTID)
+	var readOnly, superReadOnly bool
+	err = source.QueryRowContext(ctx, "SELECT @@server_uuid,@@read_only,@@super_read_only,GTID_SUBTRACT(@@GLOBAL.gtid_executed,?),GTID_SUBTRACT(?,@@GLOBAL.gtid_executed)", observation.ExecutedGTID, observation.ExecutedGTID).Scan(&actualSource, &readOnly, &superReadOnly, &observation.MissingGTID, &observation.ErrantGTID)
+	if err == nil {
+		observation.PrimaryUUID = actualSource
+		observation.PrimaryWritable = !readOnly && !superReadOnly
+	}
 	if err != nil || actualSource != observation.SourceUUID {
 		observation.Error = "Primary 출처 또는 GTID 비교 실패"
 	}

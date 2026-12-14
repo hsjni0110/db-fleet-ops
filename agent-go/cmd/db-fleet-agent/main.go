@@ -112,7 +112,7 @@ func main() {
 	if replicaHandler.Builder.Network == "" {
 		replicaHandler.Builder.Network = "fleetops-managed"
 	}
-	router := &routing.HAProxy{HostID: hostID, Network: replicaHandler.Builder.Network}
+	router := &routing.HAProxy{HostID: hostID, Network: replicaHandler.Builder.Network, ControlPlaneURL: cfg.ControlPlaneURL}
 	replicaHandler.Router = router
 	managedExecutor.Runtime = runtime
 	managedExecutor.HostID = hostID

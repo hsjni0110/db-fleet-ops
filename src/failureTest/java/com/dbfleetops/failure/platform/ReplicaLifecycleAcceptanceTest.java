@@ -313,6 +313,110 @@ class ReplicaLifecycleAcceptanceTest {
 
     @Test
     @Order(6)
+    void staleAgentCannotKeepServingReads() throws Exception {
+        var cluster = platform.request("GET", "/api/clusters/" + clusterId, null, 200);
+        var client = org.testcontainers.DockerClientFactory.instance().client();
+        try (var held = readConnection(cluster.path("readPort").asInt())) {
+            client.pauseContainerCmd(platform.agent.getContainerId()).exec();
+            try {
+                Thread.sleep(18000);
+                org.assertj.core.api.Assertions.assertThatThrownBy(
+                                () -> readConnection(cluster.path("readPort").asInt()))
+                        .isInstanceOf(java.sql.SQLException.class);
+                org.assertj.core.api.Assertions.assertThatThrownBy(
+                                () -> held.createStatement().executeQuery("SELECT 1"))
+                        .isInstanceOf(java.sql.SQLException.class);
+            } finally {
+                client.unpauseContainerCmd(platform.agent.getContainerId()).exec();
+            }
+        }
+        awaitReplica("READY");
+    }
+
+    @Test
+    @Order(7)
+    void primaryEndpointRecoversWithoutEligibleReplica() throws Exception {
+        var cluster = platform.request("GET", "/api/clusters/" + clusterId, null, 200);
+        var replicas =
+                platform.request("GET", "/api/clusters/" + clusterId + "/replicas", null, 200);
+        for (var replica : replicas) {
+            rootSql(replica.path("instanceId").asText(), "STOP REPLICA SQL_THREAD");
+        }
+        try {
+            awaitReplica("CATCHING_UP");
+            // 각 사본에서 실제 applier 중단 관측을 받은 뒤 전체 부적격 상황을 판정한다.
+            boolean allStopped = false;
+            for (int attempt = 0; attempt < 40; attempt++) {
+                var observations =
+                        platform.request(
+                                "GET", "/api/clusters/" + clusterId + "/replicas", null, 200);
+                allStopped =
+                        java.util.stream.StreamSupport.stream(observations.spliterator(), false)
+                                .allMatch(
+                                        row ->
+                                                !row.path("eligible").asBoolean()
+                                                        && row.path("observation")
+                                                                .has("applierRunning")
+                                                        && !row.path("observation")
+                                                                .path("applierRunning")
+                                                                .asBoolean());
+                if (allStopped) {
+                    break;
+                }
+                Thread.sleep(250);
+            }
+            assertThat(allStopped).isTrue();
+            org.testcontainers.DockerClientFactory.instance()
+                    .client()
+                    .restartContainerCmd("fleetops-proxy-" + clusterId)
+                    .exec();
+            rootSql(primaryId, "CREATE TABLE orders.routing_probe(id INT PRIMARY KEY)");
+            boolean written = false;
+            Instant deadline = Instant.now().plusSeconds(25);
+            while (Instant.now().isBefore(deadline)) {
+                try (var connection =
+                        java.sql.DriverManager.getConnection(
+                                "jdbc:mysql://127.0.0.1:"
+                                        + cluster.path("writePort").asInt()
+                                        + "/orders?allowPublicKeyRetrieval=true&useSSL=false&connectTimeout=1000&socketTimeout=1000",
+                                "orders_app",
+                                "service-test-password")) {
+                    written =
+                            connection
+                                            .createStatement()
+                                            .executeUpdate("INSERT INTO routing_probe VALUES (1)")
+                                    == 1;
+                    break;
+                } catch (java.sql.SQLException unavailable) {
+                    Thread.sleep(500);
+                }
+            }
+            assertThat(written).isTrue();
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () -> readConnection(cluster.path("readPort").asInt()))
+                    .isInstanceOf(java.sql.SQLException.class);
+        } finally {
+            for (var replica : replicas) {
+                rootSql(replica.path("instanceId").asText(), "START REPLICA SQL_THREAD");
+            }
+        }
+        awaitReplica("READY");
+    }
+
+    private void rootSql(String instance, String sql) throws Exception {
+        var result =
+                platform.agent.execInContainer(
+                        "docker",
+                        "exec",
+                        "fleetops-db-" + instance,
+                        "sh",
+                        "-c",
+                        "MYSQL_PWD=\"$(cat /run/fleetops-root)\" mysql -uroot -e \"" + sql + "\"");
+        assertThat(result.getExitCode()).withFailMessage(result.getStderr()).isZero();
+    }
+
+    @Test
+    @Order(8)
     void proxyRestartRejectsReadsUntilReconciled() throws Exception {
         var cluster = platform.request("GET", "/api/clusters/" + clusterId, null, 200);
         var client = org.testcontainers.DockerClientFactory.instance().client();
@@ -339,8 +443,9 @@ class ReplicaLifecycleAcceptanceTest {
     }
 
     @Test
-    @Order(7)
+    @Order(9)
     void drainedReplicaStopsButKeepsItsVolume() throws Exception {
+        awaitEligibleReplicas(2);
         awaitReplica("READY");
         var before = platform.request("GET", "/api/clusters/" + clusterId, null, 200);
         platform.request(
@@ -373,7 +478,7 @@ class ReplicaLifecycleAcceptanceTest {
     }
 
     @Test
-    @Order(8)
+    @Order(10)
     void boundedSeedAndAbandonedLockUseRealMysql() throws Exception {
         platform.agent.copyFileToContainer(
                 org.testcontainers.utility.MountableFile.forHostPath(
@@ -397,6 +502,115 @@ class ReplicaLifecycleAcceptanceTest {
                 .withFailMessage(result.getStdout() + result.getStderr())
                 .isZero();
         assertThat(result.getStdout()).doesNotContain("SKIP");
+    }
+
+    @Test
+    @Order(11)
+    void failedRetirementQuarantinesAndClosesExistingReads() throws Exception {
+        String damagedId = replicaId;
+        var current =
+                platform.request("GET", "/api/clusters/" + clusterId + "/replicas", null, 200);
+        for (var row : current) {
+            if ("READY".equals(row.path("state").asText())) {
+                damagedId = row.path("instanceId").asText();
+                break;
+            }
+        }
+        long readyCount =
+                java.util.stream.StreamSupport.stream(current.spliterator(), false)
+                        .filter(row -> "READY".equals(row.path("state").asText()))
+                        .count();
+        if (readyCount < 2) {
+            // 앞선 배출 테스트가 남긴 볼륨까지 포함해 새 사본 예산을 명시한다.
+            platform.request(
+                    "PUT",
+                    "/api/v1/hosts/" + platform.host + "/budget",
+                    Map.of("cpu", 4, "memoryBytes", 4294967296L, "storageBytes", 53687091200L),
+                    200);
+            replicaId = UUID.randomUUID().toString();
+            platform.resources.add(replicaId);
+            platform.request(
+                    "POST",
+                    "/api/clusters/" + clusterId + "/replicas",
+                    replicaInput(replicaId, "INSTANCE_USER_DATA"),
+                    202);
+            awaitReplica("READY");
+        }
+        awaitEligibleReplicas(2);
+        replicaId = damagedId;
+        String damagedUuid = awaitReplica("READY").path("serverUuid").asText();
+        var cluster = platform.request("GET", "/api/clusters/" + clusterId, null, 200);
+        java.sql.Connection held = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            var connection = readConnection(cluster.path("readPort").asInt());
+            try (var rows = connection.createStatement().executeQuery("SELECT @@server_uuid")) {
+                rows.next();
+                if (damagedUuid.equals(rows.getString(1))) {
+                    held = connection;
+                    break;
+                }
+            }
+            connection.close();
+        }
+        assertThat(held).isNotNull();
+        try (var connection = held;
+                var metadata =
+                        java.sql.DriverManager.getConnection(
+                                platform.metadata.getJdbcUrl(),
+                                platform.metadata.getUsername(),
+                                platform.metadata.getPassword())) {
+            // 실행 직전 대상 식별 불일치를 주입해 Drain 이전 Inspect 실패를 만든다.
+            try (var statement =
+                    metadata.prepareStatement(
+                            "UPDATE replica_deployment SET runtime_id='missing-test-runtime' WHERE"
+                                    + " id=?")) {
+                statement.setString(1, replicaId);
+                assertThat(statement.executeUpdate()).isEqualTo(1);
+            }
+            platform.request(
+                    "POST",
+                    "/api/clusters/" + clusterId + "/replicas/" + replicaId + "/retire",
+                    Map.of("requestId", UUID.randomUUID().toString(), "drainTimeoutSeconds", 10),
+                    202);
+            var quarantined = awaitReplica("QUARANTINED");
+            Thread.sleep(3000);
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () -> connection.createStatement().executeQuery("SELECT 1"))
+                    .isInstanceOf(java.sql.SQLException.class);
+            for (int attempt = 0; attempt < 10; attempt++) {
+                try (var fresh = readConnection(cluster.path("readPort").asInt());
+                        var rows = fresh.createStatement().executeQuery("SELECT @@server_uuid")) {
+                    rows.next();
+                    assertThat(rows.getString(1)).isNotEqualTo(damagedUuid);
+                }
+            }
+            Files.writeString(
+                    Path.of("build/reports/platform/replica-quarantined.json"),
+                    quarantined.toPrettyString());
+        }
+    }
+
+    private void awaitEligibleReplicas(int expected) throws Exception {
+        Instant deadline = Instant.now().plusSeconds(30);
+        while (Instant.now().isBefore(deadline)) {
+            var rows =
+                    platform.request("GET", "/api/clusters/" + clusterId + "/replicas", null, 200);
+            long ready =
+                    java.util.stream.StreamSupport.stream(rows.spliterator(), false)
+                            .filter(
+                                    row ->
+                                            "READY".equals(row.path("state").asText())
+                                                    && row.path("eligible").asBoolean()
+                                                    && Instant.parse(
+                                                                    row.path("observedAt").asText())
+                                                            .isAfter(Instant.now().minusSeconds(7)))
+                            .count();
+            if (ready >= expected) {
+                return;
+            }
+            Thread.sleep(250);
+        }
+        throw new AssertionError("신선한 적격 사본 " + expected + "개가 필요합니다.");
     }
 
     private JsonNode awaitReplica(String state) throws Exception {

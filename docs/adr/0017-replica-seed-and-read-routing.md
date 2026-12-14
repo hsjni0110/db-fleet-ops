@@ -1,6 +1,6 @@
 # ADR-0017. Replica 전체 seed와 읽기 경로
 
-- 상태: 구현 중
+- 상태: 채택·수용 검증 완료
 - 범위: Step 05
 
 ## 결정
@@ -28,7 +28,8 @@ Proxy는 clusterId의 앞 32비트로 20000~59999 사이 고정 포트 쌍을 �
 - MySQL 8.4.13·동일 호스트·InnoDB·PK·통제된 스키마를 먼저 지원한다. Event/Trigger/Routine/View와 필터를 사전 거절하며, 관리 계정에 보이지 않는 다른 스키마 객체도 소유 컨테이너의 root 조회로 검사한다.
 - 기존 Job/Task·예약·실행 journal을 재사용한다. 사본별 새 UUID/볼륨을 만들고, 동일 명령의 결과를 재전송한다. 종료 불명 작업은 재실행하지 않는다.
 - 복제 관측은 5초 주기·최대 동시 4개·단계별 3초 제한으로 백업과 분리한다. GTID/오류/읽기 전용/15초 신선도를 통과한 후보를 HAProxy에 반영하고, 실제 반영 응답까지 별도 기록한다. TCP Proxy는 SQL 종류를 판별하지 않는다.
-- Controller 중단 시 마지막 경로의 GTID 신선도 제외는 보장하지 않는다. Proxy 재시작 기본은 비활성이며 신규 관측 후 재편입한다. 해당 한계를 UI에 표시한다.
+- HAProxy 기본 HTTP health check가 Controller의 readiness(상태 코드만 반환)를 1초마다 확인한다. 15초 관측 만료·격리·Controller 응답 실패 시 신규 읽기를 막고 기존 연결을 종료한다. Agent가 정지해도 이 확인은 Proxy에서 계속된다. 정상 DRAINING은 관측이 신선한 동안 기존 연결을 유지한다. API 응답에는 비밀이나 자산 상세가 없다. 현재 HTTP/IPv4 전용 관리 네트워크를 지원한다.
+- Controller/metadata 중단도 분산 읽기를 차단하는 가용성 비용을 받아들인다. Primary의 UUID·쓰기 가능 상태는 Replica 상태 조회 전에 별도 확인하고 라우팅을 독립적으로 조정한다. 따라서 모든 Replica가 부적격이어도 정상 Primary 경로를 복구할 수 있다.
 
 ## 성공 기준과 검증
 
@@ -40,3 +41,5 @@ Proxy는 clusterId의 앞 32비트로 20000~59999 사이 고정 포트 쌍을 �
 - [MySQL FLUSH TABLES](https://dev.mysql.com/doc/refman/8.4/en/flush.html)
 - [MySQL wait_timeout](https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_wait_timeout)
 - [HAProxy 동적 서버](https://www.haproxy.com/documentation/haproxy-runtime-api/reference/add-server/)
+
+- [HAProxy HTTP health check](https://www.haproxy.com/documentation/haproxy-configuration-tutorials/reliability/health-checks/)

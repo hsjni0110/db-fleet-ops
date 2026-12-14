@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/url"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -27,9 +28,9 @@ const Image = "haproxy:3.2-alpine@sha256:eafff59d618230cbbfac285637a1d4e8320b44f
 var uuidPattern = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
 
 type HAProxy struct {
-	HostID, Network string
-	mu              sync.Mutex
-	versions        map[string]int64
+	HostID, Network, ControlPlaneURL string
+	mu                               sync.Mutex
+	versions                         map[string]int64
 }
 
 type Resource struct {
@@ -44,7 +45,8 @@ func configuration() string {
     maxconn 2048
 defaults
     mode tcp
-    timeout connect 3s
+    timeout connect 1s
+    timeout check 1s
     timeout client 1h
     timeout server 1h
 frontend writes
@@ -57,6 +59,9 @@ backend primary
     server primary 127.0.0.1:3306 check inter 1s rise 1 fall 1 disabled
 backend replicas
     balance roundrobin
+    option httpchk
+    http-check send meth GET uri-lf /api/clusters/replicas/%[srv_name]/readiness ver HTTP/1.1 hdr Host fleetops
+    http-check expect status 200
 `
 }
 
@@ -212,19 +217,26 @@ func (h *HAProxy) Apply(ctx context.Context, decision port.RoutingDecision) erro
 	h.versions[decision.ClusterID] = decision.TopologyVersion
 	backend := "replicas/" + decision.InstanceID
 	commands := []string{}
+	if decision.PrimaryReady != nil {
+		sourceIP, err := h.inspect(ctx, "fleetops-db-"+decision.SourceInstanceID, decision.SourceInstanceID, false)
+		if *decision.PrimaryReady && err == nil {
+			commands = append(commands, "set server primary/primary addr "+sourceIP+" port 3306", "set server primary/primary state ready")
+		} else {
+			commands = append(commands, "set server primary/primary state maint")
+		}
+	}
 	switch decision.Mode {
 	case "ready":
 		replicaIP, err := h.inspect(ctx, "fleetops-db-"+decision.InstanceID, decision.InstanceID, false)
 		if err != nil {
 			return err
 		}
-		sourceIP, err := h.inspect(ctx, "fleetops-db-"+decision.SourceInstanceID, decision.SourceInstanceID, false)
+		checkIP, checkPort, err := h.readinessAddress(ctx)
 		if err != nil {
 			return err
 		}
-		commands = append(commands, "add server "+backend+" "+replicaIP+":3306 check inter 1s rise 1 fall 1 disabled",
-			"set server "+backend+" addr "+replicaIP+" port 3306", "enable health "+backend, "set server "+backend+" state ready",
-			"set server primary/primary addr "+sourceIP+" port 3306", "set server primary/primary state ready")
+		commands = append(commands, "add server "+backend+" "+replicaIP+":3306 check inter 1s rise 1 fall 1 on-marked-down shutdown-sessions disabled",
+			"set server "+backend+" addr "+replicaIP+" port 3306", "set server "+backend+" check-addr "+checkIP+" port "+checkPort, "enable health "+backend, "set server "+backend+" state ready")
 	case "drain":
 		commands = append(commands, "set server "+backend+" state drain")
 	case "maint":
@@ -237,6 +249,27 @@ func (h *HAProxy) Apply(ctx context.Context, decision port.RoutingDecision) erro
 		return err
 	}
 	return acceptedResponse(response, decision.Mode)
+}
+
+func (h *HAProxy) readinessAddress(ctx context.Context) (string, string, error) {
+	endpoint, err := url.Parse(h.ControlPlaneURL)
+	if err != nil || endpoint.Scheme != "http" || endpoint.Hostname() == "" || endpoint.User != nil || endpoint.RawQuery != "" || (endpoint.Path != "" && endpoint.Path != "/") {
+		return "", "", fmt.Errorf("지원하지 않는 Controller readiness 주소")
+	}
+	port := endpoint.Port()
+	if port == "" {
+		port = "80"
+	}
+	addresses, err := net.DefaultResolver.LookupIPAddr(ctx, endpoint.Hostname())
+	if err != nil {
+		return "", "", fmt.Errorf("Controller readiness 주소 조회 실패")
+	}
+	for _, address := range addresses {
+		if ipv4 := address.IP.To4(); ipv4 != nil {
+			return ipv4.String(), port, nil
+		}
+	}
+	return "", "", fmt.Errorf("Controller readiness IPv4 주소 없음")
 }
 
 func acceptedResponse(response, mode string) error {

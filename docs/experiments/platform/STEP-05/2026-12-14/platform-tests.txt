@@ -1,11 +1,4 @@
-ReplicaLifecycleAcceptanceTest > partialSchemaCannotSeedWholeInstance() PASSED
-ReplicaLifecycleAcceptanceTest > lostCreateReplyKeepsOneReplica() PASSED
-ReplicaLifecycleAcceptanceTest > candidateMustBeCaughtUpAndReadOnly() PASSED
-ReplicaLifecycleAcceptanceTest > connectionsReachNewReplica() PASSED
-ReplicaLifecycleAcceptanceTest > longReadCancelsScaleDown() PASSED
-ReplicaLifecycleAcceptanceTest > proxyRestartRejectsReadsUntilReconciled() PASSED
-ReplicaLifecycleAcceptanceTest > drainedReplicaStopsButKeepsItsVolume() PASSED
-ReplicaLifecycleAcceptanceTest > boundedSeedAndAbandonedLockUseRealMysql() PASSED
+기존 플랫폼 회귀 17개 · 동일 운영 코드
 DataProtectionAcceptanceTest > scheduledBackupProducesIsolatedVerifiedArtifact() PASSED
 DataProtectionAcceptanceTest > rotationReconnectPreservesContinuousRange() PASSED
 FoundationAcceptanceTest > existingRecoverySurvivesRuntimeExtraction() PASSED
@@ -23,4 +16,17 @@ OperationSafetyAcceptanceTest > lostReplyDoesNotRepeatSideEffect() PASSED
 ProvisioningAcceptanceTest > createdDatabaseAcceptsRealTrafficAndRetirementKeepsVolume() PASSED
 ProvisioningAcceptanceTest > failedBootstrapRetainsOwnedEvidenceAndNeverDeletesExistingVolume() PASSED
 ProvisioningAcceptanceTest > runningButUninitializedIsNotAvailable() PASSED
-BUILD SUCCESSFUL in 8m 33s
+
+Step 05 · 관측 대기 조건 수정 후 최종 선택 실행
+ReplicaLifecycleAcceptanceTest > partialSchemaCannotSeedWholeInstance() PASSED
+ReplicaLifecycleAcceptanceTest > lostCreateReplyKeepsOneReplica() PASSED
+ReplicaLifecycleAcceptanceTest > candidateMustBeCaughtUpAndReadOnly() PASSED
+ReplicaLifecycleAcceptanceTest > connectionsReachNewReplica() PASSED
+ReplicaLifecycleAcceptanceTest > longReadCancelsScaleDown() PASSED
+ReplicaLifecycleAcceptanceTest > staleAgentCannotKeepServingReads() PASSED
+ReplicaLifecycleAcceptanceTest > primaryEndpointRecoversWithoutEligibleReplica() PASSED
+ReplicaLifecycleAcceptanceTest > proxyRestartRejectsReadsUntilReconciled() PASSED
+ReplicaLifecycleAcceptanceTest > drainedReplicaStopsButKeepsItsVolume() PASSED
+ReplicaLifecycleAcceptanceTest > boundedSeedAndAbandonedLockUseRealMysql() PASSED
+ReplicaLifecycleAcceptanceTest > failedRetirementQuarantinesAndClosesExistingReads() PASSED
+BUILD SUCCESSFUL in 4m 27s

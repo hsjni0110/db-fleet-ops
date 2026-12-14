@@ -69,6 +69,22 @@ public class ReplicaDeployment {
                 && routingObservedAt.isAfter(now.minus(OBSERVATION_FRESHNESS));
     }
 
+    public boolean passesReadinessCheck(Instant now) {
+        if (!java.util.Set.of("READY", "CATCHING_UP", "DRAINING").contains(state)
+                || !eligible
+                || observedAt == null
+                || !observedAt.isAfter(now.minus(OBSERVATION_FRESHNESS))) {
+            return false;
+        }
+        // 정상 배출과 배출 취소 직후에는 기존 연결을 끝까지 유지한다.
+        // 새로운 관측이 실패하면 eligible=false가 되어 즉시 차단된다.
+        return "DRAINING".equals(state)
+                || (routingApplied
+                        && ("ready".equals(routingMode) || "drain".equals(routingMode))
+                        && routingObservedAt != null
+                        && routingObservedAt.isAfter(now.minus(OBSERVATION_FRESHNESS)));
+    }
+
     public void blocked(String reason) {
         this.state = "BLOCKED";
         this.reason = reason;
@@ -132,7 +148,6 @@ public class ReplicaDeployment {
 
     public void cancelDrain() {
         state = "CATCHING_UP";
-        eligible = false;
         reason = "기존 읽기 연결이 남아 축소를 취소했습니다.";
     }
 
