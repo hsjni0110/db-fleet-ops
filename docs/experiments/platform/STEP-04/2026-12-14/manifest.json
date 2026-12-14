@@ -1,0 +1,31 @@
+{
+  "runId": "2026-12-14",
+  "step": "04",
+  "baseCommit": "78380d1",
+  "branch": "feat/step04-data-protection",
+  "result": "PASS",
+  "profiles": {
+    "protectedSource": "MySQL 8.4.13",
+    "legacyRecovery": "MySQL 8.0.39"
+  },
+  "scope": "SCHEMA",
+  "environment": "single Mac / Docker",
+  "load": "functional fixture, 3-4 rows; no throughput claim",
+  "suites": {
+    "test": {
+      "tests": 385,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "platformAcceptanceTest": {
+      "tests": 17,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "go": "go test ./... PASS",
+  "console": "npm run build PASS; existing chunk-size warning",
+  "uiBrowserTested": false
+}

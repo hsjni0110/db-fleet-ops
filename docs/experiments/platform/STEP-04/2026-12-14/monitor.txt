@@ -1,0 +1,28 @@
+=== RUN   TestFoundationObservationDuringBackup
+    instance_monitor_test.go:123: backupBlockedSeconds=20 observations=21
+--- PASS: TestFoundationObservationDuringBackup (20.42s)
+PASS
+2026/12/14 03:04:46 agent_task_received taskId=1 taskType=MYSQL_LOGICAL_BACKUP
+2026/12/14 03:04:46 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:47 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:48 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:49 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:50 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:51 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:52 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:53 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:54 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:55 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:56 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:57 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:58 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:04:59 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:05:00 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:05:01 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:05:02 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:05:03 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:05:04 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:05:05 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:05:06 heartbeat_sent agentName= hostname= version=
+2026/12/14 03:05:07 agent_task_completed taskId=1 taskType=MYSQL_LOGICAL_BACKUP
+2026/12/14 03:05:07 agent_runtime_stopped
