@@ -133,9 +133,9 @@ public class BackupPolicyService {
                 entityManager
                         .createQuery(
                                 """
-select job from OperationJob job where job.targetDatabaseId=:databaseId
-and job.jobType=:type and job.idempotencyKey=:key
-""",
+                        select job from OperationJob job where job.targetDatabaseId=:databaseId
+                        and job.jobType=:type and job.idempotencyKey=:key
+                        """,
                                 OperationJob.class)
                         .setParameter("databaseId", databaseId)
                         .setParameter("type", JobType.BACKUP)

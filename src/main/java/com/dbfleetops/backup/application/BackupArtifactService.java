@@ -310,13 +310,29 @@ public class BackupArtifactService {
         return entityManager
                 .createQuery(
                         """
-select a from BackupArtifact a where a.agentId=:agent and a.state in ('VALIDATED','AVAILABLE','INVALID')
-and (not exists (select newer.id from BackupArtifact newer where newer.databaseId=a.databaseId and newer.agentId=a.agentId
-    and newer.state in ('VALIDATED','AVAILABLE','INVALID') and (newer.createdAt>a.createdAt or (newer.createdAt=a.createdAt and newer.id>a.id)))
-  or (a.state='AVAILABLE' and not exists (select usable.id from BackupArtifact usable where usable.databaseId=a.databaseId and usable.agentId=a.agentId
-    and usable.state='AVAILABLE' and (usable.createdAt>a.createdAt or (usable.createdAt=a.createdAt and usable.id>a.id)))))
-order by a.createdAt desc,a.id desc
-""",
+                        select artifact from BackupArtifact artifact
+                        where artifact.agentId = :agent
+                          and artifact.state in ('VALIDATED', 'AVAILABLE', 'INVALID')
+                          and (
+                            not exists (
+                                select newer.id from BackupArtifact newer
+                                where newer.databaseId = artifact.databaseId
+                                  and newer.agentId = artifact.agentId
+                                  and newer.state in ('VALIDATED', 'AVAILABLE', 'INVALID')
+                                  and (newer.createdAt > artifact.createdAt
+                                    or (newer.createdAt = artifact.createdAt and newer.id > artifact.id))
+                            )
+                            or (artifact.state = 'AVAILABLE' and not exists (
+                                select usable.id from BackupArtifact usable
+                                where usable.databaseId = artifact.databaseId
+                                  and usable.agentId = artifact.agentId
+                                  and usable.state = 'AVAILABLE'
+                                  and (usable.createdAt > artifact.createdAt
+                                    or (usable.createdAt = artifact.createdAt and usable.id > artifact.id))
+                            ))
+                          )
+                        order by artifact.createdAt desc, artifact.id desc
+                        """,
                         BackupArtifact.class)
                 .setParameter("agent", agentId)
                 .getResultList();

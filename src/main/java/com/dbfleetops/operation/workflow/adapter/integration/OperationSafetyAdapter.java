@@ -27,6 +27,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Objects;
@@ -34,6 +35,7 @@ import java.util.Objects;
 @Component
 @Transactional
 public class OperationSafetyAdapter implements OperationSafety {
+    private static final Duration SOURCE_OBSERVATION_FRESHNESS = Duration.ofSeconds(15);
     private static final long BYTES_PER_GIBIBYTE = 1024L * 1024 * 1024;
     private static final Resources ISOLATED_RESTORE_RESOURCES =
             new Resources(1, BYTES_PER_GIBIBYTE, 10 * BYTES_PER_GIBIBYTE);
@@ -243,7 +245,9 @@ public class OperationSafetyAdapter implements OperationSafety {
         String version = topology.targetVersion(db);
         boolean fresh =
                 observation != null
-                        && observation.getObservedAt().isAfter(Instant.now().minusSeconds(15))
+                        && observation
+                                .getObservedAt()
+                                .isAfter(Instant.now().minus(SOURCE_OBSERVATION_FRESHNESS))
                         && "UP".equals(observation.getStatus())
                         && version.equals(observation.getTargetVersion())
                         && host.getId().equals(observation.getObserverHostId());
