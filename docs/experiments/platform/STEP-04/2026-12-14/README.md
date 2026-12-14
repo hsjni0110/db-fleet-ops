@@ -10,6 +10,8 @@
 | 덤프 출처 고정 | `TestProtectionCollectionIntegration/dumpSessionRejectsSourceChangedAfterProbe` | 실제 dump 연결 UUID 변경 시 거부, [로그](protection.txt) |
 | 부분 거래·게시 중단 | `TestCollectorNeverPublishesPartialTransaction`, `TestCollectorCrashNeverAdvancesPublication` | 완전한 거래까지만 확정, 파일 동기화/rename/게시 직후 종료 후 중복 아카이브 0 |
 | 회전·공백·손상·버전 | `rotationReconnectPreservesContinuousRange` | 회전·재연결 통과, 보관하지 못한 원본 로그 만료·로컬 손상·버전 불일치 차단 |
+| 다운로드 출처 고정 | `downloadRejectsDifferentServerDespiteMatchingPositions` | SQL은 A, 다운로드는 B로 보내도 B의 GTID가 게시되지 않음 |
+| 장기 이력과 보존 | `ArtifactHistoryTest` | 다른 DB의 최신 수집 대상 유지, 180시간 이력의 만료 자료도 페이지 조회 가능 |
 | 원본 없이 시점 복구 | `scheduledBackupProducesIsolatedVerifiedArtifact` | 원본 종료 후 복구 `PASSED`, SQL `SELECT SUM(qty) FROM stock` = **30**, [API](protection-api.json)의 `restoredSum` |
 | 원본 불변 | `TestProtectionCollectionIntegration` | 복구본 합계30, 원본 재기동 후 합계100. 원본을 덮어쓰지 않음 |
 | 참조 중 삭제 금지 | 위 API 수용 및 `ArtifactRetentionApiTest` | pin 중409, pin/삭제 경쟁에서 하나만 성공, 해제 후 정리, 복구본·이력 보존 |

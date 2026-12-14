@@ -54,9 +54,12 @@ public class BackupArtifactService {
     public record ArtifactView(Long id,Long databaseId,String sourceInstanceId,String sourceUuid,String hostId,String scope,String version,String state,
         String archiveId,String confirmedAt,String receivedFile,long receivedPosition,String confirmedFile,long confirmedPosition,Instant checkedAt,boolean pinned,boolean deletionCandidate,String reason,List<String> referenceOwners,Long retireJobId,Instant createdAt) {}
     @Transactional(readOnly=true)
-    public List<ArtifactView> list(Long databaseId) {
+    public List<ArtifactView> list(Long databaseId) {return list(databaseId,0);}
+    @Transactional(readOnly=true)
+    public List<ArtifactView> list(Long databaseId,int offset) {
+        if(offset<0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"조회 위치는 0 이상이어야 합니다.");
         var policy=em.find(BackupPolicy.class,databaseId);
-        return em.createQuery("select a from BackupArtifact a where a.databaseId=:db order by a.createdAt desc",BackupArtifact.class).setParameter("db",databaseId).setMaxResults(100).getResultList().stream().map(a->{
+        return em.createQuery("select a from BackupArtifact a where a.databaseId=:db order by a.createdAt desc,a.id desc",BackupArtifact.class).setParameter("db",databaseId).setFirstResult(offset).setMaxResults(100).getResultList().stream().map(a->{
             boolean pinned=hasReferences(a.getId());boolean expired=policy!=null&&a.getCreatedAt().plusSeconds(policy.getRetentionDays()*86400L).isBefore(Instant.now());
             String state=a.getState();if("AVAILABLE".equals(state)&&(a.getCheckedAt()==null||a.getCheckedAt().isBefore(Instant.now().minusSeconds(60)))) state="UNKNOWN";
             return new ArtifactView(a.getId(),a.getDatabaseId(),a.getSourceInstanceId(),a.getSourceUuid(),a.getHostId(),a.getScope(),a.getServerVersion(),state,a.getArchiveId(),a.getConfirmedAt(),a.getReceivedFile(),a.getReceivedPosition(),a.getConfirmedFile(),a.getConfirmedPosition(),a.getCheckedAt(),pinned,expired&&!pinned&&!Set.of("DELETED","DELETING","UNKNOWN").contains(a.getState()),a.getReason(),em.createQuery("select r.owner from ArtifactReference r where r.artifactId=:id",String.class).setParameter("id",a.getId()).getResultList(),a.getRetireJobId(),a.getCreatedAt());
@@ -70,7 +73,14 @@ public class BackupArtifactService {
         authenticate(agentId,token);
         var out=new ArrayList<ObjectNode>();
         var newest=new HashSet<Long>();var available=new HashSet<Long>();
-        for(var a:em.createQuery("select a from BackupArtifact a where a.agentId=:agent and a.state in ('VALIDATED','AVAILABLE','INVALID') order by a.createdAt desc",BackupArtifact.class).setParameter("agent",agentId).setMaxResults(100).getResultList()) {
+        for(var a:em.createQuery("""
+            select a from BackupArtifact a where a.agentId=:agent and a.state in ('VALIDATED','AVAILABLE','INVALID')
+            and (not exists (select newer.id from BackupArtifact newer where newer.databaseId=a.databaseId and newer.agentId=a.agentId
+                and newer.state in ('VALIDATED','AVAILABLE','INVALID') and (newer.createdAt>a.createdAt or (newer.createdAt=a.createdAt and newer.id>a.id)))
+              or (a.state='AVAILABLE' and not exists (select usable.id from BackupArtifact usable where usable.databaseId=a.databaseId and usable.agentId=a.agentId
+                and usable.state='AVAILABLE' and (usable.createdAt>a.createdAt or (usable.createdAt=a.createdAt and usable.id>a.id)))))
+            order by a.createdAt desc,a.id desc
+            """,BackupArtifact.class).setParameter("agent",agentId).getResultList()) {
             var db=em.find(ManagedDatabase.class,a.getDatabaseId());var policy=em.find(BackupPolicy.class,a.getDatabaseId());
             if(policy==null||!policy.isEnabled()||db==null||db.getStatus()!=DatabaseStatus.ACTIVE||!Objects.equals(db.getAssignedAgentId(),agentId)||!Objects.equals(db.getInstanceId(),a.getSourceInstanceId())) continue;
             // 새 기준점이 확정되면 이전 아카이브는 고정해 반복 수집·저장 증가를 제한한다.

@@ -6,10 +6,12 @@ import { getApiErrorMessage } from '../api';
 const props=defineProps<{databaseId:number}>();
 interface Artifact {id:number;sourceUuid:string;scope:string;version:string;state:string;confirmedAt:string|null;receivedFile:string|null;receivedPosition:number;confirmedFile:string|null;confirmedPosition:number;pinned:boolean;deletionCandidate:boolean;reason:string|null;referenceOwners:string[];retireJobId:number|null;createdAt:string}
 const form=reactive({enabled:false,intervalSeconds:3600,retentionDays:7});
+const offset=ref(0);
 const artifacts=ref<Artifact[]>([]),error=ref(''),busy=ref(false),lastJobId=ref<number|null>(null);
 let timer:ReturnType<typeof setInterval>|undefined;
 const base=()=>`/api/databases/${props.databaseId}/protection`;
-async function refresh(){try{lastJobId.value=(await http.get(`${base()}/policy`)).data?.lastJobId??null;artifacts.value=(await http.get<Artifact[]>(`${base()}/artifacts`)).data;}catch(e){error.value=getApiErrorMessage(e);}}
+async function refresh(){try{lastJobId.value=(await http.get(`${base()}/policy`)).data?.lastJobId??null;artifacts.value=(await http.get<Artifact[]>(`${base()}/artifacts?offset=${offset.value}`)).data;}catch(e){error.value=getApiErrorMessage(e);}}
+async function page(delta:number){offset.value=Math.max(0,offset.value+delta);await refresh();}
 async function save(){busy.value=true;try{const result=(await http.put(`${base()}/policy`,form)).data;lastJobId.value=result.lastJobId;error.value='';await refresh();}catch(e){error.value=getApiErrorMessage(e);}finally{busy.value=false;}}
 async function releaseReference(owner:string){
   if(!/^(run|preparation)-[0-9]+$/.test(owner))return;
@@ -42,6 +44,11 @@ const labels:Record<string,string>={VALIDATED:'덤프 복원 검증 완료 · �
       <el-table-column label="수신 / 영속 확정"><template #default="{row}">수신: {{row.receivedFile??'—'}}:{{row.receivedPosition}}<br>확정: {{row.confirmedFile??'—'}}:{{row.confirmedPosition}}<br>기준: {{row.createdAt}}<br>끝점: {{row.confirmedAt??'미확정'}}</template></el-table-column>
       <el-table-column label="보존"><template #default="{row}"><span v-if="row.pinned">복구 참조 중 <el-button v-for="owner in row.referenceOwners" :key="owner" :disabled="busy" @click="releaseReference(owner)">{{owner}} 참조 해제</el-button></span><span v-else-if="row.deletionCandidate">만료 · 삭제 후보</span><span v-else>보존 중</span><br><el-button :disabled="busy||!row.deletionCandidate" @click="remove(row)">만료 자료 정리</el-button><router-link v-if="row.retireJobId" :to="`/jobs/${row.retireJobId}`">정리 Job #{{row.retireJobId}}</router-link></template></el-table-column>
     </el-table>
+    <div aria-label="백업 이력 페이지">
+      <el-button :disabled="busy||offset===0" @click="page(-100)">이전 100개</el-button>
+      <span>{{offset+1}}번째부터 {{artifacts.length}}개</span>
+      <el-button :disabled="busy||artifacts.length<100" @click="page(100)">과거 100개</el-button>
+    </div>
     <p>격리 복구는 기존 복구 화면에서 수행합니다. 복구본 검증만으로 서비스가 전환되지는 않습니다.</p>
   </el-card>
 </template>

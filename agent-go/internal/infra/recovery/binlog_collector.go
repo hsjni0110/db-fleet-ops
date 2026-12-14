@@ -17,6 +17,8 @@ import (
 	"time"
 )
 
+var collectedGTIDPattern = regexp.MustCompile(`SET @@SESSION.GTID_NEXT= '([^']+)'`)
+
 // 수신 끝과 확정 끝을 분리한다. 부분 이벤트는 보류하고 완전하지만 손상된 이벤트는 거부한다.
 func completeEvents(raw []byte) (int, map[int]bool, error) {
 	if len(raw) < 4 || !bytes.Equal(raw[:4], []byte{0xfe, 'b', 'i', 'n'}) {
@@ -220,9 +222,9 @@ func (r Runner) Collect(ctx context.Context, req Request) (Collection, error) {
 		return result, err
 	}
 	defer db.Close()
-	var uuid, format, checksum string
-	if err = db.QueryRowContext(ctx, "SELECT @@server_uuid,@@binlog_format,@@binlog_checksum").Scan(&uuid, &format, &checksum); err != nil || uuid != m.ServerUUID || format != "ROW" || checksum != "CRC32" {
-		return result, fmt.Errorf("수집 원본 UUID·ROW·CRC32 불일치")
+	var uuid, format, checksum, gtidMode string
+	if err = db.QueryRowContext(ctx, "SELECT @@server_uuid,@@binlog_format,@@binlog_checksum,@@gtid_mode").Scan(&uuid, &format, &checksum, &gtidMode); err != nil || uuid != m.ServerUUID || format != "ROW" || checksum != "CRC32" || gtidMode != "ON" {
+		return result, fmt.Errorf("수집 원본 UUID·ROW·CRC32·GTID 불일치")
 	}
 	var last Position
 	var doDB, ignoreDB, gtid string
@@ -289,6 +291,25 @@ func (r Runner) Collect(ctx context.Context, req Request) (Collection, error) {
 		end, at, err := committedBoundary(raw, string(decoded), start)
 		if err != nil {
 			return result, err
+		}
+		// 다운로드는 별도 연결이므로 실제 거래 GTID를 관측 원본의 실행 집합과 대조한다.
+		// 다른 서버의 정상 CRC 로그도 허용하지 않으며 익명 거래는 출처 증거로 쓰지 않는다.
+		var downloaded []string
+		for _, transaction := range transactions(string(decoded)) {
+			if transaction.end > end {
+				break
+			}
+			match := collectedGTIDPattern.FindStringSubmatch(transaction.evidence)
+			if len(match) != 2 || match[1] == "ANONYMOUS" || match[1] == "AUTOMATIC" {
+				return result, fmt.Errorf("수신 거래 GTID 출처 미확인")
+			}
+			downloaded = append(downloaded, match[1])
+		}
+		if len(downloaded) > 0 {
+			var included int
+			if err = db.QueryRowContext(ctx, "SELECT GTID_SUBSET(?,?),@@server_uuid", strings.Join(downloaded, ","), gtid).Scan(&included, &uuid); err != nil || included != 1 || uuid != m.ServerUUID {
+				return result, fmt.Errorf("수신 거래 GTID가 관측 원본 실행 집합과 불일치")
+			}
 		}
 		if index+1 < len(names) {
 			// 회전 이벤트의 다음 파일과 실제 목록이 일치해야 파일 사이의 공백이 없다.

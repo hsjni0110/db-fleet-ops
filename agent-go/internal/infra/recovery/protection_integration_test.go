@@ -80,6 +80,43 @@ func TestProtectionCollectionIntegration(t *testing.T) {
 	if _, err = mysql(ctx, name, "orders", "INSERT INTO stock VALUES(2,20)", nil); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("downloadRejectsDifferentServerDespiteMatchingPositions", func(t *testing.T) {
+		foreign := name + "-foreign"
+		if _, e := docker(ctx, nil, "run", "-d", "--name", foreign, "--network", os.Getenv("FOUNDATION_NETWORK"), "-e", "MYSQL_ALLOW_EMPTY_PASSWORD=yes", "-e", "MYSQL_DATABASE=orders", "mysql:8.4.13", "--server-id=81", "--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON"); e != nil {
+			t.Fatal(e)
+		}
+		defer docker(context.Background(), nil, "rm", "-f", "-v", foreign)
+		for i := 0; i < 90; i++ {
+			if mysqlReady(ctx, foreign, "orders") == nil {
+				break
+			}
+			time.Sleep(time.Second)
+		}
+		if _, e := mysql(ctx, foreign, "orders", "CREATE TABLE stock(id INT PRIMARY KEY,quantity INT); INSERT INTO stock VALUES(1,10); INSERT INTO stock VALUES(2,90)", nil); e != nil {
+			t.Fatal(e)
+		}
+		// SQL 관측은 원본에 남겨두고 실제 Binlog 다운로드만 다른 서버로 보낸다.
+		realTool, e := exec.LookPath("mysqlbinlog")
+		if e != nil {
+			t.Fatal(e)
+		}
+		toolsDir := t.TempDir()
+		wrapper := fmt.Sprintf("#!/bin/sh\ncase \"$*\" in *--read-from-remote-server*) exec %s \"$@\" --host=%s;; *) exec %s \"$@\";; esac\n", realTool, foreign, realTool)
+		if e = os.WriteFile(filepath.Join(toolsDir, "mysqlbinlog"), []byte(wrapper), 0700); e != nil {
+			t.Fatal(e)
+		}
+		t.Setenv("PATH", toolsDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+		mixed := req
+		mixed.Backup.TaskID = 83
+		mixed.Backup.ArtifactID = 83
+		got, e := r.Collect(ctx, mixed)
+		if e == nil || got.ArchiveID != "" {
+			t.Fatalf("다른 서버 로그를 원본 자료로 게시: %+v %v", got, e)
+		}
+		if !strings.Contains(e.Error(), "GTID") {
+			t.Fatalf("출처 검사 외 실패: %v", e)
+		}
+	})
 	a, err := r.Collect(ctx, req)
 	if err != nil {
 		defaults, _ := remoteDefaults(req)
