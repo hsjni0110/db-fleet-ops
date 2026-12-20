@@ -3,6 +3,7 @@ package com.dbfleetops.recovery;
 import static org.springframework.util.Assert.state;
 
 import com.dbfleetops.database.infra.ManagedDatabaseRepository;
+import com.dbfleetops.ha.application.PitrTransitionService;
 import com.dbfleetops.operation.job.application.required.JobStore;
 import com.dbfleetops.operation.shared.application.required.AgentReader;
 import com.dbfleetops.operation.workflow.application.required.RecoveryCommands;
@@ -27,6 +28,8 @@ public class RecoveryService implements RecoveryCommands {
     private final RecoveryPreparation preparations;
     private final com.dbfleetops.topology.application.TopologyService topology;
     private final ObjectMapper json;
+    private final Clock clock;
+    private final PitrTransitionService transitions;
 
     public RecoveryService(
             RecoveryRunRepository runs,
@@ -37,9 +40,12 @@ public class RecoveryService implements RecoveryCommands {
             ObjectMapper json,
             Clock clock,
             RecoveryBackupSource backups,
-            com.dbfleetops.topology.application.TopologyService topology) {
-        this.topology=topology;
-        this.json=json;
+            com.dbfleetops.topology.application.TopologyService topology,
+            PitrTransitionService transitions) {
+        this.transitions = transitions;
+        this.topology = topology;
+        this.json = json;
+        this.clock = clock;
         this.runs = runs;
         this.works = works;
         coordinator =
@@ -146,15 +152,19 @@ public class RecoveryService implements RecoveryCommands {
         var run = coordinator.synchronize(databaseId, runId);
         coordinator.requireBinding(run);
         state(run.getPurpose().equals("RESUME_SERVICE"), "전환 승인 대상 아님");
+        transitions.captureApproval(run);
         run.beginApproval();
         return coordinator.queue(run, "verify");
     }
 
-    /** 서비스 라우팅이 연동되지 않아 승인된 후보에 대해서도 서비스 전환을 거부합니다. */
-    public void switchService(Long databaseId, Long runId) {
+    /** 현재 승인을 고정한 전환 요청을 기존 Job 실행 경로에 등록한다. */
+    public com.dbfleetops.ha.domain.TransitionRun switchService(
+            Long databaseId, Long runId, PitrTransitionService.Acceptance acceptance) {
         var run = coordinator.synchronize(databaseId, runId);
-        state(run.getStatus().equals("APPROVED"), "전환 차단 · 현재 인스턴스 검증·승인 필요");
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "전환 차단 · 서비스 라우팅 미연동");
+        state(
+                "SWITCHED".equals(run.getStatus()) || run.hasCurrentApproval(clock.instant()),
+                "전환 차단 · 승인 만료 · 다시 검증하고 승인하세요.");
+        return transitions.request(run, acceptance);
     }
 
     /** 대기 작업의 DB 연결 정보가 여전히 일치하는지 확인한 뒤 첫 Agent 명령을 구성합니다. */
@@ -166,17 +176,25 @@ public class RecoveryService implements RecoveryCommands {
     /** Agent 결과 하나를 반영하고 다음 명령 또는 최종 복구 결과를 반환합니다. */
     @Override
     public Outcome complete(Long jobId, String action, String resultJson) {
-        var outcome=coordinator.complete(jobId, action, resultJson);
+        var outcome = coordinator.complete(jobId, action, resultJson);
         if ("restore".equals(action)) {
             try {
-                var result=json.readTree(resultJson);
+                var result = json.readTree(resultJson);
                 // 이전 Agent 결과에는 resource가 없으므로 기존 이력은 그대로 유지한다.
-                if(result.has("resource")) {
-                    var work=works.findByJobId(jobId).orElseThrow();
-                    var run=runs.findById(work.getRunId()).orElseThrow();
-                    topology.recordRecovery(work.getAgentId(),run.getCandidateId(),json.treeToValue(result.get("resource"),com.dbfleetops.topology.application.TopologyService.RecoveryResource.class));
+                if (result.has("resource")) {
+                    var work = works.findByJobId(jobId).orElseThrow();
+                    var run = runs.findById(work.getRunId()).orElseThrow();
+                    topology.recordRecovery(
+                            work.getAgentId(),
+                            run.getCandidateId(),
+                            json.treeToValue(
+                                    result.get("resource"),
+                                    com.dbfleetops.topology.application.TopologyService
+                                            .RecoveryResource.class));
                 }
-            } catch(com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("복구 자원 결과 형식 오류",e); }
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new IllegalArgumentException("복구 자원 결과 형식 오류", e);
+            }
         }
         return outcome;
     }

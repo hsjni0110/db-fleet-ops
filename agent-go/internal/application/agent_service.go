@@ -28,6 +28,7 @@ type TaskDispatcher interface {
 type AgentService struct {
 	Monitor              *InstanceMonitor
 	ReplicationMonitor   *ReplicationMonitor
+	HAMonitor            *HAMonitor
 	ProtectionLoop       func(context.Context)
 	registrationPort     port.RegistrationPort
 	heartbeatPort        port.HeartbeatPort
@@ -361,6 +362,11 @@ func (s *AgentService) Run(
 	heartbeatContext, stopHeartbeat := context.WithCancel(ctx)
 	defer stopHeartbeat()
 	go s.runHeartbeatLoop(heartbeatContext, heartbeatInterval)
+	if s.HAMonitor != nil {
+		done := make(chan struct{})
+		go func() { defer close(done); s.HAMonitor.Run(heartbeatContext) }()
+		defer func() { stopHeartbeat(); <-done }()
+	}
 	if s.ReplicationMonitor != nil {
 		done := make(chan struct{})
 		go func() { defer close(done); s.ReplicationMonitor.Run(heartbeatContext) }()

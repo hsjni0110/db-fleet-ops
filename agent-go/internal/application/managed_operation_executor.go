@@ -102,7 +102,7 @@ func (e *ManagedOperationExecutor) Dispatch(ctx context.Context, t port.Task) (s
 	}
 	candidate, _ := parameters["candidateId"].(string)
 	record = commandRecord{CandidateID: candidate, TaskID: t.TaskID, Attempt: t.ExecutionAttempt, Fingerprint: fingerprint, State: "STARTED", ReportID: reportID}
-	if t.TaskType == "MYSQL_ARTIFACT_DELETE" {
+	if t.TaskType == "MYSQL_ARTIFACT_DELETE" || t.TaskType == "MYSQL_TRANSITION" {
 		record.TaskType = t.TaskType
 		record.ReconcileParameters = string(payload)
 	}
@@ -178,7 +178,7 @@ func (e *ManagedOperationExecutor) Flush(ctx context.Context, p port.TaskPort) e
 		if r.Acknowledged {
 			continue
 		}
-		if r.State != "COMPLETED" && r.TaskType == "MYSQL_ARTIFACT_DELETE" && e.Reconcile != nil {
+		if r.State != "COMPLETED" && (r.TaskType == "MYSQL_ARTIFACT_DELETE" || r.TaskType == "MYSQL_TRANSITION") && e.Reconcile != nil {
 			if result, ok := e.Reconcile(ctx, port.Task{TaskID: r.TaskID, TaskType: r.TaskType, ParametersJSON: r.ReconcileParameters, ExecutionAttempt: r.Attempt}); ok {
 				r.State = "COMPLETED"
 				r.Result = result

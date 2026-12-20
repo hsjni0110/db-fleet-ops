@@ -99,6 +99,65 @@ public class BackupPolicyService {
         return job.getId();
     }
 
+    public Long requestTransitionBaseline(
+            Long databaseId, String transitionId, String sourceInstanceId) {
+        ManagedDatabase database =
+                entityManager.find(
+                        ManagedDatabase.class, databaseId, LockModeType.PESSIMISTIC_WRITE);
+        BackupPolicy policy =
+                entityManager.find(BackupPolicy.class, databaseId, LockModeType.PESSIMISTIC_WRITE);
+        if (database == null
+                || database.getStatus() != DatabaseStatus.ACTIVE
+                || !java.util.Objects.equals(database.getInstanceId(), sourceInstanceId)
+                || policy == null
+                || !policy.isEnabled()) {
+            return null;
+        }
+        String key = "transition-" + transitionId;
+        var existing =
+                entityManager
+                        .createQuery(
+                                "select j from OperationJob j where j.targetDatabaseId=:database"
+                                        + " and j.jobType=:type and j.idempotencyKey=:key",
+                                OperationJob.class)
+                        .setParameter("database", databaseId)
+                        .setParameter("type", JobType.BACKUP)
+                        .setParameter("key", key)
+                        .getResultList();
+        if (!existing.isEmpty()) {
+            return existing.getFirst().getId();
+        }
+        var active =
+                entityManager
+                        .createQuery(
+                                "select j.id from OperationJob j where j.targetDatabaseId=:database"
+                                        + " and j.jobType=:type and j.status in :states",
+                                Long.class)
+                        .setParameter("database", databaseId)
+                        .setParameter("type", JobType.BACKUP)
+                        .setParameter("states", IN_PROGRESS_STATUSES)
+                        .setMaxResults(1)
+                        .getResultList();
+        if (!active.isEmpty()) {
+            return null;
+        }
+        var job =
+                OperationJob.create(
+                        JobType.BACKUP,
+                        databaseId,
+                        "transition-protection",
+                        key,
+                        "{\"protection\":true}",
+                        LocalDateTime.now(clock));
+        job.captureTarget(
+                com.dbfleetops.topology.application.TopologyService.targetVersion(database),
+                sourceInstanceId);
+        entityManager.persist(job);
+        entityManager.flush();
+        policy.scheduled(job.getId(), clock.instant());
+        return job.getId();
+    }
+
     private void validateInput(Input input) {
         if (input.intervalSeconds() < MIN_INTERVAL_SECONDS
                 || input.intervalSeconds() > MAX_INTERVAL_SECONDS
@@ -133,9 +192,9 @@ public class BackupPolicyService {
                 entityManager
                         .createQuery(
                                 """
-                        select job from OperationJob job where job.targetDatabaseId=:databaseId
-                        and job.jobType=:type and job.idempotencyKey=:key
-                        """,
+select job from OperationJob job where job.targetDatabaseId=:databaseId
+and job.jobType=:type and job.idempotencyKey=:key
+""",
                                 OperationJob.class)
                         .setParameter("databaseId", databaseId)
                         .setParameter("type", JobType.BACKUP)

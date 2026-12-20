@@ -9,6 +9,22 @@ import java.util.Map;
 
 class RecoveryRunTest {
     @Test
+    void approvalExpiresAfterTenMinutesAndReverificationInvalidatesIt() {
+        var run = run();
+        run.start();
+        run.verifying();
+        run.complete(run.getCandidateId(), "v1", checks("10002"));
+        run.approve();
+        var expires = run.getApprovalExpiresAt();
+        assertThat(expires).isEqualTo(run.getApprovedAt().plusSeconds(600));
+        assertThat(run.hasCurrentApproval(expires.minusNanos(1))).isTrue();
+        assertThat(run.hasCurrentApproval(expires)).isFalse();
+        run.reverify();
+        assertThat(run.hasCurrentApproval(expires.minusSeconds(60))).isFalse();
+        assertThat(run.getApprovalExpiresAt()).isNull();
+    }
+
+    @Test
     void releasedArtifactCannotBeReusedForAnotherRecovery() {
         var run = run();
         run.releaseArtifacts();

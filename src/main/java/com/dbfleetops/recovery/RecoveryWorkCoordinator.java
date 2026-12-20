@@ -242,6 +242,7 @@ final class RecoveryWorkCoordinator {
     }
 
     RecoveryRun synchronize(RecoveryRun run) {
+        if ("SWITCHED".equals(run.getStatus())) return run;
         if (run.getJobId() != null)
             works.findByJobId(run.getJobId())
                     .ifPresent(

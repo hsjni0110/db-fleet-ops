@@ -275,7 +275,7 @@ class DataProtectionAcceptanceTest {
         assertThat(result.getExitCode()).withFailMessage(result.getStderr()).isZero();
     }
 
-    private static com.fasterxml.jackson.databind.JsonNode awaitStatus(
+    static com.fasterxml.jackson.databind.JsonNode awaitStatus(
             ProvisioningAcceptanceTest p, String path, String expected) throws Exception {
         for (int i = 0; i < 100; i++) {
             var value = p.request("GET", path, null, 200);

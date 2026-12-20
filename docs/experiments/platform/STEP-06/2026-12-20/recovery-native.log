@@ -1,0 +1,15 @@
+=== RUN   TestRecovery84StartsWithDurableGTIDWhileIsolated
+--- PASS: TestRecovery84StartsWithDurableGTIDWhileIsolated (7.39s)
+=== RUN   TestPreparedPitrCandidateAllowsManagedTCPControl
+--- PASS: TestPreparedPitrCandidateAllowsManagedTCPControl (8.83s)
+=== RUN   TestCutoverVerificationRejectsUnapprovedScope
+--- PASS: TestCutoverVerificationRejectsUnapprovedScope (10.49s)
+=== RUN   TestFoundationRecoveryIntegration
+    foundation_integration_test.go:81: plan={"archiveId":"archive-406729229","backup":{"jobId":101,"label":"백업 #101","verification":"백업 검증 통과"},"backupSource":{"sourceServerUuid":"1259aa78-fc51-11f1-bb77-52e95e91025c","rules":[{"code":"stock","name":"재고 음수 금지","query":"SELECT COUNT(*) FROM stock WHERE quantity \u003c 0","timeoutMillis":1000}],"jobId":101,"taskId":102,"file":"/tmp/TestFoundationRecoveryIntegration4110203750/001/foundation-1103059371.sql","checksum":"f7f14f6feac0addfec71b26b9df47f4502bc6119024778f814bd853576f50b3c","createdAt":"2026-12-20T08:41:07Z","position":{"file":"mysql-bin.000003","position":679},"tables":{"stock":1}},"blockers":[],"continuity":true,"excludedTransactions":null,"expectations":{"rows:stock":"2","rule:stock":"0","technical":"통과"},"incidentAt":"2026-12-20T08:41:08.484854279Z","logFile":"mysql-bin.000003","purpose":"INSPECT","rangeFrom":"2026-12-20T08:41:07Z","rangeTo":"2026-12-20T08:41:09.827311132Z","ranges":[{"file":"mysql-bin.000003","start":679,"end":972}],"requestId":"","schema":"foundation","serverUuid":"1259aa78-fc51-11f1-bb77-52e95e91025c","sourceBoundary":{"file":"mysql-bin.000003","position":1274},"supportedPurposes":["INSPECT","RESUME_SERVICE"],"transactions":[{"at":"2026-12-20T08:41:08.474832Z","changes":1,"end":972,"id":"mysql-bin.000003:679","kind":"INCLUDED","requestId":"mysql-bin.000003:679","start":679,"tables":"stock"},{"at":"2026-12-20T08:41:09.79906Z","changes":2,"end":1274,"id":"mysql-bin.000003:972","kind":"EXCLUDED","requestId":"mysql-bin.000003:972","start":972,"tables":"stock"}]}
+    foundation_integration_test.go:128: restore={"candidateId":"ddab2a8a-1234-1234-1234-123456789abc","resource":{"hostId":"foundation-host","instanceId":"ddab2a8a-1234-1234-1234-123456789abc","runtimeId":"88860ba8e2c422eaab813972287ecdbb0de54d6bb3c477c8fa67afd545b03c01","serverUuid":"275cca4f-fc51-11f1-bbb3-a5b598dc8812","state":"running","volumeId":"ddab2a8a-1234-1234-1234-123456789abc"}}
+    foundation_integration_test.go:128: replay={"candidateId":"ddab2a8a-1234-1234-1234-123456789abc"}
+    foundation_integration_test.go:128: verify={"candidateId":"ddab2a8a-1234-1234-1234-123456789abc","checks":[{"actual":"2","key":"rows:stock","label":"stock 행 수"},{"actual":"0","key":"rule:stock","label":"재고 음수 금지"},{"actual":"통과","key":"technical","label":"테이블 무결성"}],"fingerprint":"94d17b97144475d6c40013710067ff1dc2fbd4908c5d5e735cd2522b57263db1"}
+    foundation_integration_test.go:165: runtimeRemoved=true volumeRetained=true backupScope=SCHEMA
+    foundation_integration_test.go:166: backupJobId=101 backupTaskId=102 databaseId=77 restoredSum=30 restoredRows=2 originalRows=0
+--- PASS: TestFoundationRecoveryIntegration (55.28s)
+PASS

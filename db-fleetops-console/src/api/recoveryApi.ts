@@ -60,6 +60,8 @@ export interface RecoveryRun {
   summary: string;
   candidateId?: string;
   candidateVersion?: string;
+  approvedAt?: string;
+  approvalExpiresAt?: string;
   createdAt: string;
   planJson: string;
   results: Array<{
@@ -80,6 +82,11 @@ export interface RecoveryPlanRequest {
   approvalToken?: string;
 }
 export type RecoveryAction = 'execute' | 'retry' | 'reverify' | 'approve' | 'release-artifacts';
+export async function switchRecovery(databaseId: number, runId: number, request: {
+  requestId: string; excludedData: boolean; reprocessing: boolean;
+}): Promise<{ jobId: number; clusterId: string; state: string }> {
+  return (await http.post(`${recoveryPath(databaseId)}/${runId}/switch`, request)).data;
+}
 export interface PreparationOptions {
   signal?: AbortSignal;
   /** 시작 POST 요청과 모든 상태 조회를 포함한 클라이언트의 총 대기 시간입니다. 단위는 밀리초입니다. */

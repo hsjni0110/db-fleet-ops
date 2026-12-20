@@ -1,0 +1,51 @@
+{
+  "branch": "feat/step06-transition-ha",
+  "baseCommit": "3c44406",
+  "docker": {
+    "serverVersion": "29.8.2",
+    "architecture": "aarch64",
+    "cpus": 8,
+    "memoryBytes": 8392994816
+  },
+  "agentTestPlatform": "linux/amd64",
+  "managedMysql": "8.4.13",
+  "legacyMysql": "8.0.39",
+  "javaCommand": "./gradlew test",
+  "goCommand": "go -C agent-go test ./...",
+  "consoleCommand": "npm --prefix db-fleetops-console run build",
+  "dockerCommand": "./gradlew platformAcceptanceTest --tests '*TransitionAcceptanceTest'",
+  "java": {
+    "tests": 442,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "go": "PASS (Docker-specific tests separately executed)",
+  "console": "PASS (existing chunk-size warning)",
+  "nativeReconciliationTests": 2,
+  "nativeRecoveryTests": 4,
+  "platformAcceptance": {
+    "tests": 9,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "platformTests": [
+    "policyCanBeConfiguredWithoutStartingTransition()",
+    "disabledPolicyNeverStartsAutomaticTransition()",
+    "proxyFailureDoesNotPromoteDatabase()",
+    "unreachablePrimaryCannotAuthorizePromotion()",
+    "activeWriteTransactionTimeoutAbortsTransition()",
+    "observedFailureAutomaticallyRestoresService()",
+    "nextBackupUsesNewPrimaryAndRepairRestoresDesiredReplicaCount()",
+    "plannedSwitchoverUsesTheSameVerifiedTransition()",
+    "pitrCutoverPreservesApprovedHistoryWithoutReplayingRejectedDelete()"
+  ],
+  "writePauseToCommitSeconds": {
+    "PITR_CUTOVER": 17.608,
+    "PLANNED_SWITCHOVER": 13.385,
+    "HA_FAILOVER": 13.682
+  },
+  "pitrProtectionState": "PROTECTED",
+  "migration": "PASS on cloned metadata fixture; existing Job rows retained"
+}

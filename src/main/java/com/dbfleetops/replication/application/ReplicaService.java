@@ -58,6 +58,14 @@ public class ReplicaService {
             JsonNode observation) {}
 
     public View create(String clusterId, Create request) {
+        return create(clusterId, request, true);
+    }
+
+    public View replaceMissing(String clusterId, Create request) {
+        return create(clusterId, request, false);
+    }
+
+    private View create(String clusterId, Create request, boolean adjustTarget) {
         requireUuid(request.requestId());
         var cluster = clusters.require(clusterId);
         if (!cluster.getHostId().equals(request.targetHostId())) {
@@ -81,12 +89,26 @@ public class ReplicaService {
         }
         long allocated =
                 replicas.stream()
-                        .filter(r -> !Set.of("STOPPED", "BLOCKED").contains(r.getState()))
+                        .filter(
+                                r ->
+                                        !Set.of("STOPPED", "BLOCKED", "PRIMARY")
+                                                .contains(r.getState()))
                         .count();
         if (allocated >= cluster.getMaximumReplicas()) {
             throw conflict("Replica 예약 상한에 도달했습니다.");
         }
         var source = primary(cluster);
+        if (!adjustTarget
+                && replicas.stream()
+                                .filter(row -> source.getServerUuid().equals(row.getSourceUuid()))
+                                .filter(
+                                        row ->
+                                                !Set.of("STOPPED", "BLOCKED", "PRIMARY")
+                                                        .contains(row.getState()))
+                                .count()
+                        >= cluster.getTargetReplicas()) {
+            throw conflict("현재 Primary의 사본 예약이 이미 목표 수에 도달했습니다.");
+        }
         var job =
                 OperationJob.create(
                         JobType.REPLICA_CREATE,
@@ -116,14 +138,29 @@ public class ReplicaService {
                         "fleetops-volume-" + replica.getId());
         volume.requireInspection();
         em.persist(volume);
-        cluster.reserveReplica(Math.toIntExact(allocated + 1));
+        if (adjustTarget) {
+            cluster.reserveReplica(Math.toIntExact(allocated + 1));
+        } else {
+            cluster.changed();
+        }
         return view(replica);
     }
 
     @Transactional(readOnly = true)
     public boolean readyForReadCheck(String instanceId) {
         var replica = em.find(ReplicaDeployment.class, instanceId);
-        return replica != null && replica.passesReadinessCheck(Instant.now());
+        return replica != null
+                && followsCurrentPrimary(replica)
+                && replica.passesReadinessCheck(Instant.now());
+    }
+
+    private boolean followsCurrentPrimary(ReplicaDeployment replica) {
+        var cluster = em.find(DatabaseCluster.class, replica.getClusterId());
+        if (cluster == null) {
+            return false;
+        }
+        var source = em.find(DatabaseInstance.class, cluster.getPrimaryInstanceId());
+        return source != null && source.getServerUuid().equals(replica.getSourceUuid());
     }
 
     public record Retire(String requestId, int drainTimeoutSeconds) {}
@@ -212,7 +249,7 @@ public class ReplicaService {
                 replica.getRuntimeId(),
                 replica.getPublishedPort(),
                 reason,
-                replica.isEligibleAt(Instant.now()),
+                followsCurrentPrimary(replica) && replica.isEligibleAt(Instant.now()),
                 replica.getObservedAt(),
                 replica.routingState(Instant.now()),
                 parse(replica.getEvidenceJson()),

@@ -1,0 +1,5 @@
+=== RUN   TestPitrRejectsNewSourceWritesOutsideApprovedBoundary
+--- PASS: TestPitrRejectsNewSourceWritesOutsideApprovedBoundary (9.97s)
+=== RUN   TestReconcileReadsActualFenceRouteAndCommitWithoutNewWrites
+--- PASS: TestReconcileReadsActualFenceRouteAndCommitWithoutNewWrites (24.84s)
+PASS

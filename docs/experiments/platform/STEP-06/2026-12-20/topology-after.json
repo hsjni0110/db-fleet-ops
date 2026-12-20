@@ -1,0 +1,13 @@
+{
+  "clusterId": "ab0816c6-4253-42f0-955a-99b8c19da38b",
+  "primaryInstanceId": "73f8e776-0851-43bc-97a2-301abe25f92b",
+  "hostId": "c97030a0-a10d-422a-9695-d0a6e6962a09",
+  "minimumReplicas": 1,
+  "maximumReplicas": 4,
+  "targetReplicas": 1,
+  "topologyVersion": 8,
+  "writePort": 48108,
+  "readPort": 48109,
+  "readUsername": "ha_reader",
+  "limitation": "관측이 15초 이상 갱신되지 않거나 Controller 상태 확인이 실패하면 분산 읽기를 차단합니다. 최신 읽기는 Primary 접속점을 사용하세요."
+}

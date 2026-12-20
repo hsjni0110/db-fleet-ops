@@ -56,6 +56,11 @@ public class DatabaseCluster {
         this.readPort = readPort;
     }
 
+    public void promote(String instanceId) {
+        primaryInstanceId = instanceId;
+        topologyVersion++;
+    }
+
     public void changed() {
         topologyVersion++;
     }

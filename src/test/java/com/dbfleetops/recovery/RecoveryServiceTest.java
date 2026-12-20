@@ -21,16 +21,49 @@ class RecoveryServiceTest {
     private final ManagedDatabaseRepository databases = mock(ManagedDatabaseRepository.class);
     private final RecoveryBackupSource backups = mock(RecoveryBackupSource.class);
     private final JobStore jobs = mock(JobStore.class);
-    private final RecoveryService service =
-            new RecoveryService(
-                    runs,
-                    works,
-                    databases,
-                    mock(AgentReader.class),
-                    jobs,
-                    new ObjectMapper(),
-                    Clock.systemUTC(),
-                    backups, mock(com.dbfleetops.topology.application.TopologyService.class));
+    private final RecoveryService service = service(Clock.systemUTC());
+
+    private RecoveryService service(Clock clock) {
+        return new RecoveryService(
+                runs,
+                works,
+                databases,
+                mock(AgentReader.class),
+                jobs,
+                new ObjectMapper(),
+                clock,
+                backups,
+                mock(com.dbfleetops.topology.application.TopologyService.class),
+                mock(com.dbfleetops.ha.application.PitrTransitionService.class));
+    }
+
+    @Test
+    void expiredApprovalCannotReachServiceCutover() {
+        var run = prepare();
+        run.verifying();
+        run.complete(
+                run.getCandidateId(),
+                "v1",
+                List.of(
+                        new RecoveryRun.Check("technical", "무결성", "통과", null),
+                        new RecoveryRun.Check("business", "업무 규칙", "0", null),
+                        new RecoveryRun.Check("request:102", "요청", "10002", null)));
+        run.approve();
+        var expiredService =
+                service(Clock.fixed(run.getApprovalExpiresAt(), java.time.ZoneOffset.UTC));
+        assertThatThrownBy(
+                        () ->
+                                expiredService.switchService(
+                                        1L,
+                                        3L,
+                                        new com.dbfleetops.ha.application.PitrTransitionService
+                                                .Acceptance(
+                                                "ce2caa9b-6f58-45ce-a66e-73410437af2a",
+                                                true,
+                                                true)))
+                .hasMessageContaining("승인 만료");
+    }
+
     private final ManagedDatabase db =
             ManagedDatabase.register(
                     new RegisterManagedDatabaseRequest(

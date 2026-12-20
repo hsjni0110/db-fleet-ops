@@ -132,6 +132,10 @@ func (b *SeedBuilder) Build(ctx context.Context, r CreateReplica) (SeedResult, e
 		if err = source.QueryRowContext(paused, "SELECT @@GLOBAL.gtid_executed").Scan(&manifest.ExecutedGTID); err != nil {
 			return err
 		}
+		manifest.SchemaFingerprint, err = schemaFingerprint(paused, r.Source.RuntimeID)
+		if err != nil {
+			return err
+		}
 		record("FULL_SEED_DUMP")
 		path, checksum, err := b.dump(paused, r, current.Schemas)
 		if err != nil {

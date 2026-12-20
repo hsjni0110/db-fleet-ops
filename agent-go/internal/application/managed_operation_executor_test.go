@@ -190,3 +190,24 @@ func TestDeletedFilesAreReconciledWithoutRepeatingDispatch(t *testing.T) {
 		t.Fatal("정리 명령 재실행")
 	}
 }
+
+func TestInterruptedTransitionIsInspectedWithoutDispatch(t *testing.T) {
+	dir := t.TempDir()
+	record := commandRecord{TaskID: 92, Attempt: 1, TaskType: "MYSQL_TRANSITION", ReconcileParameters: `{"transitionId":"approved-transition"}`, State: "STARTED", ReportID: "transition-report"}
+	if err := writeCommand(filepath.Join(dir, "92.json"), record); err != nil {
+		t.Fatal(err)
+	}
+	executor := ManagedOperationExecutor{Directory: dir, Next: durableEffect{filepath.Join(dir, "must-not-run")}, Reconcile: func(ctx context.Context, task port.Task) (string, bool) {
+		return `{"transitionId":"approved-transition","verified":false,"mutationStarted":true,"reason":"실제 상태 점검 필요"}`, true
+	}}
+	p := &fakeTaskPort{}
+	if err := executor.Flush(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	if !p.completeCalled || p.failCalled || p.resultReportID != "transition-report" {
+		t.Fatal("전환의 실제 대조 결과를 보고하지 않음")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "must-not-run")); !os.IsNotExist(err) {
+		t.Fatal("미확정 전환 명령 재실행")
+	}
+}

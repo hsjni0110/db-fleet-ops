@@ -4,13 +4,31 @@ import { ElMessageBox } from 'element-plus';
 import { getApiErrorMessage } from '../api';
 import { listManagedInstances, storeServiceCredential } from '../api/instanceApi';
 import type { ManagedInstance } from '../api/instanceApi';
-import { createCluster, createReplica, listClusters, listReplicas, retireReplica } from '../api/clusterApi';
-import type { Cluster, CreateCluster, Replica } from '../api/clusterApi';
+import { createCluster, createReplica, listClusters, listReplicas, retireReplica, getHAStatus, configureHA, requestSwitchover } from '../api/clusterApi';
+import type { Cluster, CreateCluster, Replica, HAStatus, HATiming } from '../api/clusterApi';
 
 const clusters = ref<Cluster[]>([]);
 const instances = ref<ManagedInstance[]>([]);
 const replicas = ref<Replica[]>([]);
 const selectedId = ref('');
+const ha = ref<HAStatus | null>(null);
+const editingTiming = ref(false);
+const timing = reactive<HATiming>({ intervalMillis: 2000, sqlTimeoutMillis: 1000, freshnessMillis: 6000, failureThreshold: 3, recoveryThreshold: 2 });
+function editTiming() {
+  if (!ha.value) return;
+  for (const key of Object.keys(timing) as (keyof HATiming)[]) timing[key] = ha.value.policy[key];
+  editingTiming.value = true;
+}
+async function saveTiming() {
+  if (!ha.value) return;
+  busy.value = true;
+  try {
+    await configureHA(selectedId.value, ha.value.policy.enabled, timing);
+    editingTiming.value = false;
+    await refresh();
+  } catch (failure) { error.value = getApiErrorMessage(failure); }
+  finally { busy.value = false; }
+}
 const cluster = computed(() => clusters.value.find(item => item.clusterId === selectedId.value));
 const availablePrimaries = computed(() => instances.value.filter(instance => instance.state === 'AVAILABLE'
   && !clusters.value.some(item => item.primaryInstanceId === instance.instanceId)));
@@ -22,6 +40,7 @@ const form = reactive({ primaryInstanceId: '', username: '', password: '', minim
 let pendingCluster: CreateCluster | null = null;
 const pendingReplica = new Map<string, string>();
 const pendingRetirement = new Map<string, string>();
+const pendingSwitchover = new Map<string, string>();
 let timer: ReturnType<typeof setInterval> | undefined;
 let refreshing = false;
 
@@ -32,9 +51,13 @@ async function refresh() {
     clusters.value = await listClusters();
     if (!selectedId.value) selectedId.value = clusters.value[0]?.clusterId ?? '';
     const id = selectedId.value;
-    const rows = id ? await listReplicas(id) : [];
-    if (selectedId.value === id) replicas.value = rows;
+    const [rows, status] = id ? await Promise.all([listReplicas(id), getHAStatus(id)]) : [[], null];
+    if (selectedId.value === id) {
+      replicas.value = rows;
+      ha.value = status;
+    }
   } catch (failure) {
+    ha.value = null;
     error.value = getApiErrorMessage(failure);
   } finally {
     refreshing = false;
@@ -43,7 +66,36 @@ async function refresh() {
 
 function selectCluster() {
   replicas.value = [];
+  ha.value = null;
   refresh();
+}
+
+async function toggleHA() {
+  const id = selectedId.value;
+  if (!id || !ha.value) return;
+  const enabled = !ha.value.policy.enabled;
+  if (enabled) {
+    try {
+      await ElMessageBox.confirm('장애 관측 후 자동 전환을 요청합니다. 기존 쓰기는 최대 30초 대기하며, 최종 GTID 또는 기존 Primary 차단을 확인하지 못하면 전환하지 않습니다.',
+        '자동 HA 활성화', { confirmButtonText: '활성화', cancelButtonText: '취소', type: 'warning' });
+    } catch { return; }
+  }
+  busy.value = true;
+  error.value = '';
+  try {
+    await configureHA(id, enabled);
+    await refresh();
+  } catch (failure) {
+    error.value = getApiErrorMessage(failure);
+  } finally {
+    busy.value = false;
+  }
+}
+
+function evidence(value: string | null) {
+  if (!value) return '실행 근거 없음';
+  try { return JSON.stringify(JSON.parse(value), null, 2); }
+  catch { return '실행 근거 형식 확인 필요'; }
 }
 
 async function create() {
@@ -90,6 +142,29 @@ async function addReplica() {
   }
 }
 
+async function switchPrimary(replica: Replica) {
+  const current = cluster.value;
+  if (!current) return;
+  try {
+    await ElMessageBox.confirm(`후보 ${replica.instanceId}로 전환을 요청합니다. 기존 쓰기가 30초 안에 끝나지 않거나 데이터·차단 검증에 실패하면 중단합니다.`,
+      '계획 전환', { confirmButtonText: '전환 요청', cancelButtonText: '취소', type: 'warning' });
+  } catch { return; }
+  busy.value = true;
+  error.value = '';
+  const key = `${current.clusterId}:${replica.instanceId}:${current.topologyVersion}`;
+  const requestId = pendingSwitchover.get(key) ?? crypto.randomUUID();
+  pendingSwitchover.set(key, requestId);
+  try {
+    await requestSwitchover(current.clusterId, requestId, replica.instanceId, current.topologyVersion);
+    pendingSwitchover.delete(key);
+    await refresh();
+  } catch (failure) {
+    error.value = getApiErrorMessage(failure);
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function retire(replica: Replica) {
   if (!cluster.value) return;
   const id = cluster.value.clusterId;
@@ -115,6 +190,11 @@ onMounted(async () => {
   timer = setInterval(refresh, 5000);
 });
 onUnmounted(() => { if (timer) clearInterval(timer); });
+const haLabels: Record<string, string> = { UNKNOWN: '관측 미확인', HEALTHY: '정상', SUSPECT: '장애 의심',
+  CONFIRMED: '장애 확인', ROUTING_FAILURE: '접속점 장애', REQUESTED: '전환 요청', EXECUTING: '전환 중',
+  BLOCKED: '안전 조건 미충족 · 전환 중단', REQUIRES_INSPECTION: '실제 실행 상태 점검 필요',
+  SERVICE_RESTORED: '서비스 쓰기 재개', PROTECTED: '보호 복원 완료', DEGRADED: '보호 미복원', PENDING: '확인 대기', PRIMARY: 'Primary' };
+const pathLabels: Record<string, string> = { SERVICE: '서비스 접속점', DIRECT: 'Primary 직접 접속', MANAGEMENT: 'Agent 내부 접속' };
 const routingLabels: Record<string, string> = { PENDING: '반영 대기', APPLIED: '반영 확인', ERROR: '반영 실패', STALE: '확인 만료' };
 const labels: Record<string, string> = { CREATING: '생성·seed 검증 중', CATCHING_UP: '동기화·관측 대기', READY: '읽기 조건 충족',
   DRAINING: '기존 연결 배출 중', STOPPED: '중지·볼륨 보존', QUARANTINED: '격리·확인 필요', BLOCKED: '실행 차단' };
@@ -153,14 +233,58 @@ const labels: Record<string, string> = { CREATING: '생성·seed 검증 중', CA
         <p>적격 Replica가 없으면 읽기 요청은 실패합니다. Primary로 자동 우회하지 않습니다. 실제 읽기 분산을 보려면 연결 풀을 재연결하세요.</p>
         <p>지원 범위: 같은 Docker 호스트의 MySQL 8.4.13 · PK가 있는 InnoDB 기본 테이블. 최소 {{ cluster.minimumReplicas }} / 최대 {{ cluster.maximumReplicas }}개.</p>
       </el-card>
+      <el-card v-if="ha" shadow="never">
+        <template #header><div class="cluster-actions"><strong>장애 관측과 자동 HA</strong>
+          <el-button :disabled="busy" @click="editTiming">관측 조건 설정</el-button>
+          <el-button :disabled="busy" @click="toggleHA">{{ ha.policy.enabled ? '자동 HA 끄기' : '자동 HA 켜기' }}</el-button>
+        </div></template>
+        <el-dialog v-model="editingTiming" title="HA 관측 조건" width="440px">
+          <el-form label-position="top" @submit.prevent="saveTiming">
+            <el-form-item label="관측 주기 (밀리초)"><el-input-number v-model="timing.intervalMillis" :min="1000" :step="1000" /></el-form-item>
+            <el-form-item label="SQL 제한 시간 (밀리초, 관측 주기보다 짧게)"><el-input-number v-model="timing.sqlTimeoutMillis" :min="1" :max="10000" :step="100" /></el-form-item>
+            <el-form-item label="관측 유효 시간 (밀리초, 관측 주기보다 길게)"><el-input-number v-model="timing.freshnessMillis" :min="1001" :step="1000" /></el-form-item>
+            <el-form-item label="장애 판정 연속 실패 횟수"><el-input-number v-model="timing.failureThreshold" :min="1" :max="64" /></el-form-item>
+            <el-form-item label="정상화 판정 연속 성공 횟수"><el-input-number v-model="timing.recoveryThreshold" :min="1" :max="64" /></el-form-item>
+            <p>변경하면 새 정책 버전으로 관측을 다시 모읍니다.</p>
+            <el-button native-type="submit" type="primary" :loading="busy">저장</el-button>
+          </el-form>
+        </el-dialog>
+        <p>주기 {{ ha.policy.intervalMillis }}ms · SQL 제한 {{ ha.policy.sqlTimeoutMillis }}ms · 유효 시간 {{ ha.policy.freshnessMillis }}ms · 실패 {{ ha.policy.failureThreshold }}회 / 정상 {{ ha.policy.recoveryThreshold }}회</p>
+        <p>자동 전환 {{ ha.policy.enabled ? '활성' : '비활성' }} · 정책 버전 {{ ha.policy.version }}</p>
+        <p>{{ haLabels[ha.assessment.state] ?? ha.assessment.state }} · {{ ha.assessment.reason }}</p>
+        <p v-for="(path, name) in ha.paths" :key="name">{{ pathLabels[name] ?? name }} · {{ path.known ? `연속 실패 ${path.failures}회 / 정상 ${path.successes}회` : '신선한 관측 미확인' }}</p>
+        <p>전체 시도 {{ ha.statistics.attempts }} · 서비스 재개 {{ ha.statistics.serviceRestored }} · 전환 중단 {{ ha.statistics.blocked }} · 점검 필요 {{ ha.statistics.requiresInspection }} · 진행 중 {{ ha.statistics.inProgress }}</p>
+        <p>기존 쓰기 트랜잭션은 최대 30초 기다립니다. 초과하면 연결 강제 종료·롤백 없이 전환을 중단합니다.</p>
+        <p>전환 중단은 서비스 복구 성공이 아닙니다. 쓰기 재개와 백업·Replica 보호 복원은 별도로 확인하세요.</p>
+        <details v-if="ha.incidents.length">
+          <summary>장애 사건 {{ ha.incidents.length }}건 · 관측과 작업 연결</summary>
+          <ul><li v-for="incident in ha.incidents" :key="incident.id">
+            {{ incident.reason }} · {{ haLabels[incident.state] ?? incident.state }}
+            <router-link v-if="incident.jobId" :to="`/jobs/${incident.jobId}`">Job #{{ incident.jobId }}</router-link>
+            <span v-else>전환 작업 없음</span>
+          </li></ul>
+        </details>
+        <el-table :data="ha.transitions" empty-text="전환 이력이 없습니다">
+          <el-table-column label="작업 / 시작" min-width="170"><template #default="{ row }"><router-link :to="`/jobs/${row.jobId}`">Job #{{ row.jobId }}</router-link><p>{{ row.createdAt }}</p></template></el-table-column>
+          <el-table-column label="전환 상태" min-width="200"><template #default="{ row }">{{ haLabels[row.state] ?? row.state }}<p>{{ row.reason }}</p></template></el-table-column>
+          <el-table-column label="서비스 / 보호" min-width="160"><template #default="{ row }">{{ row.serviceRestored ? '쓰기 재개 확인' : '쓰기 재개 미확인' }}<p>{{ haLabels[row.protectionState] ?? row.protectionState }}</p><p>{{ row.protectionReason }}</p><router-link v-if="row.protectionBackupJobId" :to="`/jobs/${row.protectionBackupJobId}`">백업 Job #{{ row.protectionBackupJobId }}</router-link></template></el-table-column>
+          <el-table-column type="expand"><template #default="{ row }"><div class="evidence">
+            <p>원본 {{ row.sourceInstanceId }} → 후보 {{ row.targetInstanceId }}</p>
+            <p>토폴로지 {{ row.topologyVersion }} · 정책 {{ row.policyVersion }} · 외부 변경 {{ row.mutationStarted ? '시작됨' : '시작 전' }}</p>
+            <pre>{{ evidence(row.evidenceJson) }}</pre>
+          </div></template></el-table-column>
+        </el-table>
+        <p>최근 전환 최대 30건을 표시합니다.</p>
+      </el-card>
       <el-table :data="replicas" empty-text="Replica를 추가하면 생성·동기화 결과가 표시됩니다">
         <el-table-column label="사본 / 작업" min-width="180"><template #default="{ row }">
           <span>{{ row.instanceId }}</span><br><router-link :to="`/jobs/${row.retireJobId ?? row.jobId}`">Job #{{ row.retireJobId ?? row.jobId }}</router-link>
         </template></el-table-column>
-        <el-table-column label="상태" min-width="180"><template #default="{ row }">{{ labels[row.state] ?? row.state }}<p v-if="row.reason">{{ row.reason }}</p></template></el-table-column>
+        <el-table-column label="상태" min-width="180"><template #default="{ row }">{{ labels[row.state] ?? haLabels[row.state] ?? row.state }}<p v-if="row.reason">{{ row.reason }}</p></template></el-table-column>
         <el-table-column label="관측" min-width="180"><template #default="{ row }">{{ row.observedAt ?? '관측 전' }}<br>Lag {{ row.observation.lagSeconds ?? '미확인' }}초<br>읽기 조건 {{ row.eligible ? '충족' : '미충족' }}<br>라우팅 {{ routingLabels[row.routingState] ?? row.routingState }}</template></el-table-column>
         <el-table-column label="UUID / 볼륨" min-width="180"><template #default="{ row }">{{ row.serverUuid ?? '생성 전' }}<br>{{ row.volumeId }}</template></el-table-column>
-        <el-table-column label="배출" width="150"><template #default="{ row }"><el-button :disabled="busy || row.state !== 'READY' || readyCount <= cluster.minimumReplicas" @click="retire(row)">연결 배출 후 정리</el-button></template></el-table-column>
+        <el-table-column label="운영 요청" width="170"><template #default="{ row }">
+          <el-button :disabled="busy || !row.eligible || row.state !== 'READY'" @click="switchPrimary(row)">Primary 전환</el-button><el-button :disabled="busy || row.state !== 'READY' || readyCount <= cluster.minimumReplicas" @click="retire(row)">연결 배출 후 정리</el-button></template></el-table-column>
         <el-table-column type="expand"><template #default="{ row }"><div class="evidence"><h3>생성·GTID 검증 근거</h3><pre>{{ JSON.stringify(row.evidence, null, 2) }}</pre><h3>최근 복제 관측</h3><pre>{{ JSON.stringify(row.observation, null, 2) }}</pre></div></template></el-table-column>
       </el-table>
       <p>정상 축소는 연결이 10초 안에 모두 종료되어야 합니다. 남아 있으면 축소를 취소하고 목표 수를 유지합니다. 정리 후에도 데이터 볼륨은 보존합니다.</p>

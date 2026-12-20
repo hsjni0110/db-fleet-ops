@@ -1,0 +1,19 @@
+
+> db-fleetops-console@0.0.0 build
+> vue-tsc -b && vite build
+
+vite v8.1.4 building client environment for production...
+[2K
+transforming...✓ 1719 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                     0.46 kB │ gzip:   0.29 kB
+dist/assets/index-BRpDS3I7.css    382.06 kB │ gzip:  52.93 kB
+dist/assets/index-BPQc2Dd_.js   1,245.68 kB │ gzip: 392.10 kB
+
+✓ built in 528ms
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.

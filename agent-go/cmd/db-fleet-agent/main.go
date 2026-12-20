@@ -55,6 +55,7 @@ func main() {
 
 	bootstrapHandler := &agentmysql.Bootstrap{}
 	replicaHandler := &replication.Handler{}
+	transitionHandler := &replication.TransitionHandler{}
 	recoveryHandler := task.NewMySQLRecoveryHandler(cfg.BackupDirectory)
 	verifyHandler := task.NewMySQLRestoreVerifyHandler()
 	retirementHandler := &task.ArtifactRetirementHandler{}
@@ -73,6 +74,7 @@ func main() {
 				recoveryHandler,
 				bootstrapHandler,
 				replicaHandler,
+				transitionHandler,
 			},
 		)
 
@@ -112,16 +114,33 @@ func main() {
 	if replicaHandler.Builder.Network == "" {
 		replicaHandler.Builder.Network = "fleetops-managed"
 	}
-	router := &routing.HAProxy{HostID: hostID, Network: replicaHandler.Builder.Network, ControlPlaneURL: cfg.ControlPlaneURL}
+	router := &routing.HAProxy{HostID: hostID, Network: replicaHandler.Builder.Network, ControlPlaneURL: cfg.ControlPlaneURL, StateDirectory: cfg.AgentStateFile + ".routes"}
 	replicaHandler.Router = router
+	transitionHandler.Runtime = runtime
+	transitionHandler.Router = router
+	transitionHandler.HostID = hostID
+	transitionHandler.Directory = cfg.BackupDirectory
+	transitionHandler.Authorize = controlPlaneClient.AuthorizeTransition
 	managedExecutor.Runtime = runtime
 	managedExecutor.HostID = hostID
 	recoveryHandler.ConfigureRuntime(cfg.BackupDirectory, runtime, hostID)
 	verifyHandler.ConfigureIsolation(cfg.BackupDirectory, runtime, hostID)
 	retirementHandler.Runner = recovery.Runner{BackupDirectory: cfg.BackupDirectory, HostID: hostID}
-	managedExecutor.Reconcile = retirementHandler.Reconcile
+	managedExecutor.Reconcile = func(ctx context.Context, t port.Task) (string, bool) {
+		if t.TaskType == "MYSQL_TRANSITION" {
+			return transitionHandler.Reconcile(ctx, t)
+		}
+		return retirementHandler.Reconcile(ctx, t)
+	}
 	log.Printf("managed_host_ready hostId=%s", hostID)
 	service.Monitor = &application.InstanceMonitor{Source: controlPlaneClient, Probe: agentmysql.InstanceProbe{}, Interval: 5 * time.Second, Timeout: 3 * time.Second}
+	service.HAMonitor = &application.HAMonitor{
+		Targets: controlPlaneClient.HATargets,
+		Report:  controlPlaneClient.ReportHA,
+		Probe: func(ctx context.Context, target port.HAObservationTarget) port.HAObservation {
+			return replication.ManagementProbe(ctx, runtime, target)
+		},
+	}
 	service.ReplicationMonitor = &application.ReplicationMonitor{
 		Targets:       controlPlaneClient.ReplicationTargets,
 		Report:        controlPlaneClient.ReportReplication,

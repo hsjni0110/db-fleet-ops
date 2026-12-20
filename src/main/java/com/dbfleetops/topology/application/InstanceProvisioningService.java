@@ -360,7 +360,7 @@ public class InstanceProvisioningService {
         parameters.put("instanceId", d.getId());
         parameters.put("volumeId", d.getId());
         parameters.put("hostId", d.getHostId());
-        parameters.put("commandId", d.getJobId().toString());
+        parameters.put("commandId", d.getRuntimeCommandId());
         parameters.put("databaseName", db.getDatabaseName());
         parameters.put("profileId", d.getProfileId());
         if (!creating) {

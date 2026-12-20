@@ -66,8 +66,16 @@ func (d *Docker) Ensure(ctx context.Context, s port.InstanceSpec) (port.RuntimeI
 		return d.ensureManaged(ctx, s, name, volume, labels)
 	}
 	args := append([]string{"run", "-d", "--name", name}, labels...)
-	if s.ImageDigest=="mysql:8.0-debian" {args=append(args,"--platform","linux/amd64")}
-    args = append(args, "--label", "db-fleetops.recovery=true", "--network", "none", "--memory", fmt.Sprint(s.MemoryBytes), "--cpus", s.CPU, "--mount", "type=volume,source="+volume+",target=/var/lib/mysql", "-e", "MYSQL_ALLOW_EMPTY_PASSWORD=yes", "-e", "MYSQL_DATABASE="+s.DatabaseName, s.ImageDigest, "--skip-log-bin")
+	if s.ImageDigest == "mysql:8.0-debian" {
+		args = append(args, "--platform", "linux/amd64")
+	}
+	args = append(args, "--label", "db-fleetops.recovery=true", "--network", "none", "--memory", fmt.Sprint(s.MemoryBytes), "--cpus", s.CPU, "--mount", "type=volume,source="+volume+",target=/var/lib/mysql", "-e", "MYSQL_ALLOW_EMPTY_PASSWORD=yes", "-e", "MYSQL_DATABASE="+s.DatabaseName, s.ImageDigest)
+	if s.ImageDigest == ManagedImage {
+		// 신규 8.4 복구본은 격리를 유지하면서 전환 이후 백업·복제를 이어갈 기반을 갖춘다.
+		args = append(args, "--server-id=1", "--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--sync-binlog=1", "--innodb-flush-log-at-trx-commit=1")
+	} else {
+		args = append(args, "--skip-log-bin")
+	}
 	out, err := command(ctx, args...)
 	if err != nil {
 		return port.RuntimeInstance{RuntimeID: name, VolumeID: s.VolumeID, State: "REQUIRES_INSPECTION", Created: true}, err

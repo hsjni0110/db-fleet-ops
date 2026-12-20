@@ -19,13 +19,14 @@ var (
 
 // SeedManifest는 전체 업무 스키마의 출처와 복제 시작 기준점을 보관한다.
 type SeedManifest struct {
-	SourceInstanceID string   `json:"sourceInstanceId"`
-	Scope            string   `json:"scope"`
-	SourceUUID       string   `json:"sourceUuid"`
-	ServerVersion    string   `json:"serverVersion"`
-	Schemas          []string `json:"schemas"`
-	ExecutedGTID     string   `json:"executedGtid"`
-	Checksum         string   `json:"checksum"`
+	SchemaFingerprint string   `json:"schemaFingerprint,omitempty"`
+	SourceInstanceID  string   `json:"sourceInstanceId"`
+	Scope             string   `json:"scope"`
+	SourceUUID        string   `json:"sourceUuid"`
+	ServerVersion     string   `json:"serverVersion"`
+	Schemas           []string `json:"schemas"`
+	ExecutedGTID      string   `json:"executedGtid"`
+	Checksum          string   `json:"checksum"`
 }
 
 // Validate는 수집한 원본 정보와 manifest의 범위를 비교한다.

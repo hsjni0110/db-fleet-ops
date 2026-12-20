@@ -105,9 +105,13 @@ public class RecoveryController {
         return service.approve(databaseId, id);
     }
 
-    /** 서비스 라우팅이 연동되지 않아 HTTP 409를 반환하며 실제 전환은 수행하지 않습니다. */
+    /** 승인된 복구본의 서비스 전환을 비동기 작업으로 요청한다. */
     @PostMapping("/{id}/switch")
-    public void switchService(@PathVariable Long databaseId, @PathVariable Long id) {
-        service.switchService(databaseId, id);
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.ACCEPTED)
+    public com.dbfleetops.ha.domain.TransitionRun switchService(
+            @PathVariable Long databaseId,
+            @PathVariable Long id,
+            @RequestBody com.dbfleetops.ha.application.PitrTransitionService.Acceptance request) {
+        return service.switchService(databaseId, id, request);
     }
 }

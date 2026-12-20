@@ -63,3 +63,55 @@ export async function retireReplica(clusterId: string, instanceId: string, reque
     requestId, drainTimeoutSeconds: 10,
   })).data;
 }
+
+export interface TransitionRun {
+  id: string;
+  jobId: number;
+  intent: string;
+  state: string;
+  sourceInstanceId: string;
+  targetInstanceId: string;
+  topologyVersion: number;
+  policyVersion: number;
+  mutationStarted: boolean;
+  serviceRestored: boolean;
+  protectionState: string;
+  protectionReason: string | null;
+  protectionBackupJobId: number | null;
+  protectionRestoredAt: string | null;
+  createdAt: string;
+  serviceRestoredAt: string | null;
+  reason: string;
+  evidenceJson: string | null;
+}
+
+export interface HATiming {
+  intervalMillis: number;
+  sqlTimeoutMillis: number;
+  freshnessMillis: number;
+  failureThreshold: number;
+  recoveryThreshold: number;
+}
+
+export interface HAStatus {
+  policy: HATiming & { enabled: boolean; version: number };
+  assessment: { state: string; reason: string };
+  paths: Record<string, { known: boolean; failures: number; successes: number; probeIds: string[] }>;
+  statistics: { attempts: number; serviceRestored: number; blocked: number; requiresInspection: number; inProgress: number };
+  incidents: { id: string; state: string; reason: string; jobId: number | null }[];
+  transitions: TransitionRun[];
+}
+
+export async function getHAStatus(clusterId: string) {
+  return (await http.get<HAStatus>(`/api/clusters/${clusterId}/ha`)).data;
+}
+
+export async function configureHA(clusterId: string, enabled: boolean, timing?: HATiming) {
+  return (await http.put(`/api/clusters/${clusterId}/ha-policy`, { enabled, ...timing })).data;
+}
+
+export async function requestSwitchover(clusterId: string, requestId: string, targetInstanceId: string, topologyVersion: number) {
+  return (await http.post<TransitionRun>(`/api/clusters/${clusterId}/switchover`, {
+    requestId, targetInstanceId, topologyVersion,
+  })).data;
+}

@@ -1,0 +1,16 @@
+ok  	db-fleetops-agent/cmd/db-fleet-agent	0.715s
+ok  	db-fleetops-agent/internal/application	1.103s
+?   	db-fleetops-agent/internal/config	[no test files]
+?   	db-fleetops-agent/internal/domain	[no test files]
+ok  	db-fleetops-agent/internal/infra/backup	(cached)
+?   	db-fleetops-agent/internal/infra/http	[no test files]
+ok  	db-fleetops-agent/internal/infra/linux	(cached)
+ok  	db-fleetops-agent/internal/infra/mysql	(cached)
+ok  	db-fleetops-agent/internal/infra/recovery	1.247s
+ok  	db-fleetops-agent/internal/infra/replication	30.573s
+ok  	db-fleetops-agent/internal/infra/restore	(cached)
+ok  	db-fleetops-agent/internal/infra/routing	0.616s
+ok  	db-fleetops-agent/internal/infra/runtime	1.664s
+ok  	db-fleetops-agent/internal/infra/state	(cached)
+?   	db-fleetops-agent/internal/port	[no test files]
+ok  	db-fleetops-agent/internal/task	0.541s

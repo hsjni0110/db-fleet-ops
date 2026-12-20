@@ -9,10 +9,13 @@ import (
 
 func catalog(m manifest) map[string]any {
 	names := []string{}
+	boundary := m.Backup.Position
 	for _, log := range m.Logs {
 		names = append(names, log.Name)
+		boundary = Position{File: log.Name, Position: log.End}
 	}
-	return map[string]any{"available": true, "backup": map[string]any{"jobId": m.Backup.JobID, "label": fmt.Sprintf("백업 #%d", m.Backup.JobID), "verification": "백업 검증 통과"}, "rangeFrom": m.Backup.CreatedAt, "rangeTo": m.CapturedAt, "continuity": true, "logFile": strings.Join(names, ", "), "message": "담당 Agent 백업·binlog", "schema": m.Schema, "supportedPurposes": []string{"INSPECT", "RESUME_SERVICE"}}
+	// 이후 원본 변경을 승인 범위에 조용히 포함하지 않도록 마지막 확정 위치를 함께 기록한다.
+	return map[string]any{"available": true, "backup": map[string]any{"jobId": m.Backup.JobID, "label": fmt.Sprintf("백업 #%d", m.Backup.JobID), "verification": "백업 검증 통과"}, "rangeFrom": m.Backup.CreatedAt, "rangeTo": m.CapturedAt, "sourceBoundary": boundary, "continuity": true, "logFile": strings.Join(names, ", "), "message": "담당 Agent 백업·binlog", "schema": m.Schema, "supportedPurposes": []string{"INSPECT", "RESUME_SERVICE"}}
 }
 func (r Runner) makePlan(ctx context.Context, req Request, m manifest) (map[string]any, error) {
 	at, err := time.Parse(time.RFC3339Nano, req.IncidentAt)

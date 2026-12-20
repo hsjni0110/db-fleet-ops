@@ -29,6 +29,7 @@ var uuidPattern = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0
 
 type HAProxy struct {
 	HostID, Network, ControlPlaneURL string
+	StateDirectory                   string
 	mu                               sync.Mutex
 	versions                         map[string]int64
 }
@@ -37,6 +38,26 @@ type Resource struct {
 	RuntimeID string `json:"runtimeId"`
 	WritePort int    `json:"writePort"`
 	ReadPort  int    `json:"readPort"`
+}
+
+// 다른 라우팅 작업의 종료를 기다리는 시간도 호출자의 실행 예산에 포함한다.
+func (h *HAProxy) lock(ctx context.Context) error {
+	const lockRetryInterval = 10 * time.Millisecond
+	ticker := time.NewTicker(lockRetryInterval)
+	defer ticker.Stop()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if h.mu.TryLock() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
 }
 
 func configuration() string {
@@ -74,7 +95,9 @@ func docker(ctx context.Context, args ...string) ([]byte, error) {
 }
 
 func (h *HAProxy) Ensure(ctx context.Context, clusterID, existing string) (Resource, error) {
-	h.mu.Lock()
+	if err := h.lock(ctx); err != nil {
+		return Resource{}, err
+	}
 	defer h.mu.Unlock()
 	if !uuidPattern.MatchString(clusterID) || h.HostID == "" || h.Network == "" {
 		return Resource{}, fmt.Errorf("Proxy 소유권 입력 오류")
@@ -197,7 +220,9 @@ func runtimeCommand(ctx context.Context, id string, commands ...string) (string,
 }
 
 func (h *HAProxy) Apply(ctx context.Context, decision port.RoutingDecision) error {
-	h.mu.Lock()
+	if err := h.lock(ctx); err != nil {
+		return err
+	}
 	defer h.mu.Unlock()
 	if !uuidPattern.MatchString(decision.ClusterID) || !uuidPattern.MatchString(decision.InstanceID) || !uuidPattern.MatchString(decision.SourceInstanceID) {
 		return fmt.Errorf("라우팅 식별 오류")
@@ -208,6 +233,9 @@ func (h *HAProxy) Apply(ctx context.Context, decision port.RoutingDecision) erro
 	if h.versions == nil {
 		h.versions = map[string]int64{}
 	}
+	if err := h.loadVersion(decision.ClusterID); err != nil {
+		return err
+	}
 	if decision.TopologyVersion < h.versions[decision.ClusterID] {
 		return fmt.Errorf("이전 topology 라우팅 명령 거부")
 	}
@@ -215,6 +243,9 @@ func (h *HAProxy) Apply(ctx context.Context, decision port.RoutingDecision) erro
 		return err
 	}
 	h.versions[decision.ClusterID] = decision.TopologyVersion
+	if err := h.saveVersion(decision.ClusterID, decision.TopologyVersion); err != nil {
+		return err
+	}
 	backend := "replicas/" + decision.InstanceID
 	commands := []string{}
 	if decision.PrimaryReady != nil {

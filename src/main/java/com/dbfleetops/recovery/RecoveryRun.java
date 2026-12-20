@@ -12,6 +12,8 @@ import java.util.*;
 @Entity
 @Getter
 public class RecoveryRun {
+    private static final java.time.Duration APPROVAL_VALIDITY = java.time.Duration.ofMinutes(10);
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -41,6 +43,12 @@ public class RecoveryRun {
     private String candidateId;
     private String candidateVersion;
     private Instant createdAt = Instant.now();
+    private Instant approvedAt;
+    private Instant approvalExpiresAt;
+    private String approvalClusterId;
+    private long approvalTopologyVersion;
+    private String approvalCandidateId;
+    private String approvalCandidateVersion;
 
     @Column(length = 2000)
     private String summary = "복구 계획 확인 대기";
@@ -124,6 +132,8 @@ public class RecoveryRun {
         state(!artifactsReleased, "백업 참조가 해제된 계획입니다. 새 계획이 필요합니다.");
         candidateId = UUID.randomUUID().toString();
         candidateVersion = null;
+        clearApproval();
+        clearApprovalBasis();
         results.clear();
         status = "RESTORING";
         summary = "백업 복원 중 · 신규 인스턴스";
@@ -151,6 +161,8 @@ public class RecoveryRun {
                 List.of("CHECK_ERROR", "PASSED", "APPROVED").contains(status),
                 "데이터 불일치 · 계획 수정 후 재복구 필요");
         status = "VERIFYING";
+        clearApproval();
+        clearApprovalBasis();
         results.clear();
         candidateVersion = null;
         summary = "복구 인스턴스 재검증 중";
@@ -161,6 +173,7 @@ public class RecoveryRun {
                 status.equals("VERIFYING") && Objects.equals(candidateId, candidate),
                 "이번 복구 후보의 검증 결과가 아닙니다.");
         state(fingerprint != null && !fingerprint.isBlank(), "복구 후보의 데이터 식별값이 없습니다.");
+        clearApproval();
         Map<String, Check> indexed = new HashMap<>();
         for (var check : checks) state(indexed.put(check.key(), check) == null, "중복 검사 결과입니다.");
         results.clear();
@@ -200,6 +213,7 @@ public class RecoveryRun {
     }
 
     void fail(String message) {
+        clearApproval();
         if (status.equals("APPROVING")) {
             invalidate(message);
             return;
@@ -211,6 +225,8 @@ public class RecoveryRun {
     }
 
     void invalidate(String message) {
+        clearApproval();
+        clearApprovalBasis();
         status = "STALE";
         candidateVersion = null;
         results.clear();
@@ -226,6 +242,44 @@ public class RecoveryRun {
                         && results.stream().allMatch(r -> r.status.equals("PASSED")),
                 "전환 승인 차단 · 현재 인스턴스 필수 검증 미통과");
         status = "APPROVED";
-        summary = "전환 승인 완료 · 서비스 전환 미실행";
+        approvedAt = Instant.now();
+        approvalExpiresAt = approvedAt.plus(APPROVAL_VALIDITY);
+        summary = "전환 승인 완료 · 10분간 유효 · 서비스 전환 미실행";
+    }
+
+    public void switched() {
+        state("APPROVED".equals(status), "승인되지 않은 복구본 전환 금지");
+        status = "SWITCHED";
+        summary = "서비스 전환 완료 · 새 Primary 보호 복원 상태는 클러스터에서 확인";
+        clearApproval();
+    }
+
+    public boolean hasCurrentApproval(Instant now) {
+        return "APPROVED".equals(status)
+                && !artifactsReleased
+                && approvedAt != null
+                && approvalExpiresAt != null
+                && !now.isBefore(approvedAt)
+                && now.isBefore(approvalExpiresAt);
+    }
+
+    private void clearApproval() {
+        approvedAt = null;
+        approvalExpiresAt = null;
+    }
+
+    public void captureApprovalTopology(String clusterId, long topologyVersion) {
+        state("PASSED".equals(status), "현재 검증 통과 후보만 승인 근거를 고정할 수 있습니다.");
+        approvalClusterId = clusterId;
+        approvalTopologyVersion = topologyVersion;
+        approvalCandidateId = candidateId;
+        approvalCandidateVersion = candidateVersion;
+    }
+
+    private void clearApprovalBasis() {
+        approvalClusterId = null;
+        approvalTopologyVersion = 0;
+        approvalCandidateId = null;
+        approvalCandidateVersion = null;
     }
 }

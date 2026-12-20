@@ -97,7 +97,7 @@ public class ReplicaOperationService {
                         "VolumeID",
                         source.getId(),
                         "CommandID",
-                        source.getJobId().toString()));
+                        source.getRuntimeCommandId()));
         boolean retiring = job.getJobType() == JobType.REPLICA_RETIRE;
         if (retiring) {
             parameters.put("runtimeId", replica.getRuntimeId());

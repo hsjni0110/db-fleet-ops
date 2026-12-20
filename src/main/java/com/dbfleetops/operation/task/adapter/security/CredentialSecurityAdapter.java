@@ -53,7 +53,8 @@ public class CredentialSecurityAdapter implements CredentialReader {
     public ResolvedTaskCredential provisioningServiceCredential(Long databaseId) {
         var d =
                 em.createQuery(
-                                "select d from InstanceDeployment d where d.databaseId=:db",
+                                "select d from InstanceDeployment d, ManagedDatabase db where"
+                                    + " db.id=:db and d.id=db.instanceId",
                                 com.dbfleetops.topology.domain.InstanceDeployment.class)
                         .setParameter("db", databaseId)
                         .getSingleResult();

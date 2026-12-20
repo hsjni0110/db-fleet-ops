@@ -1,6 +1,6 @@
 # DB FleetOps 운영지원 플랫폼 전체 계획
 
-**상태:** Step 00~05 완료 · Step 06~08 구현 전
+**상태:** Step 00~06 완료 · Step 07~08 구현 전
 
 ## 플랫폼의 목적과 완료 의미
 
@@ -49,7 +49,7 @@
 
 ## 검증·증거와 범위 밖
 
-[완료 보고 형식](plans/replication-ha/completion-report-template.md)에 무엇을/어떻게/왜/전후 효과·비용을 남긴다. 신규 수용 테스트는 Step 01에서 등록할 `platformAcceptanceTest`로 실행하고 Docker 없음·0개·skip을 성공으로 세지 않는다. Step 00은 기존 Python 테스트로 유지한다. 각 단계의 테스트 이름은 예정이며 아직 구현된 것으로 표시하지 않는다.
+[완료 보고 형식](plans/replication-ha/completion-report-template.md)에 무엇을/어떻게/왜/전후 효과·비용을 남긴다. 신규 수용 테스트는 기존 `platformAcceptanceTest`로 실행하고 Docker 없음·0개·skip을 성공으로 세지 않는다. Step 00은 기존 Python 테스트로 유지한다. 구현 단계의 실제 테스트 이름과 실행 결과는 해당 단계 결과 문서를 기준으로 확인한다.
 
 원본 증거는 `docs/experiments/platform/STEP-XX/<runId>/`에 저장한다. 기존 Step 00의 `docs/experiments/ha/STEP-00/`는 유지한다. PASS/FAIL/INCONCLUSIVE와 환경/정책 BLOCKED를 구분한다. 목표값은 실측과 별도 표기한다.
 
@@ -60,10 +60,10 @@
 - [x] 00 — 도구 기반 ([실측 보고](plans/replication-ha/00-result.md))
 - [x] 01 — 공통 계약·기존 실행 기반 ([실측 보고](plans/replication-ha/01-result.md))
 - [x] 02 — 작업 조정·안전 실행 ([결과](plans/replication-ha/02-result.md))
-- [ ] 03 — DB 구축·등록·관측
-- [ ] 04 — 백업·복구·보존
+- [x] 03 — DB 구축·등록·관측 ([결과](plans/replication-ha/03-result.md))
+- [x] 04 — 백업·복구·보존 ([결과](plans/replication-ha/04-result.md))
 - [x] 05 — Replica·읽기 경로
-- [ ] 06 — 전환·HA·구성 복원
+- [x] 06 — 전환·HA·구성 복원 ([결과](plans/replication-ha/06-result.md))
 - [ ] 07 — 읽기 자동 확장
 - [ ] 08 — 전체 수명 수용
 

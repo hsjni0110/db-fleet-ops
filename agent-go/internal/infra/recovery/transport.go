@@ -66,7 +66,7 @@ func remoteDefaults(req Request) (string, error) {
 	return f.Name(), nil
 }
 func mysql(ctx context.Context, name, schema, query string, data []byte) ([]byte, error) {
-	args := []string{"exec", "-i", name, "mysql", "-uroot", "--batch", "--skip-column-names", "--binary-mode", schema}
+	args := []string{"exec", "-i", name, "sh", "-c", `if [ -f /run/fleetops-root ]; then export MYSQL_PWD="$(cat /run/fleetops-root)"; fi; exec "$@"`, "fleetops", "mysql", "-uroot", "--batch", "--skip-column-names", "--binary-mode", schema}
 	if query != "" {
 		args = append(args, "-e", query)
 	}

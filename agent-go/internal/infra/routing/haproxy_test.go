@@ -1,9 +1,30 @@
 package routing
 
 import (
+	"context"
+	"db-fleetops-agent/internal/port"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestRoutingLockRespectsTransitionDeadline(t *testing.T) {
+	handler := &HAProxy{}
+	handler.mu.Lock()
+	defer handler.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	finished := make(chan error, 1)
+	go func() { finished <- handler.Apply(ctx, port.RoutingDecision{}) }()
+	select {
+	case err := <-finished:
+		if err != context.DeadlineExceeded {
+			t.Fatalf("잠금 대기의 기한 만료가 전달되지 않음: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("다른 라우팅 명령의 잠금 때문에 전환 기한을 초과함")
+	}
+}
 
 func TestConfigurationStartsWithNoEligibleReadBackend(t *testing.T) {
 	cfg := configuration()

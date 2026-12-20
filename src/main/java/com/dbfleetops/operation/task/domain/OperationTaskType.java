@@ -1,6 +1,7 @@
 package com.dbfleetops.operation.task.domain;
 
 public enum OperationTaskType {
+    MYSQL_TRANSITION,
     MYSQL_REPLICA_CREATE,
     MYSQL_REPLICA_RETIRE,
     MYSQL_ARTIFACT_DELETE,

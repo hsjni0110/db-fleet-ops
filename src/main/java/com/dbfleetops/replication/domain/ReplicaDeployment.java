@@ -151,6 +151,12 @@ public class ReplicaDeployment {
         reason = "기존 읽기 연결이 남아 축소를 취소했습니다.";
     }
 
+    public void promoted() {
+        state = "PRIMARY";
+        eligible = false;
+        routingApplied = false;
+    }
+
     public void stopped() {
         state = "STOPPED";
         eligible = false;

@@ -59,8 +59,11 @@ public class TaskCredentialService implements TaskCredential {
         requireAssignedDatabase(agentId, credential);
 
         if (task.getTaskType()
-                == com.dbfleetops.operation.task.domain.OperationTaskType
-                        .MYSQL_INSTANCE_PROVISION) {
+                        == com.dbfleetops.operation.task.domain.OperationTaskType
+                                .MYSQL_INSTANCE_PROVISION
+                || task.getTaskType()
+                        == com.dbfleetops.operation.task.domain.OperationTaskType
+                                .MYSQL_TRANSITION) {
             var internal = credentials.resolve(credential.id());
             var service = credentials.provisioningServiceCredential(credential.databaseId());
             return new TaskCredentialResponse(

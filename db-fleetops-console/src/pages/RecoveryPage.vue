@@ -4,7 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import RecoveryRuleEditor from '../components/RecoveryRuleEditor.vue';
 import { getApiErrorMessage, getDatabaseInstance } from '../api';
-import { createRecovery, getRecovery, startRecoveryCatalogPreparation, previewRecovery, recoveryAction } from '../api/recoveryApi';
+import { createRecovery, getRecovery, startRecoveryCatalogPreparation, previewRecovery, recoveryAction, switchRecovery } from '../api/recoveryApi';
 import type { RecoveryAction, RecoveryCatalog, RecoveryPlan, RecoveryPlanRequest, RecoveryPurpose, RecoveryRun } from '../api/recoveryApi';
 const props=withDefaults(defineProps<{ verificationOnly?: boolean }>(), { verificationOnly: false });
 const route=useRoute(), router=useRouter();
@@ -14,17 +14,19 @@ const purpose=ref<RecoveryPurpose>('INSPECT'), incidentAt=ref(''), excluded=ref<
 const rulesDirty=ref(false);
 function rulesChanged() { plan.value=null; confirmed.value=false; }
 const busy=ref(false), loading=ref(true), error=ref(''), confirmed=ref(false), reviewing=ref(false);
+const excludedAccepted = ref(false), reprocessingAccepted = ref(false);
+const transitionJob = ref<number>();
 const choices: Array<{value: RecoveryPurpose; title: string; description: string}>=[
   {value:'INSPECT',title:'오류 이전 데이터 확인',description:'별도 DB에 복구. 원본 DB 변경 없음.'},
   {value:'CORRECT_CURRENT',title:'현재 DB의 오류 수정',description:'현재 DB의 잘못된 값 수정. 미지원.'},
-  {value:'RESUME_SERVICE',title:'새 DB로 서비스 재개',description:'복구한 DB로 서비스 연결 변경. 연결 변경 미지원.'},
+  {value:'RESUME_SERVICE',title:'새 DB로 서비스 재개',description:'검증·승인한 관리형 복구본으로 서비스 연결을 전환합니다.'},
 ];
 const running=computed(()=>!!run.value && ['RESTORING','REPLAYING','VERIFYING','APPROVING'].includes(run.value.status));
 const step=computed(()=>props.verificationOnly?2:reviewing.value || !run.value || run.value.status==='PLANNED'?0:running.value?1:2);
 const visiblePlan=computed(()=>reviewing.value || !run.value?plan.value:JSON.parse(run.value.planJson) as RecoveryPlan);
 const verificationMethod=(key: string)=>key.startsWith('rows:')?'SELECT COUNT(*)':key==='technical'?'CHECK TABLE':key.startsWith('rule:')?'등록 SQL':'계획 기준 비교';
 const progress=computed(()=>run.value?.status==='RESTORING'?0:run.value?.status==='REPLAYING'?1:2);
-const success=computed(()=>['PASSED','APPROVED'].includes(run.value?.status??''));
+const success=computed(()=>['PASSED','APPROVED','SWITCHED'].includes(run.value?.status??''));
 const time=(value?: string)=>value?new Date(value).toLocaleString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,fractionalSecondDigits:3}):'확인되지 않음';
 const purposeName=(value: string)=>choices.find(c=>c.value===value)?.title??value;
 const timezone=Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -86,6 +88,19 @@ async function invoke(command: RecoveryAction) {
     if (!disposed) run.value = result;
   });
 }
+async function requestCutover() {
+  if (!run.value || !excludedAccepted.value || !reprocessingAccepted.value) return;
+  await action(async () => {
+    const current = run.value!;
+    const key = `pitr-cutover:${db}:${current.id}:${current.approvedAt}`;
+    const requestId = sessionStorage.getItem(key) ?? crypto.randomUUID();
+    sessionStorage.setItem(key, requestId);
+    const result = await switchRecovery(db, current.id, {
+      requestId, excludedData: excludedAccepted.value, reprocessing: reprocessingAccepted.value,
+    });
+    transitionJob.value = result.jobId;
+  });
+}
 async function releaseArtifacts() {
   try { await ElMessageBox.confirm('백업 참조를 해제하면 이 계획으로 재복구·재검증할 수 없습니다. 복구본과 결과 이력은 유지합니다.', '복구 참조 해제', {confirmButtonText:'참조 해제',cancelButtonText:'취소',type:'warning'}); } catch { return; }
   await invoke('release-artifacts');
@@ -102,6 +117,11 @@ function deliver() {
   const url=URL.createObjectURL(new Blob([content],{type:'application/json'})); const a=document.createElement('a'); a.href=url;a.download=`recovery-${run.value.id}.json`;a.click();URL.revokeObjectURL(url);
 }
 watch([purpose,incidentAt],()=>{plan.value=null;confirmed.value=false;});
+watch(() => `${run.value?.id}:${run.value?.approvedAt}`, () => {
+  excludedAccepted.value = false;
+  reprocessingAccepted.value = false;
+  transitionJob.value = undefined;
+});
 onMounted(async () => {
   await action(async () => {
     if (props.verificationOnly) {
@@ -244,12 +264,21 @@ onUnmounted(() => {
         <el-button v-else-if="run.status==='EXECUTION_FAILED'" type="primary" :loading="busy" @click="invoke('retry')">신규 인스턴스 복구</el-button>
         <el-button v-else-if="success && run.purpose==='INSPECT'" type="primary" @click="deliver">검증 결과 내보내기</el-button>
         <el-button v-else-if="run.status==='PASSED' && run.purpose==='RESUME_SERVICE'" type="primary" :loading="busy" @click="invoke('approve')">전환 승인</el-button>
+        <el-button v-else-if="run.status==='APPROVED'" :loading="busy" @click="invoke('reverify')">승인 갱신을 위한 재검증</el-button>
         <el-button v-else-if="run.status==='PLANNED'" type="primary" :loading="busy" @click="invoke('execute')">복구 실행</el-button>
         </template>
       </div>
       <p v-if="run.status==='EXECUTION_FAILED'">재시도 정책: 신규 인스턴스 백업 복원</p>
+      <p v-if="run.approvalExpiresAt">전환 승인 유효기한: {{ new Date(run.approvalExpiresAt).toLocaleString('ko-KR') }}. 만료 후에는 재검증과 재승인이 필요합니다.</p>
       <p v-if="!success && run.purpose==='RESUME_SERVICE'">전환 차단: 필수 검증 미통과</p>
-      <p v-if="run.purpose==='RESUME_SERVICE'">서비스 연결 변경 미지원</p>
+      <div v-if="run.status==='APPROVED' && !verificationOnly && !run.artifactsReleased">
+        <p>승인한 과거 상태로 전환합니다. 계획에서 제외한 트랜잭션은 다시 적용하지 않으며, 계획 이후 원본이 변경되면 전환을 중단합니다.</p>
+        <el-checkbox v-model="excludedAccepted">계획의 제외 데이터 범위를 확인했습니다.</el-checkbox>
+        <el-checkbox v-model="reprocessingAccepted">애플리케이션 재처리·중복 처리 영향을 확인했습니다.</el-checkbox>
+        <el-button type="danger" :loading="busy" :disabled="!excludedAccepted || !reprocessingAccepted || !!transitionJob" @click="requestCutover">승인한 복구본으로 서비스 전환</el-button>
+      </div>
+      <RouterLink v-if="transitionJob" :to="`/jobs/${transitionJob}`">전환 Job #{{ transitionJob }} · 진행 결과 확인</RouterLink>
+      <p v-if="run.status==='SWITCHED'">서비스 전환 완료 · 클러스터 화면에서 새 Primary의 백업·사본 복원 상태를 확인하세요.</p>
 
       <details class="evidence"><summary>복구 명세</summary><p>복구 인스턴스: {{run.candidateId}} / {{visiblePlan?.schema}}</p><p>백업: {{visiblePlan?.backup.label}}</p><p>적용 트랜잭션: {{visiblePlan?.transactions.filter(t=>t.kind==='INCLUDED').length ?? 0}}건</p><p v-if="run.candidateVersion">검증 결과 해시: <code class="fingerprint">{{run.candidateVersion}}</code></p><p v-if="run.candidateVersion">용도: 검증 이후 데이터 및 스키마 변경 감지. 원본 데이터와의 일치 판정에는 사용하지 않음.</p></details>
     </el-card>

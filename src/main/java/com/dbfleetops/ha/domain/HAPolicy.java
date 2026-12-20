@@ -31,6 +31,18 @@ public record HAPolicy(
         }
     }
 
+    public long getIntervalMillis() {
+        return interval.toMillis();
+    }
+
+    public long getSqlTimeoutMillis() {
+        return sqlTimeout.toMillis();
+    }
+
+    public long getFreshnessMillis() {
+        return freshness.toMillis();
+    }
+
     public static HAPolicy defaults(boolean enabled) {
         return new HAPolicy(
                 enabled,

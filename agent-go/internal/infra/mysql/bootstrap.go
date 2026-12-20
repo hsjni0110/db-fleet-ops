@@ -116,14 +116,27 @@ func (b *Bootstrap) initialize(ctx context.Context, container string, r Provisio
 	}
 	// 스키마 권한의 밑줄을 패턴이 아닌 실제 이름으로 제한한다.
 	schema := "`" + strings.ReplaceAll(r.DatabaseName, "_", `\_`) + "`"
-	query := "SET SESSION sql_mode='NO_BACKSLASH_ESCAPES'; CREATE USER 'fleetops_admin'@'%' IDENTIFIED BY " + literal(r.Password) + "; " +
-		"GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, RELOAD, PROCESS, REPLICATION CLIENT, REPLICATION SLAVE ON *.* TO 'fleetops_admin'@'%'; " +
-		"GRANT EVENT, TRIGGER, SHOW VIEW ON " + schema + ".* TO 'fleetops_admin'@'%'; " +
-		"GRANT SYSTEM_VARIABLES_ADMIN, SESSION_VARIABLES_ADMIN, BACKUP_ADMIN ON *.* TO 'fleetops_admin'@'%'; " +
+	grants, err := ManagedAdminGrants(r.DatabaseName)
+	if err != nil {
+		return err
+	}
+	query := "SET SESSION sql_mode='NO_BACKSLASH_ESCAPES'; CREATE USER 'fleetops_admin'@'%' IDENTIFIED BY " + literal(r.Password) + "; " + grants +
 		"CREATE USER " + literal(r.ServiceUsername) + "@'%' IDENTIFIED BY " + literal(r.ServicePassword) + "; " +
 		"GRANT SELECT, INSERT, UPDATE, DELETE ON " + schema + ".* TO " + literal(r.ServiceUsername) + "@'%';"
 	return rootSQL(ctx, container, query)
 }
+
+// ManagedAdminGrants는 신규 구축과 Replica 승격에 같은 관리 권한 프로필을 적용한다.
+func ManagedAdminGrants(databaseName string) (string, error) {
+	if !regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`).MatchString(databaseName) {
+		return "", fmt.Errorf("관리 권한 대상 스키마 형식 오류")
+	}
+	schema := "`" + strings.ReplaceAll(databaseName, "_", `\_`) + "`"
+	return "GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, RELOAD, PROCESS, REPLICATION CLIENT, REPLICATION SLAVE ON *.* TO 'fleetops_admin'@'%'; " +
+		"GRANT EVENT, TRIGGER, SHOW VIEW ON " + schema + ".* TO 'fleetops_admin'@'%'; " +
+		"GRANT SYSTEM_VARIABLES_ADMIN, SESSION_VARIABLES_ADMIN, BACKUP_ADMIN ON *.* TO 'fleetops_admin'@'%'; ", nil
+}
+
 func openManaged(ctx context.Context, host string, port int, username, password, schema string) (*sql.DB, error) {
 	cfg := driver.NewConfig()
 	cfg.User = username
