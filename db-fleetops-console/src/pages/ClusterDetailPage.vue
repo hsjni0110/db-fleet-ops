@@ -264,7 +264,7 @@ const labels: Record<string, string> = { CREATING: '생성·seed 검증 중', CA
           <el-form-item label="증설 판단 창 (초)"><el-input-number v-model="scaleForm.outSeconds" :min="60" :max="3600" /></el-form-item>
           <el-form-item label="축소 판단 창 (초)"><el-input-number v-model="scaleForm.inSeconds" :min="600" :max="86400" /></el-form-item>
           <el-form-item label="성공 후 대기 (초)"><el-input-number v-model="scaleForm.cooldownSeconds" :min="300" :max="86400" /></el-form-item>
-          <p>정책 저장 시 판단 창을 초기화합니다. 전체 읽기 전용 요청을 보고하는 계측기를 먼저 연결하세요. Primary 조회와 쓰기는 제외합니다.</p>
+          <p>정책 저장 시 판단 창을 초기화합니다. 전체 읽기 전용 요청을 보고하는 계측기를 먼저 연결하세요. Primary 조회와 쓰기는 제외합니다. 사본 생성은 기존 seed 절차를 사용하여 쓰기를 최대 30초 일시 중지할 수 있으며, 제한을 넘으면 생성을 중단합니다.</p>
           <el-button type="primary" native-type="submit" :loading="busy">저장</el-button>
           <el-button @click="editingScaling = false; scaleForm.reporterToken = ''">취소</el-button>
         </el-form>

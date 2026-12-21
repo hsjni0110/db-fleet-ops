@@ -1,0 +1,45 @@
+{
+  "purpose": "애플리케이션 읽기 계측에 따른 실제 Replica 생성과 안전 조건 검증",
+  "environment": "단일 Mac, 호스트 Agent + Docker, 실제 MySQL 8.4.13 관리형 프로필",
+  "dataset": {
+    "table": "orders.read_items",
+    "rows": 10000
+  },
+  "cluster": {
+    "minimumReplicas": 1,
+    "maximumReplicas": 4,
+    "consoleDefaults": "최소2/최대4 유지"
+  },
+  "policy": {
+    "outSeconds": 60,
+    "inSeconds": 600,
+    "cooldownSeconds": 300,
+    "capacityPerReplica": 200
+  },
+  "load": {
+    "connections": 4,
+    "connectionLifetimeSeconds": 10,
+    "finalBaselineArrivalRate": 400,
+    "evaluationArrivalRate": 285.7142857142857
+  },
+  "verification": {
+    "java": {
+      "tests": 459,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "go": "PASS (cached results included)",
+    "console": "PASS (existing chunk-size warning)",
+    "pythonInstrumentation": 3,
+    "pythonRegression": 11,
+    "replicaDockerRegression": 11,
+    "readScalingDocker": 1
+  },
+  "limits": [
+    "실시간 자동 축소 전체는 실행하지 않음: 제어된 시계 정책 테스트와 기존 실제 drain 검증을 결합",
+    "초기 무제한 기준선의 통신 실패를 보존하고 최대 처리량은 주장하지 않음",
+    "단일 집계 보고자가 전체 읽기 요청을 제공해야 함",
+    "물리 호스트 HA나 일반적인 성능 향상은 보장하지 않음"
+  ]
+}

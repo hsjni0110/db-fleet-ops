@@ -1,0 +1,162 @@
+> Task :compileJava UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :resolveMainClassName
+> Task :bootJar
+> Task :compileFailureTestJava
+> Task :processFailureTestResources UP-TO-DATE
+> Task :failureTestClasses
+
+> Task :foundationAgentImage
+#0 building with "orbstack" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.99kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/mysql:8.0.39@sha256:ccb8f749bb5e59f9f8f03bf7282c7ef27a93a1814a24f0a8a926fb4e19b7fb97
+#2 ...
+
+#3 [internal] load metadata for docker.io/library/docker:27-cli
+#3 DONE 1.2s
+
+#4 [internal] load metadata for docker.io/library/golang:1.24-alpine
+#4 DONE 1.2s
+
+#5 [internal] load metadata for docker.io/library/mysql:8.4.13@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902
+#5 DONE 1.2s
+
+#2 [internal] load metadata for docker.io/library/mysql:8.0.39@sha256:ccb8f749bb5e59f9f8f03bf7282c7ef27a93a1814a24f0a8a926fb4e19b7fb97
+#2 DONE 1.2s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 145B done
+#6 DONE 0.0s
+
+#7 [docker-cli 1/1] FROM docker.io/library/docker:27-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
+#7 DONE 0.0s
+
+#8 [mysql-legacy-tools 1/1] FROM docker.io/library/mysql:8.0.39@sha256:ccb8f749bb5e59f9f8f03bf7282c7ef27a93a1814a24f0a8a926fb4e19b7fb97
+#8 DONE 0.0s
+
+#9 [builder 1/6] FROM docker.io/library/golang:1.24-alpine@sha256:8bee1901f1e530bfb4a7850aa7a479d17ae3a18beb6e09064ed54cfd245b7191
+#9 DONE 0.0s
+
+#10 [stage-4 1/9] FROM docker.io/library/mysql:8.4.13@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902
+#10 DONE 0.0s
+
+#11 [internal] load build context
+#11 transferring context: 8.20kB 0.0s done
+#11 DONE 0.0s
+
+#12 [mysql-tools 3/3] RUN case "amd64" in amd64) pkgarch=x86_64 ;; arm64) pkgarch=aarch64 ;; *) exit 1 ;; esac     && curl -fSL --retry 3 "https://repo.mysql.com/yum/mysql-8.4-community/el/9/$pkgarch/mysql-community-client-8.4.13-1.el9.$pkgarch.rpm" -o /tmp/mysql-client.rpm     && mkdir /extracted && cd /extracted     && rpm2cpio /tmp/mysql-client.rpm | cpio -id ./usr/bin/mysqlbinlog
+#12 CACHED
+
+#13 [stage-4 7/9] WORKDIR /app
+#13 CACHED
+
+#14 [stage-4 4/9] RUN rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-mysql     && rpmkeys --checksig /tmp/mysql-client.rpm && rm /tmp/mysql-client.rpm
+#14 CACHED
+
+#15 [builder 3/6] COPY go.mod go.sum ./
+#15 CACHED
+
+#16 [stage-4 2/9] COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
+#16 CACHED
+
+#17 [builder 4/6] RUN go mod download
+#17 CACHED
+
+#18 [mysql-tools 2/3] RUN apk add --no-cache curl rpm2cpio cpio
+#18 CACHED
+
+#19 [stage-4 6/9] COPY --from=mysql-legacy-tools /usr/bin/mysqldump /usr/local/bin/mysqldump80
+#19 CACHED
+
+#20 [stage-4 8/9] COPY --from=builder /out/db-fleet-agent /app/db-fleet-agent
+#20 CACHED
+
+#21 [stage-4 5/9] COPY --from=mysql-tools /extracted/usr/bin/mysqlbinlog /usr/bin/mysqlbinlog
+#21 CACHED
+
+#22 [builder 2/6] WORKDIR /src
+#22 CACHED
+
+#23 [builder 6/6] RUN CGO_ENABLED=0 GOOS=linux go build     -o /out/db-fleet-agent     ./cmd/db-fleet-agent
+#23 CACHED
+
+#24 [stage-4 3/9] COPY --from=mysql-tools /tmp/mysql-client.rpm /tmp/mysql-client.rpm
+#24 CACHED
+
+#25 [builder 5/6] COPY . .
+#25 CACHED
+
+#26 [stage-4 9/9] RUN mkdir -p /var/lib/db-fleet-agent/backups
+#26 CACHED
+
+#27 exporting to image
+#27 exporting layers done
+#27 writing image sha256:a5046145760fddfcf36c49be7e05ed37a3c06ea440ad54814df261caeadfd557 done
+#27 naming to docker.io/library/fleetops-foundation-agent:step01 done
+#27 DONE 0.0s
+
+> Task :foundationGoTests
+> Task :foundationMonitorTests
+> Task :provisioningGoTests
+> Task :replicationGoTests
+> Task :platformAcceptanceTest
+
+ReadScalingAcceptanceTest > realReadMetricsCreateReplicaAndRouteOnlyAfterReady() FAILED
+    org.opentest4j.AssertionFailedError: [실제 읽기 오류: Communications link failure
+
+    The last packet sent successfully to the server was 0 milliseconds ago. The driver has not received any packets from the server.] 
+    expected: 0L
+     but was: 1953L
+        at app//com.dbfleetops.failure.platform.ReadScalingAcceptanceTest.measure(ReadScalingAcceptanceTest.java:238)
+        at app//com.dbfleetops.failure.platform.ReadScalingAcceptanceTest.realReadMetricsCreateReplicaAndRouteOnlyAfterReady(ReadScalingAcceptanceTest.java:275)
+
+ReplicaLifecycleAcceptanceTest > partialSchemaCannotSeedWholeInstance() PASSED
+
+ReplicaLifecycleAcceptanceTest > lostCreateReplyKeepsOneReplica() PASSED
+
+ReplicaLifecycleAcceptanceTest > candidateMustBeCaughtUpAndReadOnly() PASSED
+
+ReplicaLifecycleAcceptanceTest > connectionsReachNewReplica() PASSED
+
+ReplicaLifecycleAcceptanceTest > longReadCancelsScaleDown() PASSED
+
+ReplicaLifecycleAcceptanceTest > staleAgentCannotKeepServingReads() PASSED
+
+ReplicaLifecycleAcceptanceTest > primaryEndpointRecoversWithoutEligibleReplica() PASSED
+
+ReplicaLifecycleAcceptanceTest > proxyRestartRejectsReadsUntilReconciled() PASSED
+
+ReplicaLifecycleAcceptanceTest > drainedReplicaStopsButKeepsItsVolume() PASSED
+
+ReplicaLifecycleAcceptanceTest > boundedSeedAndAbandonedLockUseRealMysql() PASSED
+
+ReplicaLifecycleAcceptanceTest > failedRetirementQuarantinesAndClosesExistingReads() PASSED
+
+12 tests completed, 1 failed
+
+> Task :platformAcceptanceTest FAILED
+
+[Incubating] Problems report is available at: file:///Users/hanseokjin/Desktop/project/db-fleetops/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':platformAcceptanceTest'.
+> There were failing tests. See the report at: file:///Users/hanseokjin/Desktop/project/db-fleetops/build/reports/tests/platformAcceptanceTest/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.5/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 6m 22s
+12 actionable tasks: 9 executed, 3 up-to-date

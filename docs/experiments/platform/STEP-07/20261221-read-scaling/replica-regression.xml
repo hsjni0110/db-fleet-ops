@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-21T07:14:47.564Z" time="286.965">
+  <testcase name="partialSchemaCannotSeedWholeInstance()" classname="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" time="0.224" />
+  <testcase name="lostCreateReplyKeepsOneReplica()" classname="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" time="17.18" />
+  <testcase name="candidateMustBeCaughtUpAndReadOnly()" classname="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" time="9.808" />
+  <testcase name="connectionsReachNewReplica()" classname="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" time="17.436" />
+  <testcase name="longReadCancelsScaleDown()" classname="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" time="8.19" />
+  <testcase name="staleAgentCannotKeepServingReads()" classname="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" time="18.18" />
+  <testcase name="primaryEndpointRecoversWithoutEligibleReplica()" classname="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" time="12.042" />
+  <testcase name="proxyRestartRejectsReadsUntilReconciled()" classname="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" time="4.321" />
+  <testcase name="drainedReplicaStopsButKeepsItsVolume()" classname="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" time="9.908" />
+  <testcase name="boundedSeedAndAbandonedLockUseRealMysql()" classname="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" time="169.226" />
+  <testcase name="failedRetirementQuarantinesAndClosesExistingReads()" classname="com.dbfleetops.failure.platform.ReplicaLifecycleAcceptanceTest" time="20.44" />
+  </testsuite>

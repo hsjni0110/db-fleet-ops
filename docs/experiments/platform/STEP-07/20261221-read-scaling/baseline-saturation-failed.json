@@ -1,0 +1,27 @@
+[ {
+  "sample" : {
+    "start" : "2026-12-21T07:14:06.724788Z",
+    "end" : "2026-12-21T07:14:12.185346Z",
+    "inFlight" : 0,
+    "offered" : 4853,
+    "completed" : 4853,
+    "errors" : 0,
+    "p95Millis" : 2.51975
+  },
+  "ready" : 1,
+  "completedRps" : 888.8278388278388,
+  "configuredArrivalRate" : 0.0
+}, {
+  "sample" : {
+    "start" : "2026-12-21T07:14:12.233437Z",
+    "end" : "2026-12-21T07:14:22.251383Z",
+    "inFlight" : 0,
+    "offered" : 16450,
+    "completed" : 16450,
+    "errors" : 1953,
+    "p95Millis" : 2.281875
+  },
+  "ready" : 1,
+  "completedRps" : 1447.2396925227115,
+  "configuredArrivalRate" : 0.0
+} ]
