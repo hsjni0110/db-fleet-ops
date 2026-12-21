@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 체크리스트 순서로 실행하며 전체 변경 후 검토한다.
 
-**상태:** 구현 미착수 · **선행:** 06
+**상태:** 구현 진행 중 · **선행:** 06
 **Goal:** 읽기 부하만으로 실제 Replica를 증설·축소하며 데이터 보호 작업과 예산을 공유한다.
 **Architecture:** FleetOps 제어부 + 호스트별 Agent + Docker. 기존 업무 흐름과 공통 식별·실행 경계를 연결한다.
 **Tech Stack:** 기존 Spring Boot/Java, Go, MySQL, Docker, Vue, Testcontainers.
@@ -30,9 +30,9 @@
 
 입력은 읽기 offered/completed/p95/errors, 복제 적격성, 진행 Action, 호스트 예약과 정책이다. 출력은 목표 수 변경 또는 BLOCKED 사유이며 기존 Replica 생성/retire 경로만 사용한다. 기본값과 한계는 설계 §9에 고정한다.
 
-## 구현 전 확정할 입력
+## 확정한 운영 입력
 
-운영 지표 공급원은 미확정이다. Step 07 착수 전에 애플리케이션 계측 연동 여부와 실제 수집 가능한 지표를 확정한다. 부하 생성기의 offered/completed/p95는 실험 평가 자료이며 자동 정책의 운영 입력으로 가정하지 않는다. 필수 운영 지표가 없거나 오래되면 자동 증감은 보류한다. 이 결정은 Step 01~06 진행을 막지 않는다.
+사용자 선택에 따라 애플리케이션 계측을 연동한다. 지정 집계 보고자가 클러스터의 전체 읽기 전용 요청에 대한 접수·완료·오류·진행 중 수와 p95를 10초마다 보고한다. 보고자 토큰과 정책·토폴로지 버전을 검증한다. 여러 앱 프로세스의 p95를 단순 평균하지 않는다. 필수 운영 지표가 없거나 오래되면 자동 증감은 보류한다. 부하 생성기의 평가 결과 파일을 자동 정책 입력으로 사용하지 않는다. [ADR-0009](../../adr/0009-read-only-autoscaling.md)에 계약과 한계를 기록한다.
 
 ## 수용 테스트
 

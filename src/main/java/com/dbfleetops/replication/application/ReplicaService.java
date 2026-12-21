@@ -58,14 +58,23 @@ public class ReplicaService {
             JsonNode observation) {}
 
     public View create(String clusterId, Create request) {
-        return create(clusterId, request, true);
+        return create(clusterId, request, true, "operator");
+    }
+
+    public View createForReadScaling(String clusterId, Create request) {
+        return create(clusterId, request, true, "read-autoscaling");
+    }
+
+    public View retireForReadScaling(String clusterId, String instanceId, Retire request) {
+        return retire(clusterId, instanceId, request, "read-autoscaling");
     }
 
     public View replaceMissing(String clusterId, Create request) {
-        return create(clusterId, request, false);
+        return create(clusterId, request, false, "operator");
     }
 
-    private View create(String clusterId, Create request, boolean adjustTarget) {
+    private View create(
+            String clusterId, Create request, boolean adjustTarget, String requestedBy) {
         requireUuid(request.requestId());
         var cluster = clusters.require(clusterId);
         if (!cluster.getHostId().equals(request.targetHostId())) {
@@ -113,7 +122,7 @@ public class ReplicaService {
                 OperationJob.create(
                         JobType.REPLICA_CREATE,
                         cluster.getPrimaryDatabaseId(),
-                        "operator",
+                        requestedBy,
                         request.requestId(),
                         request.requestId(),
                         LocalDateTime.now());
@@ -166,6 +175,10 @@ public class ReplicaService {
     public record Retire(String requestId, int drainTimeoutSeconds) {}
 
     public View retire(String clusterId, String instanceId, Retire request) {
+        return retire(clusterId, instanceId, request, "operator");
+    }
+
+    private View retire(String clusterId, String instanceId, Retire request, String requestedBy) {
         requireUuid(request.requestId());
         if (request.drainTimeoutSeconds() < 1 || request.drainTimeoutSeconds() > 30) {
             throw bad("연결 배출 제한은 1~30초여야 합니다.");
@@ -192,7 +205,7 @@ public class ReplicaService {
                 OperationJob.create(
                         JobType.REPLICA_RETIRE,
                         cluster.getPrimaryDatabaseId(),
-                        "operator",
+                        requestedBy,
                         request.requestId(),
                         instanceId,
                         LocalDateTime.now());

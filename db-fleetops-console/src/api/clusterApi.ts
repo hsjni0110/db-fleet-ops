@@ -115,3 +115,40 @@ export async function requestSwitchover(clusterId: string, requestId: string, ta
     requestId, targetInstanceId, topologyVersion,
   })).data;
 }
+
+export interface ReadScaling {
+  enabled: boolean;
+  policyVersion: number;
+  reporterId: string | null;
+  capacityPerReplica: number;
+  targetP95Millis: number;
+  outSeconds: number;
+  inSeconds: number;
+  cooldownSeconds: number;
+  reason: string;
+  pendingJobId: number | null;
+  expansionPaused: boolean;
+  target: number;
+  ready: number;
+  allocated: number;
+  sample: { start: string; end: string; offered: number; completed: number; errors: number; inFlight: number; p95Millis: number | null } | null;
+}
+
+export interface ReadScalingConfiguration {
+  enabled: boolean;
+  reporterId: string;
+  reporterToken?: string;
+  capacityPerReplica: number;
+  targetP95Millis: number;
+  outSeconds: number;
+  inSeconds: number;
+  cooldownSeconds: number;
+}
+
+export async function getReadScaling(id: string) {
+  return (await http.get<ReadScaling>(`/api/clusters/${id}/read-scaling`)).data;
+}
+
+export async function configureReadScaling(id: string, request: ReadScalingConfiguration) {
+  return (await http.put<ReadScaling>(`/api/clusters/${id}/read-scaling`, request)).data;
+}

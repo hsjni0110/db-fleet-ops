@@ -44,6 +44,54 @@ public class ReplicaAdmissionService {
         this.replicas = replicas;
     }
 
+    /** 자동 정책의 사전 확인이다. 실제 실행권 획득 시 admit에서 같은 예산을 다시 예약한다. */
+    public String scaleOutBlockReason(String clusterId) {
+        var cluster = clusters.require(clusterId);
+        var host = em.find(ManagedHost.class, cluster.getHostId(), LockModeType.PESSIMISTIC_WRITE);
+        var reservations = reservations(host.getId());
+        if (reservations.stream().anyMatch(OperationReservation::isUncertain)) {
+            return "호스트의 미확정 작업을 먼저 확인해야 합니다.";
+        }
+        var requested =
+                cluster.getProxyRuntimeId() == null
+                        ? new Resources(
+                                REPLICA_RESOURCES.cpu() + PROXY_RESOURCES.cpu(),
+                                REPLICA_RESOURCES.memoryBytes() + PROXY_RESOURCES.memoryBytes(),
+                                REPLICA_RESOURCES.storageBytes() + PROXY_RESOURCES.storageBytes())
+                        : REPLICA_RESOURCES;
+        var active =
+                reservations.stream()
+                        .filter(
+                                row ->
+                                        !row.isRetained()
+                                                && row.getTargetId()
+                                                        .equals(cluster.getPrimaryInstanceId()))
+                        .map(OperationReservation::getKind)
+                        .toList();
+        var decision =
+                new OperationGuard()
+                        .evaluate(
+                                new OperationGuard.OperationIntent(
+                                        Kind.SEED,
+                                        host.getId(),
+                                        cluster.getPrimaryInstanceId(),
+                                        "preview",
+                                        "read-scale-preview",
+                                        requested),
+                                new OperationGuard.ResourceSnapshot(
+                                        true,
+                                        host.getId(),
+                                        "preview",
+                                        true,
+                                        active,
+                                        new Resources(
+                                                host.getCpuBudget(),
+                                                host.getMemoryBudgetBytes(),
+                                                host.getStorageBudgetBytes()),
+                                        reservedResources(reservations)));
+        return decision.allowed() ? null : decision.reason();
+    }
+
     public String admit(OperationTask task, OperationJob job) {
         var replica =
                 em.find(

@@ -4,14 +4,34 @@ import { ElMessageBox } from 'element-plus';
 import { getApiErrorMessage } from '../api';
 import { listManagedInstances, storeServiceCredential } from '../api/instanceApi';
 import type { ManagedInstance } from '../api/instanceApi';
-import { createCluster, createReplica, listClusters, listReplicas, retireReplica, getHAStatus, configureHA, requestSwitchover } from '../api/clusterApi';
-import type { Cluster, CreateCluster, Replica, HAStatus, HATiming } from '../api/clusterApi';
+import { createCluster, createReplica, listClusters, listReplicas, retireReplica, getHAStatus, configureHA, requestSwitchover, getReadScaling, configureReadScaling } from '../api/clusterApi';
+import type { Cluster, CreateCluster, Replica, HAStatus, HATiming, ReadScaling, ReadScalingConfiguration } from '../api/clusterApi';
 
 const clusters = ref<Cluster[]>([]);
 const instances = ref<ManagedInstance[]>([]);
 const replicas = ref<Replica[]>([]);
 const selectedId = ref('');
 const ha = ref<HAStatus | null>(null);
+const scaling = ref<ReadScaling | null>(null);
+const editingScaling = ref(false);
+const scaleForm = reactive<ReadScalingConfiguration>({ enabled: false, reporterId: '', reporterToken: '', capacityPerReplica: 0, targetP95Millis: 0, outSeconds: 60, inSeconds: 600, cooldownSeconds: 300 });
+function editScaling() {
+  if (!scaling.value) return;
+  const current = scaling.value;
+  Object.assign(scaleForm, { enabled: current.enabled, reporterId: current.reporterId ?? '', reporterToken: '', capacityPerReplica: current.capacityPerReplica, targetP95Millis: current.targetP95Millis, outSeconds: current.outSeconds, inSeconds: current.inSeconds, cooldownSeconds: current.cooldownSeconds });
+  editingScaling.value = true;
+}
+async function saveScaling() {
+  busy.value = true;
+  try {
+    await configureReadScaling(selectedId.value, scaleForm);
+    scaleForm.reporterToken = '';
+    editingScaling.value = false;
+    await refresh();
+  } catch (failure) { error.value = getApiErrorMessage(failure); }
+  finally { busy.value = false; }
+}
+const metricStale = computed(() => !scaling.value?.sample || Date.now() - Date.parse(scaling.value.sample.end) > 30000);
 const editingTiming = ref(false);
 const timing = reactive<HATiming>({ intervalMillis: 2000, sqlTimeoutMillis: 1000, freshnessMillis: 6000, failureThreshold: 3, recoveryThreshold: 2 });
 function editTiming() {
@@ -51,13 +71,15 @@ async function refresh() {
     clusters.value = await listClusters();
     if (!selectedId.value) selectedId.value = clusters.value[0]?.clusterId ?? '';
     const id = selectedId.value;
-    const [rows, status] = id ? await Promise.all([listReplicas(id), getHAStatus(id)]) : [[], null];
+    const [rows, status, scale] = id ? await Promise.all([listReplicas(id), getHAStatus(id), getReadScaling(id)]) : [[], null, null];
     if (selectedId.value === id) {
       replicas.value = rows;
       ha.value = status;
+      scaling.value = scale;
     }
   } catch (failure) {
     ha.value = null;
+    scaling.value = null;
     error.value = getApiErrorMessage(failure);
   } finally {
     refreshing = false;
@@ -67,6 +89,9 @@ async function refresh() {
 function selectCluster() {
   replicas.value = [];
   ha.value = null;
+  scaling.value = null;
+  editingScaling.value = false;
+  scaleForm.reporterToken = '';
   refresh();
 }
 
@@ -223,6 +248,27 @@ const labels: Record<string, string> = { CREATING: '생성·seed 검증 중', CA
       <el-option v-for="item in clusters" :key="item.clusterId" :label="item.clusterId" :value="item.clusterId" />
     </el-select>
     <template v-if="cluster">
+      <el-card v-if="scaling">
+        <template #header><div class="cluster-actions"><strong>읽기 자동 확장 · {{ scaling.enabled ? '활성' : '비활성' }}</strong><el-button :disabled="busy" @click="editScaling">정책 설정</el-button></div></template>
+        <p>목표 {{ scaling.target }} · 읽기 가능 {{ scaling.ready }} · 생성·운영 중 {{ scaling.allocated }} / 최대 {{ cluster.maximumReplicas }}</p>
+        <el-alert v-if="metricStale" title="신선한 애플리케이션 계측 없음 · 자동 증감 보류" type="warning" :closable="false" />
+        <p>{{ scaling.reason }} <router-link v-if="scaling.pendingJobId" :to="`/jobs/${scaling.pendingJobId}`">진행 작업</router-link></p>
+        <p v-if="scaling.sample">최근 구간 {{ scaling.sample.end }} · 읽기 접수 {{ scaling.sample.offered }} · 완료 {{ scaling.sample.completed }} · 오류 {{ scaling.sample.errors }} · 진행 중 {{ scaling.sample.inFlight }} · p95 {{ scaling.sample.p95Millis ?? '측정 없음' }} ms</p>
+        <p>지정 집계 보고자 {{ scaling.reporterId ?? '미설정' }} · 증설 {{ scaling.outSeconds }}초 / 축소 {{ scaling.inSeconds }}초 / 성공 후 대기 {{ scaling.cooldownSeconds }}초</p>
+        <el-form v-if="editingScaling" label-width="180px" @submit.prevent="saveScaling">
+          <el-form-item label="자동 증감"><el-switch v-model="scaleForm.enabled" /></el-form-item>
+          <el-form-item label="집계 보고자 ID"><el-input v-model="scaleForm.reporterId" maxlength="64" /></el-form-item>
+          <el-form-item label="보고 토큰"><el-input v-model="scaleForm.reporterToken" type="password" autocomplete="new-password" placeholder="최초 설정 32자 이상 · 공백이면 기존 값 유지" /></el-form-item>
+          <el-form-item label="검증한 노드당 읽기/초"><el-input-number v-model="scaleForm.capacityPerReplica" :min="0.01" /></el-form-item>
+          <el-form-item label="목표 p95 (ms)"><el-input-number v-model="scaleForm.targetP95Millis" :min="0.01" /></el-form-item>
+          <el-form-item label="증설 판단 창 (초)"><el-input-number v-model="scaleForm.outSeconds" :min="60" :max="3600" /></el-form-item>
+          <el-form-item label="축소 판단 창 (초)"><el-input-number v-model="scaleForm.inSeconds" :min="600" :max="86400" /></el-form-item>
+          <el-form-item label="성공 후 대기 (초)"><el-input-number v-model="scaleForm.cooldownSeconds" :min="300" :max="86400" /></el-form-item>
+          <p>정책 저장 시 판단 창을 초기화합니다. 전체 읽기 전용 요청을 보고하는 계측기를 먼저 연결하세요. Primary 조회와 쓰기는 제외합니다.</p>
+          <el-button type="primary" native-type="submit" :loading="busy">저장</el-button>
+          <el-button @click="editingScaling = false; scaleForm.reporterToken = ''">취소</el-button>
+        </el-form>
+      </el-card>
       <el-alert :title="cluster.limitation" type="info" :closable="false" />
       <el-card shadow="never">
         <template #header><div class="cluster-actions"><strong>읽기 조건 충족 {{ readyCount }} / 목표 {{ cluster.targetReplicas }}</strong>
