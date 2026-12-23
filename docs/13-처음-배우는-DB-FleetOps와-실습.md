@@ -1,227 +1,21 @@
-# 처음 배우는 DB FleetOps와 직접 해보는 실습
+# 화면과 코드로 따라가는 DB 구축·백업·복구
 
-DB FleetOps는 **데이터베이스를 만들고, 살펴보고, 백업하고, 문제가 생겼을 때 안전하게 복구하도록 돕는 도구**입니다. 데이터베이스는 주문이나 결제처럼 잊어버리면 안 되는 내용을 저장하는 전자 장부라고 생각하면 됩니다.
+**직접 DB를 만들고 주문 두 건을 넣은 다음, 한 건을 지우고 삭제 전 데이터가 담긴 별도 DB를 만듭니다.** 버튼을 누를 때마다 어떤 코드가 실행되는지 함께 봅니다. 먼저 모든 용어를 외울 필요는 없습니다.
 
-이 문서는 먼저 가게의 주문 장부로 구조를 설명합니다. 그다음 저장된 결과를 확인하고, 실제 Docker 실험을 실행하고, 마지막으로 화면에서 작은 DB를 직접 만들어 봅니다. 코드를 모두 이해하지 않아도 순서대로 따라갈 수 있습니다.
+이 문서의 사진은 2026년 12월 23일 로컬 콘솔에서 직접 조작해 찍었습니다. 입력 폼과 계획 카드는 같은 값을 다시 열어 읽기 좋은 영역만 캡처했습니다. 화면의 `DB #8`, 작업 번호, 긴 식별자, 포트, 시각은 촬영 환경의 값입니다. 직접 실습할 때는 **내 화면의 값**을 사용하세요. 기존 등록 DB가 아닌 새 `fleetops_learning`에 가짜 주문만 넣습니다.
 
-## 1. 무엇을 해결하려고 만들었나요? — 육하원칙
+| 순서 | 직접 할 일 | 다음으로 가기 전에 볼 것 | 왜 하는가 |
+|---|---|---|---|
+| 1 | 화면에서 MySQL 생성 | 초기 검증 완료, 접속 주소 | 실제 DB를 제품이 만들 수 있는지 확인합니다. |
+| 2 | 주문 두 건 입력 | 연필과 공책 조회 | 나중에 되살릴 데이터를 눈으로 확인합니다. |
+| 3 | 백업 보호 켜기 | 확정 구간 사용 가능, 끝점 시각 | 삭제 전에 돌아갈 지점을 확보합니다. |
+| 4 | 공책 한 건 삭제 | 원본에서 연필만 조회 | 복구가 필요한 상황을 직접 만듭니다. |
+| 5 | 삭제 전 시각으로 복구 계획 확인 | 기대값 2행 | 어떤 데이터를 만들 것인지 실행 전에 확인합니다. |
+| 6 | 복구 실행 및 원본과 비교 | 원본 1행, 복구본 2행 | 원본을 바꾸지 않고 삭제 전 데이터를 얻었는지 확인합니다. |
 
-가게에서 주문 장부를 컴퓨터 한 대에 보관한다고 생각해 봅시다. 컴퓨터가 느려질 수도 있고, 고장 날 수도 있습니다. 사람이 실수로 주문을 지울 수도 있습니다. 문제마다 해결 방법이 다릅니다.
+## 0. 화면 열기
 
-| 질문 | 쉬운 설명 | 이 프로젝트에서 하는 일 |
-|---|---|---|
-| 누가 사용하나요? | 가게의 장부를 책임지는 사람입니다. | DB 운영자와 개발자가 사용합니다. 일반 고객은 FleetOps 화면을 거치지 않습니다. |
-| 언제 사용하나요? | 장부를 처음 만들 때부터 문제가 생기고 다시 정상화될 때까지입니다. | DB 구축, 상태 확인, 백업, 복구, 장애 전환, 정리에 사용합니다. |
-| 어디서 실행하나요? | 관리실과 장부가 놓인 현장에서 나누어 일합니다. | 중앙 FleetOps와 호스트별 Agent가 협력합니다. 현재 실험의 실제 컴퓨터는 Mac 한 대입니다. |
-| 무엇을 관리하나요? | 장부뿐 아니라 사본, 보관함, 누가 무슨 일을 했는지도 관리합니다. | MySQL, 복제 사본, 백업·변경 기록, 작업 이력, 자원 예산을 관리합니다. |
-| 어떻게 처리하나요? | 요청을 기록하고, 담당자가 실행하고, 결과를 검사합니다. | 콘솔 → API → Job/Task → Agent → 실제 DB 순서로 작업하고 상태를 다시 확인합니다. |
-| 왜 이렇게 하나요? | “복구했다고 들었다”와 “주문이 실제로 돌아왔다”는 다르기 때문입니다. | 성공 표시뿐 아니라 실제 데이터, 접속 경로, 다음 백업까지 확인하기 위해서입니다. |
-
-처음에는 “왜 DB가 느린가?”, “어느 시점으로 복구할까?”를 돕는 도구였습니다. 지금은 **DB의 시작부터 전환 이후의 보호까지 연결하는 운영지원 플랫폼**으로 확장했습니다.
-
-## 2. 낯선 이름을 먼저 풀어봅시다
-
-| 이름 | 장부에 빗대면 | 실제 뜻 |
-|---|---|---|
-| MySQL | 전자 장부를 관리하는 프로그램 | 데이터를 저장하고 조회하는 DB 프로그램 |
-| Primary | 새 주문을 적는 원본 장부 | 쓰기를 처리하는 현재 DB |
-| Replica | 원본 내용을 따라 적는 사본 | 복제를 통해 변경을 받는 별도 DB. 준비되면 읽기에 사용 |
-| 백업 | 특정 시점에 찍어 보관한 장부 사진 | 나중에 복원할 수 있도록 저장한 파일 |
-| Binlog | 사진을 찍은 뒤 바뀐 내용의 기록 | MySQL의 변경 기록. 백업 이후 특정 시점까지 복구할 때 사용 |
-| PITR | 어제 사진에 오전 변경만 더해 점심 전 장부 만들기 | 원하는 시점까지 데이터를 복구하는 작업 |
-| HA | 원본 장부를 쓸 수 없을 때 안전한 사본으로 업무 이어가기 | 장애 후 서비스 접속 대상을 전환하는 기능 |
-| Fencing | 이전 담당자가 더는 원본을 고치지 못하게 하기 | 기존 Primary의 쓰기를 차단하는 조치 |
-| GTID | 변경 내역마다 붙인 고유 번호 | 어떤 트랜잭션을 실행했는지 비교하는 식별자. 마지막 숫자 하나만 비교하지 않음 |
-| SQL | 장부를 읽거나 고치라는 지시문 | `SELECT`는 조회, `INSERT`는 추가, `DELETE`는 삭제 |
-| UUID | 장부마다 붙인 겹치지 않는 이름표 | 실제 서버나 자원을 구분하는 고유 식별자 |
-| 포트 | 같은 건물의 서로 다른 출입문 번호 | 같은 컴퓨터 안에서 접속할 프로그램을 구분하는 번호 |
-| GiB | 저장 공간을 재는 단위 | 약 10억 바이트. 예산은 허용 상한이며 사용량과 다름 |
-| 컨테이너 / 볼륨 | 작업 공간 / 장부 보관함 | 프로그램 실행 공간 / 프로그램을 꺼도 남길 데이터 저장소 |
-
-**Replica는 백업을 대신하지 못합니다.** 원본에서 실수로 주문을 지우면 사본에도 삭제가 전달됩니다. 고장 대응용 사본과, 실수 이전으로 돌아갈 백업·변경 기록이 모두 필요합니다.
-
-## 3. 어떤 아키텍처인가요?
-
-아키텍처는 “누가 어떤 일을 맡고, 서로 어떻게 연결되는가”를 뜻합니다.
-
-```mermaid
-flowchart TB
-    Person["운영자"] --> UI["Vue 콘솔 · 조작 화면"]
-    subgraph Control["FleetOps 관리실"]
-      UI --> API["Spring Boot API · 요청 접수와 조회"]
-      API --> Meta[("Metadata DB · 자산과 작업 장부")]
-      Worker["Worker · 대기 작업 진행"] --> Meta
-    end
-    subgraph Host["DB가 실행되는 호스트 · 현재는 Mac의 Docker 환경"]
-      Agent["Go Agent · 현장 관측과 명령 실행"]
-      Docker["Docker · 컨테이너와 볼륨 관리"]
-      Primary[("Primary · 쓰기 DB")]
-      Replica[("Replica · 읽기 사본")]
-      Files["백업 파일과 Binlog"]
-      Copy[("격리 복구본 · 원본과 별도")]
-      Proxy["HAProxy · 쓰기와 읽기 접속점"]
-      Agent --> Docker
-      Agent -->|"SQL로 실제 상태 확인"| Primary
-      Agent --> Replica
-      Agent --> Files
-      Docker --> Primary
-      Docker --> Replica
-      Docker --> Copy
-      Primary -->|"복제"| Replica
-      Files -->|"복원과 변경 기록 재생"| Copy
-      Proxy -->|"쓰기"| Primary
-      Proxy -->|"읽기"| Replica
-    end
-    Agent <-->|"작업 수령 · 관측 · 결과 보고"| API
-    App["주문 애플리케이션"] --> Proxy
-```
-
-화살표는 역할 관계를 보여줍니다. 백업 파일이 스스로 복원하는 것은 아니며, Agent가 실제 명령을 실행합니다.
-
-### 관리하는 길과 주문이 다니는 길을 나눴습니다
-
-운영자는 FleetOps에서 “백업해 주세요”라고 요청합니다. 일반 주문 애플리케이션은 HAProxy를 통해 DB에 접속합니다. 주문 한 건마다 FleetOps API를 통과시키지 않습니다.
-
-다만 **현재 자체 HA 판단에는 FleetOps가 필요합니다.** API가 꺼져도 자동 HA가 계속된다고 보장하지 않습니다. 읽기 경로도 관측이 오래되거나 확인에 실패하면 차단될 수 있습니다. 이 구현을 MySQL Group Replication이나 Kubernetes의 자동 선출과 혼동하면 안 됩니다.
-
-### 중앙 관리실과 현장 Agent를 나눈 이유
-
-관리실은 “누구의 DB인지, 어떤 작업을 해야 하는지”를 기록합니다. 현장 Agent는 Docker와 MySQL에 가까운 곳에서 상태를 읽고 명령을 실행합니다. 백업처럼 오래 걸리는 작업 때문에 관측이나 생존 보고가 멈추지 않도록 실행 흐름을 나눴습니다.
-
-Agent가 살아 있다는 보고만으로 MySQL도 정상이라고 판단하지 않습니다. **현장 직원이 출근했다고 장부 프로그램까지 정상인 것은 아니기 때문입니다.**
-
-### Compose 파일 하나로 시작하고, 관리 DB는 필요할 때 만듭니다
-
-루트 `docker-compose.yml`은 API·Worker·Agent·Metadata·관측 도구를 실행합니다. 운영자가 새 DB를 요청하면 Agent가 Docker를 통해 새 컨테이너와 볼륨을 만듭니다. 사본과 복구본도 같은 관리 구조를 사용합니다. DB가 늘 때마다 Compose 파일을 복사하지 않습니다.
-
-Docker는 컨테이너를 만들고 실행합니다. **어느 DB의 데이터가 최신인지, 지금 승격해도 되는지, 복구본이 맞는지는 FleetOps가 판단해야 합니다.** 이 책임은 Kubernetes를 쓴다고 없어지지 않습니다. 현재는 호스트별 Agent와 Docker를 사용해 이 운영 규칙부터 검증합니다. [선택 근거 ADR](adr/0012-host-agent-docker-platform.md)
-
-Mac 한 대에 MySQL 컨테이너 세 개를 만들어도 실제 컴퓨터 세 대가 되지는 않습니다. 컨테이너 장애는 실험할 수 있지만, Mac 전체가 꺼졌을 때 다른 물리 호스트에서 서비스가 살아남는 것을 증명하지는 못합니다.
-
-## 4. 백업 버튼을 누르면 무슨 일이 생기나요?
-
-1. **API가 요청을 기록합니다.** 예를 들어 “주문 DB 백업”이라는 Job이 생깁니다. Job은 전체 작업표입니다.
-2. **Worker가 실행 단계를 진행합니다.** 덤프 생성과 복원 검증 같은 Task를 준비합니다. Task는 작업표 안의 개별 할 일입니다.
-3. **Agent가 실제 명령을 실행합니다.** DB에서 백업 파일을 만들고, 별도 DB에 복원해 읽을 수 있는지 검사합니다.
-4. **결과와 출처를 기록합니다.** 어느 DB에서 만든 파일인지, 어떤 변경 기록과 이어지는지 남깁니다.
-5. **운영자가 확인합니다.** 파일 존재뿐 아니라 검증 결과와 복구 가능한 끝점을 봅니다.
-
-응답이 안 왔다고 같은 명령을 바로 다시 실행하지 않습니다. 실제로는 이미 끝났을 수 있기 때문입니다. Agent의 실행 기록과 실제 자원을 확인한 뒤 판단합니다. “결제 버튼을 두 번 눌러도 돈이 두 번 빠져서는 안 된다”와 비슷한 문제입니다.
-
-또한 “주문 서비스의 DB 번호”와 “지금 데이터를 담은 MySQL 인스턴스”를 구분합니다. 서비스가 다른 Primary로 옮겨가도 같은 DB 번호에서 이전 백업과 작업을 찾을 수 있습니다.
-
-## 5. 장애 전환과 과거 복구는 목표가 다릅니다
-
-| 상황 | 해야 하는 일 | 성공의 뜻 |
-|---|---|---|
-| DB 접속에 문제가 생김 | 실제 관측으로 장애를 확인하고, 데이터 보존·기존 쓰기 차단을 증명한 뒤 전환 | 성공 응답한 거래가 남아 있고 새 접속점에서 쓰기가 됨 |
-| 사람이 주문을 잘못 지움 | 삭제 전 시점의 별도 복구본을 만들고 검증 | 삭제 전 주문이 돌아오고 잘못된 삭제가 다시 적용되지 않음 |
-| 기존 Primary 상태를 확인할 수 없음 | 자동 전환을 중단하고 확인 필요 이유 표시 | 위험한 동시 쓰기를 피함. **서비스가 복구됐다는 뜻은 아님** |
-
-현재 정책은 전환 과정에서 쓰기 중지를 최대 30초 허용합니다. 초과하면 전환을 중단하며, 부작용이 불명확하면 실제 상태 점검이 필요합니다. 이 값은 “어떤 고장도 30초 안에 복구한다”는 약속이 아닙니다.
-
-PITR 복구본을 실제 서비스에 연결하려면 운영자가 검증 결과를 보고 명시적으로 승인·요청해야 합니다. 승인 유효시간은 10분이며, 대상·검증 근거·토폴로지 등이 달라지면 다시 확인해야 합니다. 복구 성공만으로 원본을 자동 교체하지 않습니다.
-
-읽기 자동 확장도 실제 애플리케이션의 읽기 요청량과 지연을 관측합니다. 사본을 만들었다고 곧바로 조회를 보내지 않고, 데이터와 접속 경로가 준비된 뒤 투입합니다. 이번 범위는 **읽기 확장**입니다.
-
-## 6. 왜 이 순서로 개발했나요?
-
-| 단계 | 한 줄 이유 | 이후에 가능해진 일 |
-|---|---|---|
-| 00 · 검증 기준 | 성공·유실·중복을 구분하는 시험지가 먼저 필요합니다. | “빨리 켜졌다”와 “데이터가 맞다”를 구분 |
-| 01 · 공통 기반 | 논리 DB와 실제 자원을 구분해야 다른 대상을 건드리지 않습니다. | 구축·복구가 같은 자산 모델 사용 |
-| 02 · 실행 제어 | 자원이 부족하거나 실행 결과가 불명확하면 멈출 수 있어야 합니다. | 예산 제한과 중복 실행 방지 |
-| 03 · 구축·관측 | 만든 DB가 실제로 사용 가능한지 알아야 합니다. | 생성 후 SQL 접속과 현재 상태 확인 |
-| 04 · 보호·복구 | 돌아갈 데이터가 있어야 장애 대응을 시작할 수 있습니다. | 백업·Binlog·격리 복구 연결 |
-| 05 · 사본 관리 | 믿을 수 있는 사본이 있어야 읽기와 전환에 사용할 수 있습니다. | 준비 검증 후 읽기 편입 |
-| 06 · 전환 | 새 Primary와 기존 Primary의 쓰기가 충돌하지 않아야 합니다. | 관측 기반 HA와 승인 PITR 전환 |
-| 07 · 읽기 확장 | 실제 수요를 알아야 필요한 만큼 사본을 늘릴 수 있습니다. | 앱 읽기 계측에 따른 자동 증설 |
-| 08 · 전체 연결 | 따로 성공한 기능도 이어 실행하면 문제가 드러납니다. | 전환 이후 쓰기·다음 백업·다음 복구까지 검증 |
-
-실제로 Step 08에서 두 문제를 찾았습니다. 옛 사본의 관측이 새 Primary의 쓰기를 다시 막던 문제와, 비밀번호를 가리는 과정에서 백업 경로·복구 계획까지 바뀌던 문제입니다. 둘 다 후속 작업이 실제로 실패하는 것을 확인하고 수정했습니다. [코드 변경과 실제 결과](plans/replication-ha/08-result.md)
-
-## 7. 실습 A — 아무 DB도 건드리지 않고 결과 읽기
-
-**이유:** 먼저 어떤 결과를 성공으로 판단하는지 이해합니다. Python 3만 있으면 되며 Docker 기동은 필요 없습니다.
-
-Mac의 터미널 앱을 열고 프로젝트 폴더에서 실행합니다. 명령 블록은 위에서부터 순서대로 실행합니다. 이후 모든 명령도 별도 안내가 없으면 이 폴더 기준입니다. 저장소가 다른 위치라면 첫 줄의 경로만 바꿉니다.
-
-```bash
-cd /Users/hanseokjin/Desktop/project/db-fleetops
-python3 --version
-
-python3 scripts/platform/run_acceptance.py verify docs/experiments/platform/STEP-08/f11db86c-3da9-4500-85fb-d5dca43ab940/ha.json
-python3 scripts/platform/run_acceptance.py verify docs/experiments/platform/STEP-08/f11db86c-3da9-4500-85fb-d5dca43ab940/pitr.json
-python3 scripts/platform/run_acceptance.py verify docs/experiments/platform/STEP-08/f11db86c-3da9-4500-85fb-d5dca43ab940/blocked.json
-```
-
-| 파일 | 예상 결과 | 읽는 방법 |
-|---|---|---|
-| `ha.json` | `PASS`, `missingOrChanged: 0` | 성공 응답한 거래가 전환 뒤에도 같은 금액으로 남아 있음 |
-| `pitr.json` | `PASS`, `unexpectedPitrRows: 0` | 승인 시점의 행이 복원되고 그 이후 행을 잘못 넣지 않음 |
-| `blocked.json` | `BLOCKED`, `serviceRestored: false` | 위험한 전환을 막았지만 서비스 복구로 인정하지 않음 |
-
-마지막 명령의 종료 코드 3은 의도한 차단 결과입니다. 프로그램이 고장 났다는 뜻이 아닙니다. 반대로 `INCONCLUSIVE`는 증거가 부족해 판단할 수 없다는 뜻입니다.
-
-**성공 기준:** HA와 PITR가 서로 다른 기준으로 통과하고, BLOCKED가 복구 성공과 구분됩니다. 이것은 **저장된 과거 증거의 재계산**이며, 내 컴퓨터에서 방금 새 HA가 일어났다는 뜻은 아닙니다.
-
-## 8. 실습 B — 실제 DB를 만들고 장애·복구를 자동으로 따라가기
-
-**이유:** 긴 절차를 손으로 틀리게 실행하지 않고, 실제 API·MySQL·Docker로 전체 흐름을 재현합니다. 테스트는 제품 코드를 호출해 일을 시키고, 결과가 맞는지 확인하는 자동 실습 도우미입니다.
-
-준비물은 실행 중인 Docker와 Compose 플러그인, Java 21, Go 1.24 이상, Python 3입니다. Gradle이 Go 테스트 실행 파일도 만들기 때문에 로컬 Go가 필요합니다. 처음에는 이미지를 내려받을 인터넷 연결이 필요합니다. 테스트가 한 번에 여러 DB를 만들므로 Docker에 충분한 자원을 배정해야 합니다. 전체 수명 테스트의 예약 예산은 CPU 8·메모리 8GiB·디스크 128GiB입니다. 실제 사용량이나 하드웨어 최소 사양을 측정한 숫자는 아닙니다. 부족한 환경에서는 실습 A부터 진행합니다.
-
-```bash
-docker info
-docker compose version
-java -version
-go version
-python3 --version
-
-./gradlew platformAcceptanceTest \
-  --tests com.dbfleetops.failure.platform.PlatformLifecycleAcceptanceTest \
-  --tests com.dbfleetops.failure.platform.OperationSafetyAcceptanceTest
-```
-
-이 실습을 위해 기본 `docker compose up`을 먼저 할 필요는 없습니다. Testcontainers가 별도 네트워크와 테스트 자산을 준비합니다. 기존 운영 DB를 대상으로 장애를 주입하지 않습니다. 최초 다운로드 시간은 환경마다 다르며, 기록된 최종 실행은 약 9분 27초였습니다.
-
-테스트 이름 옆의 `PASSED`를 보면서 다음 일을 확인합니다.
-
-| 자동 실습의 장면 | 실제로 확인하는 것 |
-|---|---|
-| DB 구축과 관측 | 컨테이너 존재뿐 아니라 실제 SQL 접속 |
-| Proxy 장애·Primary 확인 불가 | 불필요하거나 위험한 승격 차단 |
-| 관측 기반 HA | 직접 전환 API를 호출하지 않아도 관측에 따라 작업 시작 |
-| 승인 PITR | 잘못 지운 데이터 복구, 이후 새 쓰기 성공 |
-| 수집기 재시작 | 복구 가능 끝점을 과장하지 않고 그 시점으로 실제 복원 |
-| 제어부 복원 | Metadata·Agent 파일·키를 복원하고 기존 자산을 재사용 |
-| 외부 DB와 정리 | 외부 소유권 보존, 복구가 참조하는 백업 삭제 거절 |
-
-결과를 엽니다.
-
-```bash
-open build/reports/tests/platformAcceptanceTest/index.html
-```
-
-**성공 기준:** 전체 수명 16개와 안전성 7개, 총 23개가 통과하고 실패·건너뜀(skip)이 없어야 합니다. `BUILD SUCCESSFUL`만 보지 말고 실행된 테스트 수도 확인합니다. 원시 자료는 `build/reports/platform/step08/` 아래 새 실행 ID 폴더에 있습니다.
-
-읽기 자동 확장도 직접 실행하려면 다음을 별도로 실행합니다. 사본 수만 바꾸는 테스트가 아니라 실제 읽기 계측을 보내고 새 사본에서 조회합니다. 같은 Gradle 테스트를 동시에 두 터미널에서 실행하지 않습니다.
-
-```bash
-./gradlew platformAcceptanceTest --tests com.dbfleetops.failure.platform.ReadScalingAcceptanceTest
-```
-
-**성공 기준:** 테스트 1개 통과, `build/reports/platform/step07-read-scaling.json`의 `newReplicaServedReads`가 `true`입니다. 보고서의 `ready`가 1에서 2로 바뀌고, 새 사본이 실제 읽기를 처리합니다. 같은 Mac에서 처리량이 빨라진다는 보장은 아닙니다.
-
-자동 실습은 종료 시 자신이 만든 테스트 자원을 정리합니다. 중간에 프로세스를 강제 종료하면 자원이 남을 수 있습니다. 그때는 테스트가 만든 대상을 확인해서 정리하고, 전체 Docker 자원을 일괄 삭제하지 않습니다.
-
-## 9. 실습 C — 화면에서 내 주문 DB를 만들고 복구하기
-
-**이유:** 버튼을 눌렀을 때 작업 기록과 실제 데이터가 어떻게 연결되는지 직접 봅니다. 아래 예시는 새로 만드는 `fleetops_learning` DB의 가짜 주문 두 건만 사용합니다.
-
-### C-1. 관리실 기동
-
-실습 B의 준비물에 Node.js와 npm이 추가로 필요합니다. 콘솔의 현재 lockfile 기준 Node 요구사항은 `^20.19.0 || >=22.12.0`입니다.
+Docker Desktop, Java 21, Node.js와 npm이 필요합니다. 현재 콘솔 lockfile은 Node `^20.19.0 || >=22.12.0`을 요구합니다. 모든 명령은 저장소 루트에서 실행합니다.
 
 처음 설치라면 프로젝트 루트의 `.env`에 암호화 키를 넣어야 합니다. 이 키는 FleetOps가 저장한 DB 비밀번호를 다시 읽는 데 사용합니다. **기존 환경에 키가 있으면 그대로 사용합니다.** 다음 코드는 `.env`가 없는 새 설치에서만 파일을 만들며, 기존 파일을 덮어쓰지 않습니다.
 
@@ -254,32 +48,71 @@ npm --prefix db-fleetops-console run dev -- --port 5173 --strictPort
 
 마지막 명령은 콘솔 서버이므로 터미널을 열어 둡니다. 다른 명령은 새 터미널에서 실행합니다. 브라우저에서 <http://localhost:5173>을 엽니다.
 
-**성공 기준:** smoke test 성공, 콘솔의 `실행기 목록`에 Agent가 보입니다. 실험용 `target-mysql`은 이번 실습에 필요 없습니다. 설정된 기본 포트는 로컬 실습용이며 외부 공개 서비스로 배포하는 절차가 아닙니다.
+**여기까지 확인:** smoke test 성공, 콘솔의 `실행기 목록`에 Agent가 보입니다. 실험용 `target-mysql`은 이번 실습에 필요 없습니다. 설정된 기본 포트는 로컬 실습용이며 외부 공개 서비스로 배포하는 절차가 아닙니다.
 
-### C-2. 빈 장부 만들기
+기존 Metadata를 재사용한다면 [스키마 점검](#기존-환경에서-막혔을-때)을 먼저 확인하세요. 이번 촬영에서도 오래된 작업 종류가 남아 첫 구축이 실패했습니다. 단순히 Compose가 켜졌다고 모든 기존 스키마가 업그레이드된 것은 아닙니다.
 
-`데이터베이스 목록` → `FleetOps 관리형 DB` → **새 MySQL 구축**을 누릅니다.
+## 1. DB 만들기 — 화면의 요청이 실제 컨테이너가 되는 과정
 
-| 입력 | 실습 값 또는 행동 |
+왼쪽 **데이터베이스 목록 → 새 MySQL 구축**을 누릅니다.
+
+![실제 MySQL 구축 입력 화면](images/walkthrough/01-create.png)
+
+| 입력란 | 넣을 값 |
 |---|---|
-| 호스트 | 표시된 Agent의 Docker 호스트 선택 |
-| CPU / 메모리 / 디스크 예산 | 새 실습 호스트에서 여유가 있을 때 예: 4 / 4GiB / 80GiB → `예산 저장` |
+| 호스트 | 내 Agent가 등록한 Docker 호스트 |
+| CPU / 메모리 / 디스크 예산 | 여유가 있는 새 실습 호스트 예: `4 / 4 / 80` → 예산 저장 |
 | 검증된 프로필 | `mysql-8.4.13` |
 | 업무 스키마 | `fleetops_learning` |
 | 서비스 계정 | `learning_app` |
-| 서비스 비밀번호 | 직접 정한 12~128자 값. 나중에 접속할 때 필요하므로 보관 |
+| 서비스 비밀번호 | 직접 정한 12~128자 값 |
 
-예산은 “FleetOps가 추가로 만들어도 되는 최대 몫”입니다. API·Metadata 등이 쓰는 자원은 별도로 남겨 둡니다. 기존 자산이 있는 호스트의 예산을 위 예시 값으로 무작정 바꾸지 않습니다. 예산을 저장한다고 실제 메모리나 디스크가 늘어나지도 않습니다.
+예산은 새 DB 등에 허용할 자원 상한입니다. API·Metadata 등이 쓸 자원은 별도로 남겨 둡니다. 기존 운영 자산이 있다면 예시 숫자로 예산을 덮어쓰지 않습니다.
 
-**DB 구축 요청** 후 `초기 검증 완료`를 기다립니다. 표의 `DB #번호`와 `Job #번호`, Docker 접속점, Mac 접속점을 적어 둡니다. DB 상세에서 현재 SQL 관측도 확인합니다.
+**DB 구축 요청**을 누르고 `초기 검증 완료`를 기다립니다.
 
-**성공 기준:** 구축 Job 성공, 물리 UUID 표시, 현재 DB 관측 정상입니다. `구축 중`이나 Agent 생존만으로 성공이라고 판단하지 않습니다.
+![실제 구축 완료와 접속 주소](images/walkthrough/02-created.png)
 
-### C-3. 가짜 주문 두 건 넣기
+이 사진에서 읽을 곳은 세 군데입니다. `DB #8`은 앞으로 계속 관리할 DB, `Job #87`은 이번 구축 작업, `Docker: fleetops-db-…:3306`은 실제 DB의 주소입니다. 아래에 보이는 다른 실패 기록은 앞서 기존 환경의 설정 문제로 차단된 요청이며, 성공한 DB와 별개의 기록입니다.
 
-서비스 계정은 조회·입력·수정·삭제용이며 테이블 생성 권한은 없습니다. 이번 실습에서는 새 DB 컨테이너 안의 관리 계정으로 **실습 테이블만** 준비합니다. 관리 비밀번호를 터미널에 출력하지 않습니다.
+**내가 확인할 것:** 내 DB 행이 `초기 검증 완료`이고 접속 주소와 UUID가 표시되어야 합니다. DB 번호를 눌러 상세의 `DB 관측 상태`도 `SQL 응답 정상`인지 봅니다. 구축 성공은 과거 작업의 결과이고, SQL 관측은 지금 DB에 접속되는지를 보여줍니다.
 
-새 터미널에서 프로젝트 폴더로 이동합니다. 아래 변수에는 C-2 화면의 **Docker 접속점에서 `:3306` 앞부분**을 복사합니다. 예시의 `실제값으로교체`를 그대로 실행하지 않습니다.
+### 버튼 아래에서는 어떤 코드가 실행되나요?
+
+아래 파일을 순서대로 열고 함수 이름을 검색하세요. 전체 파일을 처음부터 읽지 않아도 됩니다.
+
+| 순서 | 파일 · 찾을 함수 | 이 실습에서 하는 일 |
+|---|---|---|
+| ① 화면 | [InstanceProvisionPanel.vue](../db-fleetops-console/src/components/InstanceProvisionPanel.vue) · `create()` | 입력한 계정을 저장하고 구축 요청을 보냅니다. |
+| ② 요청 | [instanceApi.ts](../db-fleetops-console/src/api/instanceApi.ts) · `provisionInstance()` | `POST /api/instances`를 호출합니다. |
+| ③ 접수 | [InstanceController.java](../src/main/java/com/dbfleetops/topology/api/InstanceController.java) · `create()` | Java 서비스에 입력을 전달하고 HTTP 202를 반환합니다. |
+| ④ 작업 기록 | [InstanceProvisioningService.java](../src/main/java/com/dbfleetops/topology/application/InstanceProvisioningService.java) · `create()`, `start()` | 관리 DB와 구축 Job을 저장하고 Agent가 받을 Task를 만듭니다. |
+| ⑤ 실제 실행 | [bootstrap.go](../agent-go/internal/infra/mysql/bootstrap.go) · `Bootstrap.Handle()` | Docker로 MySQL을 만들고 계정·설정·SQL 동작을 검사합니다. |
+| ⑥ 컨테이너 생성 | [managed.go](../agent-go/internal/infra/runtime/managed.go) · `ensureManaged()` | 메모리·CPU·볼륨·전용 네트워크를 지정해 Docker 컨테이너를 생성합니다. |
+
+④의 핵심 코드는 다음과 같습니다. `INSTANCE_PROVISION`은 “DB 구축 작업”이라는 뜻입니다.
+
+```java
+var job =
+        OperationJob.create(
+                JobType.INSTANCE_PROVISION,
+                db.getId(),
+                "operator",
+                r.requestId(),
+                r.requestId(),
+                LocalDateTime.now());
+em.persist(job);
+```
+
+여기서는 작업을 저장합니다. 브라우저 요청 안에서 MySQL 기동까지 기다리지 않습니다. [Worker의 `acquireAvailableJob()`](../src/main/java/com/dbfleetops/worker/application/OperationJobAcquisitionScheduler.java)이 작업을 가져가고, [InstanceOperationExecution의 `execute()`](../src/main/java/com/dbfleetops/topology/adapter/InstanceOperationExecution.java)가 `start()`를 호출합니다. Agent 실행 결과가 돌아오면 `InstanceProvisioningService.result()`가 구축 상태에 반영합니다.
+
+**왜 나눴나요?** DB 기동처럼 오래 걸리는 일을 기록으로 남겨, 화면을 닫아도 진행 상태와 실패 이유를 다시 볼 수 있게 하기 위해서입니다. HTTP 202는 접수됐다는 뜻이며 DB 생성 완료를 뜻하지 않습니다.
+
+## 2. 주문 두 건 넣기 — 복구 전 기준 만들기
+
+콘솔은 주문 입력 화면이 아닙니다. SQL로 실습 데이터를 넣고 결과를 확인합니다. 서비스 계정에는 테이블 생성 권한이 없으므로, 이 단계만 새 실습 컨테이너의 관리 계정을 사용합니다.
+
+1단계 화면에서 **Docker 주소의 `:3306` 앞부분**을 복사해 변수에 넣습니다. 아래 `실제값으로교체`를 그대로 쓰지 마세요.
 
 ```bash
 export FLEETOPS_LAB_CONTAINER='fleetops-db-실제값으로교체'
@@ -301,19 +134,58 @@ SELECT * FROM lesson_orders ORDER BY id;
 SQL
 ```
 
-**성공 기준:** 연필 1,000원과 공책 2,000원, 두 행이 보입니다. 같은 실습을 반복해 “테이블이 이미 있음”이 나오면 기존 내용을 확인합니다. 다른 DB를 지워서 해결하지 않습니다.
+촬영 환경에서 실제로 나온 결과입니다.
 
-### C-4. 돌아갈 지점 확보하기
+```text
+id  item  amount
+1   연필  1000
+2   공책  2000
+```
 
-DB 상세의 `정기 백업·Binlog 보호`를 켭니다. 백업 주기는 `3600`초, 보존 기간은 `7`일로 두고 **보호 정책 저장**을 누릅니다.
+**내가 확인할 것:** 두 주문과 금액이 같아야 합니다. 이후 명령도 `lab_sql`을 정의한 같은 터미널에서 실행합니다. 테이블이 이미 있다면 먼저 내용을 확인하고, 다른 DB를 지워서 해결하지 마세요.
 
-첫 백업과 별도 복원 검증이 끝날 때까지 기다립니다. `확정 구간 사용 가능`이 표시되면 `끝점` 시각을 복사해 둡니다. 이 시각을 **T**라고 부르겠습니다. 아직 `미확정`이라면 다음 단계로 가지 않습니다.
+## 3. 백업 켜기 — 삭제 전에 돌아갈 시각 확보하기
 
-**성공 기준:** 백업·검증 성공, 사용 가능한 확정 끝점 T가 있습니다. 파일 크기가 보이는 것만으로 충분하지 않습니다.
+DB 상세의 **정기 백업·Binlog 보호**를 켭니다. `3600초 / 7일`을 입력하고 **보호 정책 저장**을 누릅니다.
 
-### C-5. 실수로 공책 주문을 지워보기
+![실제 백업 보호 설정](images/walkthrough/03-protection.png)
 
-T를 기록한 뒤 잠시 기다려 삭제 시각을 분리합니다. C-3에서 사용한 같은 터미널에서 실행합니다.
+백업은 당시 테이블 내용을 보관한 파일입니다. Binlog는 그 뒤의 변경 기록입니다. 둘을 함께 사용해 원하는 시점의 DB를 만듭니다.
+
+첫 백업과 별도 복원 검증이 끝날 때까지 기다립니다. 아래처럼 **확정 구간 사용 가능**이 표시되어야 합니다.
+
+![실제 백업 검증 후 확정 복구 끝점](images/walkthrough/04-backup-ready.png)
+
+`끝점`은 복구에 사용할 수 있다고 확인한 마지막 시각입니다. 촬영에서는 `2026-12-23T15:36:53+09:00`이었습니다. **내 화면의 끝점을 따로 적어 둡니다.** 이후 끝점이 갱신되어도 삭제 전에 적은 시각을 사용합니다. `+09:00`은 한국 시각이라는 뜻입니다.
+
+**내가 확인할 것:** 확정 구간이 있어야 합니다. 파일이 생겼다는 것만 확인하고 삭제 단계로 넘어가지 않습니다.
+
+### 보호 정책 저장에서 백업까지 코드 따라가기
+
+| 순서 | 파일 · 함수 | 하는 일 |
+|---|---|---|
+| ① 화면 저장 | [DataProtectionPanel.vue](../db-fleetops-console/src/components/DataProtectionPanel.vue) · `save()` | `PUT /api/databases/{DB번호}/protection/policy`로 주기와 보존 기간을 보냅니다. |
+| ② 정책 저장 | [BackupPolicyService.java](../src/main/java/com/dbfleetops/backup/application/BackupPolicyService.java) · `configure()` | 켜짐 여부와 다음 실행 시각을 저장합니다. |
+| ③ 실행 시점 확인 | [BackupPolicyScheduler.java](../src/main/java/com/dbfleetops/backup/application/BackupPolicyScheduler.java) · `tick()` | 실행할 정책을 찾아 `BackupPolicyService.tick()`을 호출합니다. |
+| ④ 실제 파일 생성 | [mysql_dump_runner.go](../agent-go/internal/infra/backup/mysql_dump_runner.go) · `Run()` | Agent가 MySQL 덤프를 만듭니다. |
+| ⑤ 복원 검사 | [dump_verification.go](../agent-go/internal/infra/recovery/dump_verification.go) · `VerifyDump()` | 별도 DB에 실제로 복원해 테이블을 검사합니다. |
+
+③에서 같은 백업을 중복 시작하지 않도록 기존 진행 작업을 먼저 확인합니다.
+
+```java
+OperationJob previous = findInProgressJob(policy);
+if (previous != null) {
+    return previous.getId();
+}
+OperationJob job = findOrCreateScheduledJob(databaseId, policy);
+policy.scheduled(job.getId(), clock.instant());
+```
+
+**왜 복원 검사까지 하나요?** 파일을 만드는 데 성공했더라도 그 파일로 DB를 열 수 없다면 복구에 쓸 수 없기 때문입니다. 이번 백업에서는 실제 복원한 `lesson_orders`의 행이 두 개임을 확인했습니다. 별도 업무 규칙은 등록하지 않았으므로 결제·재고 규칙까지 검증한 것은 아닙니다.
+
+## 4. 공책 주문 삭제하기 — 원본이 한 행이 된 것을 확인하기
+
+3단계의 끝점을 적은 다음, 같은 터미널에서 실행합니다. **새 실습 DB의 주문 한 건만** 지웁니다.
 
 ```bash
 sleep 2
@@ -323,66 +195,189 @@ SELECT * FROM lesson_orders ORDER BY id;
 SQL
 ```
 
-**성공 기준:** 원본에는 연필 한 행만 남습니다. 이 삭제는 새로 만든 실습용 DB의 공책 주문 한 건만 대상으로 합니다.
+실제 결과:
 
-### C-6. 삭제 전 장부를 옆에 다시 만들기
+```text
+id  item  amount
+1   연필  1000
+```
 
-1. DB 상세의 **격리 복구와 검증**으로 이동합니다. 직접 주소는 `http://localhost:5173/jobs/recovery/DB번호`입니다. `DB번호`는 C-2의 숫자로 바꿉니다.
-2. `복구 시각`에 **T**를 넣습니다. 화면 입력은 표시된 시간대 기준입니다. 복사한 끝점이 `Z`로 끝나면 UTC이므로 한국 시간과 혼동하지 않습니다. 예를 들어 `05:00:00Z`는 같은 날 한국 시간 `14:00:00`입니다. 복구 가능 구간 안인지 확인합니다.
-3. **계획 확인**을 누릅니다. `lesson_orders`의 행 수 기대값이 `2`인지 확인합니다. 삭제 이후 시각을 골라 기대값이 `1`이면 실행하지 말고 T를 다시 확인합니다.
-4. 계획의 확인 항목을 읽고 체크한 뒤 **복구 실행**을 누릅니다. 원본을 덮어쓰지 않는 별도 인스턴스 복구입니다.
-5. 결과에서 행 수 `2`, 검증 `통과`를 확인합니다. 아래 **복구 명세**에서 `복구 인스턴스` ID도 확인합니다.
+**내가 확인할 것:** 공책이 사라지고 연필만 남습니다. 이제 “삭제 전 시점으로 복구한다”는 말의 대상은 공책 주문입니다. Replica가 있더라도 정상 복제라면 이 삭제를 따라 하므로, 삭제 실수에는 백업과 Binlog로 과거 시점을 만드는 절차가 필요합니다.
 
-복구된 실제 행까지 보고 싶다면 그 ID를 넣습니다. 일반 격리 복구본은 외부 네트워크에 노출하지 않으며 아래 명령은 Docker 내부에서 조회합니다.
+## 5. 복구 계획 확인하기 — 공책 삭제를 적용하지 않을지 확인하기
+
+DB 상세 위쪽의 **격리 복구와 검증**을 누릅니다. `오류 이전 데이터 확인` 화면에서 백업 구간 조회가 끝나면, **복구 시각**에 3단계에서 적은 시각을 입력하고 **계획 확인**을 누릅니다.
+
+촬영 환경에서는 한국 시각 `2026-12-23 15:36:53`을 입력했습니다. 화면의 시간대가 `Asia/Seoul`인지 확인하세요. 직접 실습할 때는 사진의 시각 대신 내 백업의 끝점을 입력합니다.
+
+![실제 복구 계획: 두 행을 예상하고 삭제는 적용하지 않음](images/walkthrough/05-plan.png)
+
+사진에서 볼 곳은 두 군데입니다.
+
+- **lesson_orders 행 수 → 기대값 2행:** 복구본에는 연필과 공책이 있어야 합니다.
+- **백업 이후 변경 내역 → 미적용 (복구 시각 이후):** 4단계에서 실행한 삭제는 선택한 시각보다 나중이므로 복구본에 적용하지 않습니다.
+
+**내가 확인할 것:** 기대값이 `2행`이고, 삭제가 `미적용`이어야 합니다. 기대값이 `1행`이면 시각을 잘못 골랐을 수 있습니다. 실행하지 말고 삭제 전 적어 둔 시각을 다시 확인합니다. 차단 사유가 표시되면 해소하기 전에는 실행하지 않습니다.
+
+### 계획 확인 버튼의 코드
+
+[RecoveryPage.vue](../db-fleetops-console/src/pages/RecoveryPage.vue)의 `preview()`를 엽니다.
+
+```typescript
+const result = await previewRecovery(db, input(), { signal: pageController.signal });
+if (disposed) return;
+plan.value = result;
+confirmed.value = false;
+```
+
+`input()`은 선택한 시각 등을 담고, `previewRecovery()`는 서버에 계획 분석을 요청합니다. 응답을 `plan.value`에 넣으면 화면의 기대값 표가 바뀝니다. 새 계획을 받았으므로 확인 체크는 다시 해제합니다.
+
+[recoveryApi.ts](../db-fleetops-console/src/api/recoveryApi.ts)의 `previewRecovery()` → [RecoveryController.java](../src/main/java/com/dbfleetops/recovery/RecoveryController.java)의 `preview()` → [RecoveryService.java](../src/main/java/com/dbfleetops/recovery/RecoveryService.java)의 `preview()` 순서로 이어집니다. 실제 변경 내역 분석은 Agent의 [plan.go](../agent-go/internal/infra/recovery/plan.go)에서 수행합니다. 이 파일에서 `expectations`, `transactions`, `blockers`를 검색하면 화면 표와 차단 사유에 들어갈 결과를 찾을 수 있습니다.
+
+**왜 실행 전에 계획을 보여주나요?** 복구가 기술적으로 성공해도 잘못 고른 시각의 데이터라면 원하는 결과가 아니기 때문입니다.
+
+## 6. 복구 실행하기 — 원본과 복구본을 따로 조회하기
+
+계획을 확인한 뒤 **적용할 변경과 검증 기준 확인**을 체크하고 **복구 실행**을 누릅니다. `백업 복원 중 → binlog 재생 중 → 데이터 검증 중`이 끝날 때까지 기다립니다.
+
+![실제 복구 결과: 기대값과 실제값 비교](images/walkthrough/06-result.png)
+
+**내가 확인할 것:** `lesson_orders 행 수`의 기대값과 실제값이 모두 `2행`, 결과가 `통과`여야 합니다. 테이블 무결성도 통과해야 합니다. 이 검사는 주문 내용 전체가 옳다는 뜻까지 포함하지 않으므로 아래에서 실제 두 주문도 조회합니다.
+
+### 복구 실행 버튼의 코드
+
+[RecoveryPage.vue](../db-fleetops-console/src/pages/RecoveryPage.vue)의 `execute()`는 확인한 계획을 저장한 다음 실행을 요청합니다. [RecoveryService.java](../src/main/java/com/dbfleetops/recovery/RecoveryService.java)의 `execute()`에서 다음 부분을 찾습니다.
+
+```java
+var run = coordinator.synchronize(databaseId, runId);
+coordinator.requireBinding(run);
+if (run.running()) return run;
+run.start();
+return coordinator.queue(run, "restore");
+```
+
+현재 상태와 대상 DB를 확인하고, 이미 실행 중이면 그 작업을 반환합니다. 처음 실행하는 경우에만 복원 작업을 대기열에 넣습니다.
+
+Agent에서는 다음 두 파일을 이어서 봅니다.
+
+| 파일 · 함수 | 실제로 하는 일 |
+|---|---|
+| [execution.go](../agent-go/internal/infra/recovery/execution.go) · `restore()`, `replay()` | 별도 복구 컨테이너를 만들고 백업을 넣은 뒤, 계획에서 선택한 Binlog 구간을 재생합니다. |
+| [verification.go](../agent-go/internal/infra/recovery/verification.go) · `verify()`, `verifyTable()` | 복구본의 쓰기 차단 상태를 확인하고 테이블 행 수와 무결성 등을 검사합니다. |
+
+`verifyTable()`의 아래 코드는 사진의 **실제값 2행**을 얻는 곳입니다.
+
+```go
+count, err := mysql(ctx, name, schema, "SELECT COUNT(*) FROM "+quote(table), nil)
+```
+
+**왜 별도 DB에 복구하나요?** 운영자가 결과를 확인하기 전에 원본 데이터와 서비스 연결을 바꾸지 않기 위해서입니다. 지금 하는 것은 삭제 전 데이터 확인이며 서비스 전환이 아닙니다.
+
+### 마지막으로 실제 데이터 비교하기
+
+복구 결과 화면의 **복구 명세**를 펼칩니다. **복구 인스턴스:** 뒤에서 `/ fleetops_learning` 앞까지의 긴 식별자만 복사합니다. 코드에서는 이 값을 `candidateId`라고 부릅니다. 복구 컨테이너 이름은 `fleetops-recovery-그값`입니다.
+
+![실제 복구 명세에서 복구 인스턴스 식별자 확인](images/walkthrough/07-manifest.png)
 
 ```bash
-export FLEETOPS_RECOVERY_ID='복구명세의-ID로교체'
-docker exec "fleetops-recovery-$FLEETOPS_RECOVERY_ID" \
-  mysql -uroot --batch fleetops_learning \
-  -e 'SELECT * FROM lesson_orders ORDER BY id;'
-
+# 원본을 다시 조회합니다.
 lab_sql <<'SQL'
 SELECT * FROM lesson_orders ORDER BY id;
 SQL
+
+# 내 복구 명세의 candidateId를 넣습니다.
+export FLEETOPS_LAB_RECOVERY='fleetops-recovery-실제candidateId로교체'
+docker exec "$FLEETOPS_LAB_RECOVERY" mysql -uroot --batch \
+  --default-character-set=utf8mb4 fleetops_learning \
+  -e 'SELECT * FROM lesson_orders ORDER BY id;'
 ```
 
-**성공 기준:** 복구본에는 두 주문이 있고, 원본에는 연필 한 주문만 있습니다. “별도 복구본에 공책 주문을 되살렸으며 원본은 건드리지 않았다”는 뜻입니다. 이번 손 실습은 여기까지이며, 실제 서비스 전환은 하지 않습니다. 승인 PITR 서비스 전환과 이후 보호 재개는 실습 B에서 따로 검증합니다.
+촬영 환경에서 직접 조회한 결과:
 
-### C-7. 보존하면서 마치기
+```text
+원본
+id  item  amount
+1   연필  1000
 
-콘솔을 실행한 터미널에서 `Ctrl+C`를 누릅니다. 다음 명령은 관리실 구성요소를 일시 중지합니다.
+복구본
+id  item  amount
+1   연필  1000
+2   공책  2000
+```
+
+이번 선택 시각은 첫 백업 시각이므로 추가 적용 트랜잭션은 0건입니다. 삭제를 제외한 복구는 확인했지만, 백업 이후의 정상 변경을 여러 건 재생하는 실험까지 한 것은 아닙니다.
+
+**실습 완료 조건은 이 차이입니다.** 삭제된 공책을 복구본에서 찾을 수 있고, 원본에는 여전히 연필만 있습니다. “복구 작업이 성공했다”를 넘어, 원하는 시점의 데이터를 별도로 얻었고 원본은 덮어쓰지 않았다는 것을 확인한 것입니다.
+
+## 지금 본 흐름으로 아키텍처 이해하기
+
+```mermaid
+flowchart LR
+    User[운영자] --> UI[Vue 화면]
+    UI -->|구축·백업·복구 요청| API[Java API]
+    API --> Meta[(Metadata: 대상과 작업 이력)]
+    Worker[Java Worker] -->|대기 작업을 실행 단계로 진행| Meta
+    Agent[Go Agent] <-->|Task 수령·결과 보고| API
+    Agent -->|생성·조회·복원 명령| Docker[호스트의 Docker]
+    Docker --> Original[(원본: 연필)]
+    Docker --> Copy[(복구본: 연필과 공책)]
+    Original -->|Agent가 수집| Files[백업·Binlog]
+    Files -->|Agent가 복원| Copy
+```
+
+운영자는 Mac 브라우저에서 요청합니다. API는 **무엇을 할지 기록**하고, Worker는 **대기 중인 작업을 진행**하며, 호스트 Agent는 **실제 Docker와 MySQL을 조작하고 확인**합니다. Metadata에는 관리 대상과 작업 이력을, 관리 MySQL에는 실제 주문을 저장합니다.
+
+루트 Compose는 API·Worker·Agent 등을 띄웁니다. 이번 실습의 원본과 복구본은 Compose 파일을 추가해서 만든 것이 아니라 **제품 요청을 받은 Agent가 생성**했습니다. 이것이 DB마다 Compose 파일을 새로 작성하지 않도록 구성한 이유입니다.
+
+일반 주문 애플리케이션의 SQL은 FleetOps API를 통과하지 않습니다. 이 실습에서는 컨테이너 안에서 직접 조회했습니다. 클러스터를 구성하면 애플리케이션은 HAProxy 접속점으로 연결합니다.
+
+## HA와 읽기 확장은 어디에서 이어지나요?
+
+이번 화면 실습은 **구축 → 보호 → 삭제 전 복구**를 직접 확인한 것입니다. 자동 장애 전환이나 읽기 확장까지 이 사진으로 검증했다고 주장하지 않습니다.
+
+| 다음으로 볼 기능 | 화면 출발점 | 코드 출발점 | 실제 동작 확인 |
+|---|---|---|---|
+| 상태 관측에 따른 HA | DB 상세 → 이 DB의 클러스터 · 전환 이력 | `ha` 패키지에서 장애 판단과 전환 조건 확인 | 아래 전체 수용 테스트 |
+| 읽기 사본 추가와 부하 대응 | 같은 클러스터의 읽기 확장 정책 | `replication` 패키지에서 읽기 계측과 사본 준비 확인 | 아래 읽기 확장 수용 테스트 |
+| 검증된 PITR 복구본으로 서비스 전환 | 서비스 재개 복구의 검증·승인 화면 | `RecoveryService.approve()`와 전환 요청 경로 | 전체 수용 테스트의 승인 PITR 단계 |
 
 ```bash
-docker compose stop
+./gradlew platformAcceptanceTest --tests com.dbfleetops.failure.platform.PlatformLifecycleAcceptanceTest
+./gradlew platformAcceptanceTest --tests com.dbfleetops.failure.platform.ReadScalingAcceptanceTest
 ```
 
-**동적으로 만든 관리 DB·복구본은 이 명령으로 함께 꺼지지 않습니다.** 다음 실습을 위해 보존할 수 있습니다. 관리형 원본을 정리하려면 먼저 보호 정책을 끄고 진행 중 작업을 확인한 뒤, 해당 DB의 **볼륨 보존 정리**를 사용합니다. 참조나 역할 때문에 차단되면 이유를 확인합니다. 복구본은 별도 자산이며, 복구 화면의 참조 해제는 컨테이너 삭제와 다릅니다.
+보고서는 `build/reports/tests/platformAcceptanceTest/index.html`에서 봅니다. 테스트 이름이나 초록색 결과만 보지 말고, [운영 인수 문서](../scripts/platform/README.md)의 실제 행·성공 응답 보존·읽기 처리 증거도 대조하세요. 이 테스트는 별도 Docker 실험 자원을 만들며, Mac 한 대가 통째로 꺼져도 서비스를 유지한다는 보장은 아닙니다.
 
-`docker compose down -v`나 전체 Docker 정리 명령을 복사해 실행하지 않습니다. 제어부 기록만 지우고 관리 DB를 남기거나 필요한 데이터를 잃을 수 있습니다. 보존·정리와 제어부 복원은 [운영 절차](../scripts/platform/README.md)에 따릅니다. 재개는 `docker compose start`와 콘솔의 `npm ... run dev`입니다.
+PITR 서비스 전환은 검증 후 운영자가 명시적으로 요청합니다. 승인은 10분 동안 유효하고 대상·검증 근거가 바뀌면 무효화됩니다. 쓰기 중지는 최대 30초이며 초과 시 전환을 중단합니다. 이번 실습에서는 이 전환을 요청하지 않았습니다.
 
-## 10. 막혔을 때 어디를 볼까요?
+## 기존 환경에서 막혔을 때
 
-| 보이는 현상 | 먼저 확인할 것 |
-|---|---|
-| `Cannot connect to Docker` | Docker 실행 상태. `docker info`부터 성공해야 함 |
-| 콘솔은 열리는데 API 오류 | `docker compose ps`, `curl http://localhost:8080/actuator/health`, 콘솔 주소가 `localhost:5173`인지 확인 |
-| 구축이 예산 부족으로 차단 | 선택한 호스트의 예산·이미 예약된 자원. 무작정 재시도하지 않음 |
-| 초기 검증 완료인데 현재 상태가 불명 | Agent와 실제 SQL 관측 시각, DB 상세의 이유 확인 |
-| 백업 끝점이 미확정 | 백업 Job, 검증 결과, Binlog 수집 상태. 아직 그 시점으로 복구 가능하다고 간주하지 않음 |
-| 복구 결과가 `STALE` | 원본·백업·규칙 등이 계획 후 바뀌었는지 확인하고 새 계획 작성 |
-| 새 사본이 있어도 읽기가 안 됨 | 적용 상태, 관측 신선도, 라우팅 준비. 컨테이너 존재와 읽기 가능은 다름 |
-| 자동 HA가 `BLOCKED` | 최종 데이터·기존 쓰기 차단 근거 확인. 강제 승격으로 우회하지 않음 |
+촬영 중 실제로 만난 두 문제와 해결 범위입니다.
 
-## 11. 코드를 읽고 싶다면 이 순서로 보세요
+| 증상 | 원인 | 확인·해결 |
+|---|---|---|
+| 구축 요청에 서버 오류 | 오래된 Metadata의 `job_type`·`task_type` ENUM에 새 작업 종류가 없음 | 기존 스키마와 [006 마이그레이션](migrations/006-transition-ha.sql)의 작업 종류 확장을 대조합니다. |
+| 새 구축 Job이 계속 대기 | JVM은 한국 시각으로 예약하고 Worker의 주입된 Clock은 UTC로 비교 | 루트 Compose의 API·Worker `TZ`를 UTC로 통일했습니다. |
 
-| 알고 싶은 것 | 시작할 파일 |
-|---|---|
-| 어떤 프로그램을 함께 켜는가 | [docker-compose.yml](../docker-compose.yml) |
-| 새 DB 버튼은 무엇을 요청하는가 | [InstanceProvisionPanel.vue](../db-fleetops-console/src/components/InstanceProvisionPanel.vue) |
-| DB와 클러스터는 어떻게 연결되는가 | [ClusterService.java](../src/main/java/com/dbfleetops/replication/application/ClusterService.java) |
-| 사본 관측이 읽기·쓰기 경로에 어떻게 반영되는가 | [ReplicationObservationService.java](../src/main/java/com/dbfleetops/replication/application/ReplicationObservationService.java) |
-| 응답이 없어도 명령을 반복하지 않는 이유 | [managed_operation_executor.go](../agent-go/internal/application/managed_operation_executor.go) |
-| 전체 수명에서 무엇을 검사하는가 | [PlatformLifecycleAcceptanceTest.java](../src/failureTest/java/com/dbfleetops/failure/platform/PlatformLifecycleAcceptanceTest.java), [전환 시나리오](../src/failureTest/java/com/dbfleetops/failure/platform/TransitionAcceptanceTest.java) |
-| 성공과 실패를 어떻게 다시 계산하는가 | [run_acceptance.py](../scripts/platform/run_acceptance.py) |
+기존 데이터가 있는 환경에서 마이그레이션 전체를 무작정 다시 실행하면 이미 존재하는 테이블·컬럼과 충돌합니다. [제어부 백업 절차](../scripts/platform/README.md#제어부-백업과-복원)로 보관한 뒤 현재 스키마를 비교하세요. 촬영 환경에서는 아래 읽기 명령으로 확인하고, 누락된 작업 종류 두 컬럼과 Task 상태 확장만 기존 SQL에서 적용했습니다. 기존 DB와 작업 이력은 삭제하지 않았습니다.
 
-지금까지 검증한 것은 단일 Mac·단일 Controller 범위의 실제 운영 흐름입니다. 물리 호스트 전체 장애, 원격 재해 복구, 제어부 다중화, 일반적인 성능 향상까지 입증한 것은 아닙니다. 어떤 일을 했는지보다 **그 일을 한 뒤에도 주문을 읽고 쓰고 다시 복구할 수 있는지**가 이 플랫폼의 완료 기준입니다.
+```bash
+docker compose exec -T metadata-mysql sh -c \
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "SHOW COLUMNS FROM operation_job LIKE '\''job_type'\''; SHOW COLUMNS FROM operation_task LIKE '\''task_type'\''; SHOW COLUMNS FROM operation_task LIKE '\''status'\'';"'
+```
+
+시간 기준을 바꾸기 전에 생성한 대기 작업은 자동으로 고쳐지지 않습니다. 이번 실습에서 생긴 작업 한 건은 시각 보정 후 대상 확인에서 차단됐고, 우회하지 않고 새 요청으로 실습했습니다. 기존 운영 작업은 재요청하기 전에 대상과 실제 실행 여부부터 확인해야 합니다.
+
+Compose 시간 기준의 재발 방지 검사는 다음 명령으로 실행합니다.
+
+```bash
+python3 -m unittest discover -s scripts/platform -v
+```
+
+## 실습 후 남는 것
+
+내 DB 번호, 복구 작업 주소, 원본·복구본 컨테이너 이름을 기록해 두면 화면과 SQL을 다시 비교할 수 있습니다. 더 실습하지 않을 때는 해당 DB의 **정기 백업·Binlog 보호**를 끄고 **보호 정책 저장**을 누릅니다. 이 동작은 기존 백업을 삭제하지 않습니다.
+
+DB 컨테이너를 정리하려면 해당 관리형 DB의 **볼륨 보존 정리**를 사용합니다. 복구 작업이 참조하는 백업은 참조를 해제하기 전까지 삭제할 수 없습니다. `docker compose down -v`나 전체 Docker 삭제로 정리하지 마세요. 제어부 이력만 없어지고 별도로 생성한 DB가 남을 수 있습니다.
+
+촬영용 원본 DB #8과 복구본은 직접 다시 확인할 수 있도록 남겼고, 촬영 후 해당 DB의 정기 보호 정책은 껐습니다. 결과 화면은 로컬 서비스가 실행 중일 때 [여기](http://localhost:5173/jobs/recovery/8?run=8)에서 볼 수 있습니다. 다른 환경에서는 자신의 DB·복구 번호를 사용합니다.

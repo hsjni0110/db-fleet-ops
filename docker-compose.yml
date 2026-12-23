@@ -73,7 +73,8 @@ services:
       MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "always"
       MANAGEMENT_PROMETHEUS_METRICS_EXPORT_ENABLED: "true"
       JAVA_OPTS: ${API_JAVA_OPTS:--Xms256m -Xmx512m}
-      TZ: Asia/Seoul
+      # 작업 예약과 Worker의 UTC 시계 기준을 일치시킨다.
+      TZ: UTC
     ports:
       - "${API_PORT:-8080}:8080"
     depends_on:
@@ -116,7 +117,8 @@ services:
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
       MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "always"
       MANAGEMENT_PROMETHEUS_METRICS_EXPORT_ENABLED: "true"
-      TZ: Asia/Seoul
+      # 작업 예약과 Worker의 UTC 시계 기준을 일치시킨다.
+      TZ: UTC
     ports:
       - "${WORKER_PORT:-8081}:8080"
     depends_on:
