@@ -1,6 +1,7 @@
 import { http } from './http';
 
 export interface Cluster {
+  primaryDatabaseId: number;
   clusterId: string;
   primaryInstanceId: string;
   hostId: string;

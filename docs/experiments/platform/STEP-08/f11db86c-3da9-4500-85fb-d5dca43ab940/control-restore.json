@@ -1,0 +1,36 @@
+{
+  "jobCountBefore" : 21,
+  "recoveryId" : 3,
+  "sameDockerResources" : true,
+  "before" : {
+    "clusterId" : "dee364a1-371d-4def-979b-3549c2f53581",
+    "primaryDatabaseId" : 1,
+    "primaryInstanceId" : "3c380ca0-1d65-493f-a7af-3e1595af72b2",
+    "hostId" : "9b1a2718-4ee9-4ba8-88c7-719838df92a2",
+    "minimumReplicas" : 1,
+    "maximumReplicas" : 4,
+    "targetReplicas" : 3,
+    "topologyVersion" : 9,
+    "writePort" : 28770,
+    "readPort" : 28771,
+    "readUsername" : "ha_reader",
+    "limitation" : "관측이 15초 이상 갱신되지 않거나 Controller 상태 확인이 실패하면 분산 읽기를 차단합니다. 최신 읽기는 Primary 접속점을 사용하세요."
+  },
+  "after" : {
+    "clusterId" : "dee364a1-371d-4def-979b-3549c2f53581",
+    "primaryDatabaseId" : 1,
+    "primaryInstanceId" : "3c380ca0-1d65-493f-a7af-3e1595af72b2",
+    "hostId" : "9b1a2718-4ee9-4ba8-88c7-719838df92a2",
+    "minimumReplicas" : 1,
+    "maximumReplicas" : 4,
+    "targetReplicas" : 3,
+    "topologyVersion" : 9,
+    "writePort" : 28770,
+    "readPort" : 28771,
+    "readUsername" : "ha_reader",
+    "limitation" : "관측이 15초 이상 갱신되지 않거나 Controller 상태 확인이 실패하면 분산 읽기를 차단합니다. 최신 읽기는 Primary 접속점을 사용하세요."
+  },
+  "runId" : "f11db86c-3da9-4500-85fb-d5dca43ab940",
+  "databaseId" : 1,
+  "clusterId" : "dee364a1-371d-4def-979b-3549c2f53581"
+}

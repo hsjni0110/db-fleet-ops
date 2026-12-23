@@ -56,13 +56,13 @@ Prometheus  http://localhost:9090
 Grafana     http://localhost:3000
 ```
 
-전체 종료는 다음 명령을 사용합니다.
+데이터를 보존하는 일시 중지는 다음 명령을 사용합니다. 동적으로 만든 관리 DB는 별도로 유지됩니다.
 
 ```bash
-docker compose down
+docker compose stop
 ```
 
-Volume까지 삭제하면 Metadata DB와 Agent 데이터도 사라지므로 `docker compose down -v`는 초기화가 필요할 때만 사용해야 합니다.
+재개는 `docker compose start`입니다. 관리 자산이 남아 있을 때 `down -v`로 Metadata와 Agent 파일을 지우지 않습니다. [자산 정리·제어부 백업과 복원 절차](../scripts/platform/README.md)를 따릅니다. 실험용 DB는 `docker compose --profile fixture up -d target-mysql`로 선택 기동합니다.
 
 ## 5. 상태 확인
 

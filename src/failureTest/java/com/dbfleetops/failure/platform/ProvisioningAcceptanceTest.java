@@ -21,6 +21,9 @@ import java.util.*;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ProvisioningAcceptanceTest {
     String platformProfile = "worker";
+    String encryptionKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    Path restoredAgentArchive;
+    Path requestTrace;
     Network network;
     org.testcontainers.mysql.MySQLContainer metadata;
     GenericContainer<?> api, agent;
@@ -34,44 +37,8 @@ class ProvisioningAcceptanceTest {
         metadata = new org.testcontainers.mysql.MySQLContainer("mysql:8.0.39");
         metadata.withNetwork(network).withNetworkAliases("metadata");
         metadata.start();
-        api = new GenericContainer<>("eclipse-temurin:21-jre");
-        api.withNetwork(network)
-                .withNetworkAliases("fleetops-api")
-                .withExposedPorts(8080)
-                .withCopyFileToContainer(
-                        MountableFile.forHostPath("build/libs/db-fleetops-0.0.1-SNAPSHOT.jar"),
-                        "/app.jar")
-                .withEnv("SPRING_PROFILES_ACTIVE", platformProfile)
-                .withEnv("DB_FLEETOPS_WORKER_ENABLED", "true")
-                .withEnv("DB_FLEETOPS_BACKUP_POLICY_POLL_MS", "1000")
-                .withEnv(
-                        "DB_FLEETOPS_CREDENTIAL_ENCRYPTION_KEY",
-                        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
-                .withEnv(
-                        "DB_FLEETOPS_DATASOURCE_URL",
-                        "jdbc:mysql://metadata:3306/"
-                                + metadata.getDatabaseName()
-                                + "?allowPublicKeyRetrieval=true&useSSL=false")
-                .withEnv("DB_FLEETOPS_DATASOURCE_DRIVER", "com.mysql.cj.jdbc.Driver")
-                .withEnv("DB_FLEETOPS_HIBERNATE_DIALECT", "org.hibernate.dialect.MySQLDialect")
-                .withEnv("DB_FLEETOPS_DATASOURCE_USERNAME", metadata.getUsername())
-                .withEnv("DB_FLEETOPS_DATASOURCE_PASSWORD", metadata.getPassword())
-                .withEnv("DB_FLEETOPS_WORKER_ACQUISITION_INTERVAL_MS", "300")
-                .withCommand("java", "-jar", "/app.jar")
-                .waitingFor(
-                        Wait.forHttp("/actuator/health")
-                                .forStatusCode(200)
-                                .withStartupTimeout(Duration.ofMinutes(2)));
-        api.start();
-        base = "http://" + api.getHost() + ":" + api.getMappedPort(8080);
-        agent = new GenericContainer<>("fleetops-foundation-agent:step01");
-        agent.withNetwork(network)
-                .withFileSystemBind("/var/run/docker.sock", "/var/run/docker.sock")
-                .withEnv("CONTROL_PLANE_URL", "http://fleetops-api:8080")
-                .withEnv("MANAGED_DOCKER_NETWORK", network.getId())
-                .withEnv("POLL_INTERVAL_SECONDS", "1")
-                .withEnv("HEARTBEAT_INTERVAL_SECONDS", "2");
-        agent.start();
+        startApi();
+        startAgent();
         for (int i = 0; i < 50; i++) {
             var hosts = request("GET", "/api/instance-hosts", null, 200);
             if (hosts.size() > 0) {
@@ -100,6 +67,59 @@ class ProvisioningAcceptanceTest {
                         .asText();
     }
 
+    void startApi() {
+        api = new GenericContainer<>("eclipse-temurin:21-jre");
+        api.withNetwork(network)
+                .withNetworkAliases("fleetops-api")
+                .withExposedPorts(8080)
+                .withCopyFileToContainer(
+                        MountableFile.forHostPath("build/libs/db-fleetops-0.0.1-SNAPSHOT.jar"),
+                        "/app.jar")
+                .withEnv("SPRING_PROFILES_ACTIVE", platformProfile)
+                .withEnv("DB_FLEETOPS_WORKER_ENABLED", "true")
+                .withEnv("DB_FLEETOPS_BACKUP_POLICY_POLL_MS", "1000")
+                .withEnv("DB_FLEETOPS_CREDENTIAL_ENCRYPTION_KEY", encryptionKey)
+                .withEnv(
+                        "DB_FLEETOPS_DATASOURCE_URL",
+                        "jdbc:mysql://metadata:3306/"
+                                + metadata.getDatabaseName()
+                                + "?allowPublicKeyRetrieval=true&useSSL=false")
+                .withEnv("DB_FLEETOPS_DATASOURCE_DRIVER", "com.mysql.cj.jdbc.Driver")
+                .withEnv("DB_FLEETOPS_HIBERNATE_DIALECT", "org.hibernate.dialect.MySQLDialect")
+                .withEnv("DB_FLEETOPS_DATASOURCE_USERNAME", metadata.getUsername())
+                .withEnv("DB_FLEETOPS_DATASOURCE_PASSWORD", metadata.getPassword())
+                .withEnv("DB_FLEETOPS_WORKER_ACQUISITION_INTERVAL_MS", "300")
+                .withCommand("java", "-jar", "/app.jar")
+                .waitingFor(
+                        Wait.forHttp("/actuator/health")
+                                .forStatusCode(200)
+                                .withStartupTimeout(Duration.ofMinutes(2)));
+        api.start();
+        base = "http://" + api.getHost() + ":" + api.getMappedPort(8080);
+    }
+
+    void startAgent() {
+        agent = new GenericContainer<>("fleetops-foundation-agent:step01");
+        agent.withNetwork(network)
+                .withFileSystemBind("/var/run/docker.sock", "/var/run/docker.sock")
+                .withEnv("CONTROL_PLANE_URL", "http://fleetops-api:8080")
+                .withEnv("MANAGED_DOCKER_NETWORK", network.getId())
+                .withEnv("POLL_INTERVAL_SECONDS", "1")
+                .withEnv("HEARTBEAT_INTERVAL_SECONDS", "2");
+        if (restoredAgentArchive != null) {
+            agent.withCopyFileToContainer(
+                            MountableFile.forHostPath(restoredAgentArchive), "/tmp/state.tar")
+                    .withCreateContainerCmdModifier(
+                            command ->
+                                    command.withEntrypoint(
+                                            "sh",
+                                            "-c",
+                                            "tar -xf /tmp/state.tar -C /var/lib && rm"
+                                                + " /tmp/state.tar && exec /app/db-fleet-agent"));
+        }
+        agent.start();
+    }
+
     JsonNode request(String method, String path, Object body, int expected) throws Exception {
         var builder =
                 HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(15));
@@ -112,6 +132,32 @@ class ProvisioningAcceptanceTest {
         var response =
                 HttpClient.newHttpClient()
                         .send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        if (requestTrace != null) {
+            Files.createDirectories(requestTrace.getParent());
+            // 요청 본문에는 자격 증명이 있으므로 경로·상태·식별자만 기록한다.
+            var trace = new LinkedHashMap<String, Object>();
+            trace.put("at", Instant.now().toString());
+            trace.put("method", method);
+            trace.put("path", path);
+            trace.put("status", response.statusCode());
+            if (!response.body().isBlank()) {
+                var value = json.readTree(response.body());
+                for (String field :
+                        List.of(
+                                "id",
+                                "jobId",
+                                "databaseId",
+                                "instanceId",
+                                "candidateId",
+                                "preparationId"))
+                    if (value.hasNonNull(field)) trace.put(field, value.get(field));
+            }
+            Files.writeString(
+                    requestTrace,
+                    json.writeValueAsString(trace) + "\n",
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.APPEND);
+        }
         assertThat(response.statusCode())
                 .as(method + " " + path + ": " + response.body())
                 .isEqualTo(expected);

@@ -137,7 +137,7 @@ onMounted(() => {
 
             <div class="summary-tile">
               <span class="summary-label">대상 데이터베이스</span>
-              <strong>#{{ job.targetDatabaseId }}</strong>
+              <RouterLink v-if="job.targetDatabaseId" :to="`/databases/${job.targetDatabaseId}`">DB #{{ job.targetDatabaseId }} · 관측과 백업</RouterLink>
             </div>
 
             <div class="summary-tile">

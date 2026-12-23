@@ -6,6 +6,7 @@ import com.dbfleetops.database.domain.DatabaseCredential;
 import com.dbfleetops.replication.domain.ReplicaDeployment;
 import com.dbfleetops.replication.domain.ReplicaReadPolicy;
 import com.dbfleetops.topology.domain.DatabaseCluster;
+import com.dbfleetops.topology.domain.DatabaseInstance;
 import com.dbfleetops.topology.domain.ManagedHost;
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -56,7 +57,7 @@ public class ReplicationObservationService {
             String sourceInstanceId,
             String proxyRuntimeId,
             String mode,
-            boolean primaryReady) {}
+            Boolean primaryReady) {}
 
     public List<Target> targets(Long agentId, String token) {
         authenticate(agentId, token);
@@ -148,9 +149,22 @@ public class ReplicationObservationService {
                 cluster.getPrimaryInstanceId(),
                 cluster.getProxyRuntimeId(),
                 mode,
-                replica.getSourceUuid().equals(observation.path("primaryUuid").asText())
-                        && observation.path("primaryWritable").asBoolean()
-                        && at.isAfter(Instant.now().minusSeconds(15)));
+                primaryReadiness(cluster, replica, observation, at));
+    }
+
+    private Boolean primaryReadiness(
+            DatabaseCluster cluster, ReplicaDeployment replica, JsonNode observation, Instant at) {
+        var primary = em.find(DatabaseInstance.class, cluster.getPrimaryInstanceId());
+        if (primary == null) {
+            return false;
+        }
+        // 이전 출처 사본의 관측은 자신의 읽기만 차단하고 새 Primary 경로를 바꾸지 않는다.
+        if (!Objects.equals(replica.getSourceUuid(), primary.getServerUuid())) {
+            return null;
+        }
+        return primary.getServerUuid().equals(observation.path("primaryUuid").asText())
+                && observation.path("primaryWritable").asBoolean()
+                && at.isAfter(Instant.now().minusSeconds(15));
     }
 
     public void routing(

@@ -37,6 +37,7 @@ public class ClusterService {
 
     public record View(
             String clusterId,
+            Long primaryDatabaseId,
             String primaryInstanceId,
             String hostId,
             int minimumReplicas,
@@ -138,6 +139,7 @@ public class ClusterService {
         var read = em.find(ProvisioningCredential.class, cluster.getReadCredentialRef());
         return new View(
                 cluster.getId(),
+                cluster.getPrimaryDatabaseId(),
                 cluster.getPrimaryInstanceId(),
                 cluster.getHostId(),
                 cluster.getMinimumReplicas(),
@@ -148,7 +150,7 @@ public class ClusterService {
                 cluster.getReadPort(),
                 read.getUsername(),
                 "관측이 15초 이상 갱신되지 않거나 Controller 상태 확인이 실패하면 분산 읽기를 차단합니다. 최신 읽기는 Primary 접속점을"
-                    + " 사용하세요.");
+                        + " 사용하세요.");
     }
 
     static void requireUuid(String id) {

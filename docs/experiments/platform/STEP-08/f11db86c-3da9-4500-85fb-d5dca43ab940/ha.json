@@ -1,0 +1,13 @@
+{
+  "mode" : "HA",
+  "cutoff" : "2026-12-23T05:41:21.768518Z",
+  "before" : [ [ 1, 700 ], [ 30, 300 ] ],
+  "sourceUuid" : "1af8074f-fe93-11f1-b766-464a3359c8b2",
+  "acknowledged" : [ [ 1, 700 ], [ 30, 300 ] ],
+  "after" : [ [ 1, 700 ], [ 2, 900 ], [ 30, 300 ] ],
+  "targetUuid" : "2ce6c66c-fe93-11f1-a90a-fec42d7fe414",
+  "quiesced" : true,
+  "runId" : "f11db86c-3da9-4500-85fb-d5dca43ab940",
+  "databaseId" : 1,
+  "clusterId" : "dee364a1-371d-4def-979b-3549c2f53581"
+}

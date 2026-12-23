@@ -211,3 +211,28 @@ func TestInterruptedTransitionIsInspectedWithoutDispatch(t *testing.T) {
 		t.Fatal("미확정 전환 명령 재실행")
 	}
 }
+
+// 비밀번호와 DB 이름이 같아도 실제 파일 경로가 바뀌면 후속 복원이 불가능하다.
+func TestResultRedactionPreservesBackupArtifactReference(t *testing.T) {
+	payload := map[string]any{
+		"backupFile":   "/var/lib/db-fleet-agent/backups/test-123.sql",
+		"schema":       "test",
+		"backupSource": map[string]any{"file": "/var/lib/db-fleet-agent/backups/test-123.sql"},
+		"message":      "failed for password test",
+		"nested":       map[string]any{"password": "test", "detail": "test"},
+	}
+	result := redactResult(payload, "test").(map[string]any)
+	if result["backupFile"] != "/var/lib/db-fleet-agent/backups/test-123.sql" {
+		t.Fatal("후속 복원에 필요한 파일 식별자가 훼손됨")
+	}
+	if result["schema"] != "test" || result["backupSource"].(map[string]any)["file"] != "/var/lib/db-fleet-agent/backups/test-123.sql" {
+		t.Fatal("복구 계획의 스키마·파일 식별자가 훼손됨")
+	}
+	if result["message"] != "failed for password [REDACTED]" {
+		t.Fatal("오류 문구의 비밀번호가 제거되지 않음")
+	}
+	nested := result["nested"].(map[string]any)
+	if nested["password"] != "[REDACTED]" || nested["detail"] != "[REDACTED]" {
+		t.Fatal("중첩 비밀값이 제거되지 않음")
+	}
+}

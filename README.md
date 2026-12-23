@@ -84,11 +84,11 @@ npm --prefix db-fleetops-console run dev
 | API, Worker | http://localhost:8080, http://localhost:8081 |
 | Prometheus, Grafana | http://localhost:9090, http://localhost:3000 |
 
-종료 명령은 `docker compose down`입니다. `-v`를 추가하면 작업 기록 DB와 Agent 데이터 볼륨까지 삭제됩니다.
+데이터를 보존한 일시 중지는 `docker compose stop`, 재개는 `docker compose start`입니다. 동적으로 생성한 관리 DB는 별도로 유지됩니다. 관리 자산이 남아 있을 때 `down -v`로 제어부 기록을 지우지 않습니다. [전체 수명 확인·제어부 백업과 복원](scripts/platform/README.md)
 
 ### 보험 업무 규칙 실습
 
-초기화된 테스트 DB `insurance_sandbox`에는 합성 고객, 계약, 청구 데이터가 있습니다. 운영 콘솔에서 `target-mysql:3306`의 `insurance_sandbox`를 등록하고, Agent와 `Insurance Sandbox V1` 프로필을 연결하면 복원본에 업무 규칙 7개를 실행합니다. 예를 들어 계약이 없는 청구를 찾아낼 수 있습니다. [시드 데이터와 오류 재현 절차](docs/db-fleet-ops_finance_insurance_roadmap.md)
+`docker compose --profile fixture up -d target-mysql`로 선택 기동하는 테스트 DB `insurance_sandbox`에는 합성 고객, 계약, 청구 데이터가 있습니다. 운영 콘솔에서 `target-mysql:3306`의 `insurance_sandbox`를 등록하고, Agent와 `Insurance Sandbox V1` 프로필을 연결하면 복원본에 업무 규칙 7개를 실행합니다. 예를 들어 계약이 없는 청구를 찾아낼 수 있습니다. [시드 데이터와 오류 재현 절차](docs/db-fleet-ops_finance_insurance_roadmap.md)
 
 ```bash
 ./scripts/insurance-sandbox.sh verify

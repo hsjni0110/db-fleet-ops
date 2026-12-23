@@ -67,13 +67,14 @@ class ClusterApiTest {
                                     instance.databaseId())
                             .activate();
                 });
-        clusters.create(
-                new com.dbfleetops.replication.application.ClusterService.Create(
-                        java.util.UUID.randomUUID().toString(),
-                        id,
-                        provisioning.credential("orders_reader", "read-test-password"),
-                        1,
-                        4));
+        var cluster =
+                clusters.create(
+                        new com.dbfleetops.replication.application.ClusterService.Create(
+                                java.util.UUID.randomUUID().toString(),
+                                id,
+                                provisioning.credential("orders_reader", "read-test-password"),
+                                1,
+                                4));
         api.perform(
                         post("/api/instances/" + id + "/retire")
                                 .contentType("application/json")
@@ -82,6 +83,20 @@ class ClusterApiTest {
                                                 + java.util.UUID.randomUUID()
                                                 + "\",\"retainVolume\":true,\"expectedState\":\"AVAILABLE\"}"))
                 .andExpect(status().isConflict());
+        transaction.executeWithoutResult(
+                tx ->
+                        em.find(
+                                        com.dbfleetops.topology.domain.DatabaseCluster.class,
+                                        cluster.clusterId())
+                                .promote("replacement-instance"));
+        api.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                                "/api/clusters/" + cluster.clusterId()))
+                .andExpect(status().isOk())
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$.primaryDatabaseId")
+                                .value(instance.databaseId()));
     }
 
     @Test

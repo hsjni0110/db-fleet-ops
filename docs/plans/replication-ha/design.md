@@ -1,6 +1,6 @@
 # FleetOps DB 운영지원 플랫폼 설계 계약
 
-**상태:** Step 00~06 완료 · Step 07~08 구현 전
+**상태:** Step 00~08 완료 · [전체 수명 수용 결과](08-result.md)
 **근거:** [전체 계획](../../11-Replication-HA-DR-확장-계획.md), [ADR-0012](../../adr/0012-host-agent-docker-platform.md), [ADR-0013](../../adr/0013-platform-operation-contracts.md)
 
 ## 1. 목적·범위·전역 제약

@@ -193,6 +193,7 @@ class ReadScalingAcceptanceTest {
                     if (wait > 0) TimeUnit.NANOSECONDS.sleep(wait);
                     if (!slots.tryAcquire()) {
                         errors.incrementAndGet();
+                        firstError.compareAndSet(null, "부하 생성기 대기열 포화");
                         continue;
                     }
                     tasks.add(
@@ -267,8 +268,8 @@ class ReadScalingAcceptanceTest {
 
     @Test
     void realReadMetricsCreateReplicaAndRouteOnlyAfterReady() throws Exception {
-        // 호스트 최대 속도 대신 재현 가능한 일정 도착률에서 운영 예산을 검증한다.
-        offeredRate = 400;
+        // 먼저 4개 연결의 실제 처리량을 측정하고 그보다 낮은 일정 도착률로 비교한다.
+        offeredRate = 0;
         measure(5);
         double slowest = Double.MAX_VALUE;
         double worstLatency = 0;
@@ -285,7 +286,8 @@ class ReadScalingAcceptanceTest {
                     Math.min(slowest, ((Number) sample.get("completed")).doubleValue() / duration);
             worstLatency = Math.max(worstLatency, ((Number) sample.get("p95Millis")).doubleValue());
         }
-        capacity = Math.min(200, slowest * .7);
+        // 순간적인 호스트 경쟁에도 대기열이 포화되지 않도록 측정 처리량에 여유를 둔다.
+        capacity = Math.min(200, slowest * .5);
         targetLatency = worstLatency * 1.5;
         offeredRate = capacity / .7;
         // 같은 도착률의 고정 사본 대조군을 먼저 측정한다.

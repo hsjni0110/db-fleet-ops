@@ -173,6 +173,7 @@ onUnmounted(() => {
       <RouterLink v-if="verificationOnly && run" :to="{ path: `/jobs/recovery/${db}`, query: { run: run.id } }">복구 작업</RouterLink>
       <RouterLink v-else-if="run && !running" :to="`/verifications/recovery/${db}/${run.id}`">복구 검증</RouterLink>
     </div>
+    <nav aria-label="복구 출처"><RouterLink :to="`/databases/${db}`">DB #{{ db }} · 원본과 백업 출처</RouterLink></nav>
     <header><h2>{{name}} {{ verificationOnly ? '복구 검증' : '복구' }}</h2></header>
     <el-steps v-if="!verificationOnly" :active="step" finish-status="success" simple aria-label="복구 단계">
       <el-step title="1. 복구 계획"/><el-step title="2. 복구 실행"/><el-step title="3. 검증 결과"/>

@@ -1,0 +1,7 @@
+{
+  "status": "PASS",
+  "missingOrChanged": 0,
+  "unexpectedPitrRows": 0,
+  "duplicateEffects": 0,
+  "mode": "HA"
+}

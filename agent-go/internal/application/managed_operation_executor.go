@@ -256,21 +256,41 @@ func writeCommand(path string, record commandRecord) error {
 	return nil
 }
 
+// 구조화된 식별자는 실행 계약이므로 값의 부분 문자열로 수정하지 않는다.
+// 비밀 필드는 제거하고, 사용자에게 표시하는 진단 문구에서만 비밀번호를 가린다.
 func redactResult(value any, secret string) any {
+	switch v := value.(type) {
+	case []any:
+		for i, item := range v {
+			v[i] = redactResult(item, secret)
+		}
+	case map[string]any:
+		for key, item := range v {
+			switch strings.ToLower(key) {
+			case "password", "servicepassword", "token", "secret":
+				v[key] = "[REDACTED]"
+			case "message", "errormessage", "cleanuperrormessage", "error", "reason", "detail":
+				v[key] = redactDiagnostic(item, secret)
+			default:
+				v[key] = redactResult(item, secret)
+			}
+		}
+	}
+	return value
+}
+
+func redactDiagnostic(value any, secret string) any {
 	switch v := value.(type) {
 	case string:
 		return strings.ReplaceAll(v, secret, "[REDACTED]")
 	case []any:
 		for i, item := range v {
-			v[i] = redactResult(item, secret)
+			v[i] = redactDiagnostic(item, secret)
 		}
-		return v
 	case map[string]any:
 		for key, item := range v {
-			v[key] = redactResult(item, secret)
+			v[key] = redactDiagnostic(item, secret)
 		}
-		return v
-	default:
-		return value
 	}
+	return value
 }

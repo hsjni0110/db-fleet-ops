@@ -322,6 +322,10 @@ onMounted(() => {
 
 <template>
   <section class="page-stack">
+    <nav class="card-header" aria-label="관련 운영 화면">
+      <RouterLink :to="{ path: '/clusters', query: { databaseId } }">이 DB의 클러스터 · 전환 이력</RouterLink>
+      <RouterLink :to="`/jobs/recovery/${databaseId}`">격리 복구와 검증</RouterLink>
+    </nav>
     <InstanceProvisionPanel :database-id="databaseId" />
     <DataProtectionPanel :database-id="databaseId" />
     <el-card shadow="never">

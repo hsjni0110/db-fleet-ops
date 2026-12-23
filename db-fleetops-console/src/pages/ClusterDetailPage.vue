@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { ElMessageBox } from 'element-plus';
 import { getApiErrorMessage } from '../api';
 import { listManagedInstances, storeServiceCredential } from '../api/instanceApi';
@@ -10,7 +11,8 @@ import type { Cluster, CreateCluster, Replica, HAStatus, HATiming, ReadScaling, 
 const clusters = ref<Cluster[]>([]);
 const instances = ref<ManagedInstance[]>([]);
 const replicas = ref<Replica[]>([]);
-const selectedId = ref('');
+const route = useRoute();
+const selectedId = ref(typeof route.query.clusterId === 'string' ? route.query.clusterId : '');
 const ha = ref<HAStatus | null>(null);
 const scaling = ref<ReadScaling | null>(null);
 const editingScaling = ref(false);
@@ -69,7 +71,11 @@ async function refresh() {
   refreshing = true;
   try {
     clusters.value = await listClusters();
-    if (!selectedId.value) selectedId.value = clusters.value[0]?.clusterId ?? '';
+    if (!selectedId.value) {
+      selectedId.value = route.query.databaseId
+        ? clusters.value.find(item => item.primaryDatabaseId === Number(route.query.databaseId))?.clusterId ?? ''
+        : clusters.value[0]?.clusterId ?? '';
+    }
     const id = selectedId.value;
     const [rows, status, scale] = id ? await Promise.all([listReplicas(id), getHAStatus(id), getReadScaling(id)]) : [[], null, null];
     if (selectedId.value === id) {
@@ -248,6 +254,10 @@ const labels: Record<string, string> = { CREATING: '생성·seed 검증 중', CA
       <el-option v-for="item in clusters" :key="item.clusterId" :label="item.clusterId" :value="item.clusterId" />
     </el-select>
     <template v-if="cluster">
+      <nav class="cluster-actions" aria-label="관련 자산과 복구">
+        <router-link :to="`/databases/${cluster.primaryDatabaseId}`">DB #{{ cluster.primaryDatabaseId }} · 관측과 백업</router-link>
+        <router-link :to="`/jobs/recovery/${cluster.primaryDatabaseId}`">격리 복구와 검증</router-link>
+      </nav>
       <el-card v-if="scaling">
         <template #header><div class="cluster-actions"><strong>읽기 자동 확장 · {{ scaling.enabled ? '활성' : '비활성' }}</strong><el-button :disabled="busy" @click="editScaling">정책 설정</el-button></div></template>
         <p>목표 {{ scaling.target }} · 읽기 가능 {{ scaling.ready }} · 생성·운영 중 {{ scaling.allocated }} / 최대 {{ cluster.maximumReplicas }}</p>

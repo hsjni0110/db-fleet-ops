@@ -1,0 +1,505 @@
+[ {
+  "configuredArrivalRate" : 0.0,
+  "completedRps" : 1720.4513957632153,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:34:23.419632Z",
+    "end" : "2026-12-23T05:34:28.471022Z",
+    "inFlight" : 0,
+    "offered" : 8690,
+    "completed" : 8690,
+    "errors" : 0,
+    "p95Millis" : 1.932
+  }
+}, {
+  "configuredArrivalRate" : 0.0,
+  "completedRps" : 1692.9614077184563,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:34:28.479804Z",
+    "end" : "2026-12-23T05:34:38.482317Z",
+    "inFlight" : 0,
+    "offered" : 16933,
+    "completed" : 16933,
+    "errors" : 0,
+    "p95Millis" : 2.025875
+  }
+}, {
+  "configuredArrivalRate" : 0.0,
+  "completedRps" : 1697.5302469753026,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:34:38.498477Z",
+    "end" : "2026-12-23T05:34:48.499760Z",
+    "inFlight" : 0,
+    "offered" : 16977,
+    "completed" : 16977,
+    "errors" : 0,
+    "p95Millis" : 2.1005
+  }
+}, {
+  "configuredArrivalRate" : 0.0,
+  "completedRps" : 1715.807286482182,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:34:48.524505Z",
+    "end" : "2026-12-23T05:34:58.571086Z",
+    "inFlight" : 0,
+    "offered" : 17237,
+    "completed" : 17237,
+    "errors" : 0,
+    "p95Millis" : 1.930333
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 285.75715143028606,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:34:58.586704Z",
+    "end" : "2026-12-23T05:35:08.585584Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.543167
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 285.47162270183856,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:35:08.585584Z",
+    "end" : "2026-12-23T05:35:18.594192Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.593
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 285.1581994210999,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:35:18.594192Z",
+    "end" : "2026-12-23T05:35:28.613729Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.562834
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 285.7285728572857,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:35:28.690166Z",
+    "end" : "2026-12-23T05:35:38.689387Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.545875
+  }
+}, {
+  "enabled" : true,
+  "policyVersion" : 1,
+  "reporterId" : "acceptance-app",
+  "capacityPerReplica" : 200.0,
+  "targetP95Millis" : 3.1507499999999995,
+  "outSeconds" : 60,
+  "inSeconds" : 600,
+  "cooldownSeconds" : 300,
+  "reason" : "읽기 수요의 지속 여부를 관측하고 있습니다.",
+  "pendingJobId" : null,
+  "expansionPaused" : false,
+  "target" : 1,
+  "ready" : 1,
+  "allocated" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:35:28.690Z",
+    "end" : "2026-12-23T05:35:38.689Z",
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.545875,
+    "inFlight" : 0
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 283.4044241642694,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:35:38.689387Z",
+    "end" : "2026-12-23T05:35:48.770697Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.57925
+  }
+}, {
+  "enabled" : true,
+  "policyVersion" : 1,
+  "reporterId" : "acceptance-app",
+  "capacityPerReplica" : 200.0,
+  "targetP95Millis" : 3.1507499999999995,
+  "outSeconds" : 60,
+  "inSeconds" : 600,
+  "cooldownSeconds" : 300,
+  "reason" : "읽기 수요의 지속 여부를 관측하고 있습니다.",
+  "pendingJobId" : null,
+  "expansionPaused" : false,
+  "target" : 1,
+  "ready" : 1,
+  "allocated" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:35:38.689Z",
+    "end" : "2026-12-23T05:35:48.770Z",
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.57925,
+    "inFlight" : 0
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 283.7140019860973,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:35:48.770697Z",
+    "end" : "2026-12-23T05:35:58.841025Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.55375
+  }
+}, {
+  "enabled" : true,
+  "policyVersion" : 1,
+  "reporterId" : "acceptance-app",
+  "capacityPerReplica" : 200.0,
+  "targetP95Millis" : 3.1507499999999995,
+  "outSeconds" : 60,
+  "inSeconds" : 600,
+  "cooldownSeconds" : 300,
+  "reason" : "읽기 수요의 지속 여부를 관측하고 있습니다.",
+  "pendingJobId" : null,
+  "expansionPaused" : false,
+  "target" : 1,
+  "ready" : 1,
+  "allocated" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:35:48.770Z",
+    "end" : "2026-12-23T05:35:58.841Z",
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.55375,
+    "inFlight" : 0
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 284.3634915895292,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:35:58.841025Z",
+    "end" : "2026-12-23T05:36:08.888451Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.478208
+  }
+}, {
+  "enabled" : true,
+  "policyVersion" : 1,
+  "reporterId" : "acceptance-app",
+  "capacityPerReplica" : 200.0,
+  "targetP95Millis" : 3.1507499999999995,
+  "outSeconds" : 60,
+  "inSeconds" : 600,
+  "cooldownSeconds" : 300,
+  "reason" : "읽기 수요의 지속 여부를 관측하고 있습니다.",
+  "pendingJobId" : null,
+  "expansionPaused" : false,
+  "target" : 1,
+  "ready" : 1,
+  "allocated" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:35:58.841Z",
+    "end" : "2026-12-23T05:36:08.888Z",
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.478208,
+    "inFlight" : 0
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 284.6184498904164,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:36:08.888451Z",
+    "end" : "2026-12-23T05:36:18.927325Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.58875
+  }
+}, {
+  "enabled" : true,
+  "policyVersion" : 1,
+  "reporterId" : "acceptance-app",
+  "capacityPerReplica" : 200.0,
+  "targetP95Millis" : 3.1507499999999995,
+  "outSeconds" : 60,
+  "inSeconds" : 600,
+  "cooldownSeconds" : 300,
+  "reason" : "읽기 수요의 지속 여부를 관측하고 있습니다.",
+  "pendingJobId" : null,
+  "expansionPaused" : false,
+  "target" : 1,
+  "ready" : 1,
+  "allocated" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:36:08.888Z",
+    "end" : "2026-12-23T05:36:18.927Z",
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.58875,
+    "inFlight" : 0
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 284.306896208578,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:36:18.927325Z",
+    "end" : "2026-12-23T05:36:28.977213Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.480791
+  }
+}, {
+  "enabled" : true,
+  "policyVersion" : 1,
+  "reporterId" : "acceptance-app",
+  "capacityPerReplica" : 200.0,
+  "targetP95Millis" : 3.1507499999999995,
+  "outSeconds" : 60,
+  "inSeconds" : 600,
+  "cooldownSeconds" : 300,
+  "reason" : "Replica OUT 작업 진행 중 · 추가 변경 보류",
+  "pendingJobId" : 3,
+  "expansionPaused" : false,
+  "target" : 2,
+  "ready" : 1,
+  "allocated" : 2,
+  "sample" : {
+    "start" : "2026-12-23T05:36:18.927Z",
+    "end" : "2026-12-23T05:36:28.977Z",
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.480791,
+    "inFlight" : 0
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 283.629504616301,
+  "ready" : 1,
+  "sample" : {
+    "start" : "2026-12-23T05:36:28.977213Z",
+    "end" : "2026-12-23T05:36:39.050404Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 2.716875
+  }
+}, {
+  "enabled" : true,
+  "policyVersion" : 1,
+  "reporterId" : "acceptance-app",
+  "capacityPerReplica" : 200.0,
+  "targetP95Millis" : 3.1507499999999995,
+  "outSeconds" : 60,
+  "inSeconds" : 600,
+  "cooldownSeconds" : 300,
+  "reason" : "생성 Job 완료 · 실제 읽기 적격성 확인 대기",
+  "pendingJobId" : 3,
+  "expansionPaused" : false,
+  "target" : 2,
+  "ready" : 1,
+  "allocated" : 2,
+  "sample" : {
+    "start" : "2026-12-23T05:36:28.977Z",
+    "end" : "2026-12-23T05:36:39.050Z",
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 2.716875,
+    "inFlight" : 0
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 283.46066077983926,
+  "ready" : 2,
+  "sample" : {
+    "start" : "2026-12-23T05:36:39.050404Z",
+    "end" : "2026-12-23T05:36:49.130257Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.486125
+  }
+}, {
+  "enabled" : true,
+  "policyVersion" : 1,
+  "reporterId" : "acceptance-app",
+  "capacityPerReplica" : 200.0,
+  "targetP95Millis" : 3.1507499999999995,
+  "outSeconds" : 60,
+  "inSeconds" : 600,
+  "cooldownSeconds" : 300,
+  "reason" : "변경 성공 · 안정화 관측 중",
+  "pendingJobId" : null,
+  "expansionPaused" : false,
+  "target" : 2,
+  "ready" : 2,
+  "allocated" : 2,
+  "sample" : {
+    "start" : "2026-12-23T05:36:39.050Z",
+    "end" : "2026-12-23T05:36:49.130Z",
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.486125,
+    "inFlight" : 0
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 284.2503233509104,
+  "ready" : 2,
+  "sample" : {
+    "start" : "2026-12-23T05:36:49.130257Z",
+    "end" : "2026-12-23T05:36:59.182223Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.474333
+  }
+}, {
+  "enabled" : true,
+  "policyVersion" : 1,
+  "reporterId" : "acceptance-app",
+  "capacityPerReplica" : 200.0,
+  "targetP95Millis" : 3.1507499999999995,
+  "outSeconds" : 60,
+  "inSeconds" : 600,
+  "cooldownSeconds" : 300,
+  "reason" : "변경 성공 · 안정화 관측 중",
+  "pendingJobId" : null,
+  "expansionPaused" : false,
+  "target" : 2,
+  "ready" : 2,
+  "allocated" : 2,
+  "sample" : {
+    "start" : "2026-12-23T05:36:49.130Z",
+    "end" : "2026-12-23T05:36:59.182Z",
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.474333,
+    "inFlight" : 0
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 284.87386578921127,
+  "ready" : 2,
+  "sample" : {
+    "start" : "2026-12-23T05:36:59.182223Z",
+    "end" : "2026-12-23T05:37:09.212097Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.388375
+  }
+}, {
+  "enabled" : true,
+  "policyVersion" : 1,
+  "reporterId" : "acceptance-app",
+  "capacityPerReplica" : 200.0,
+  "targetP95Millis" : 3.1507499999999995,
+  "outSeconds" : 60,
+  "inSeconds" : 600,
+  "cooldownSeconds" : 300,
+  "reason" : "변경 성공 · 안정화 관측 중",
+  "pendingJobId" : null,
+  "expansionPaused" : false,
+  "target" : 2,
+  "ready" : 2,
+  "allocated" : 2,
+  "sample" : {
+    "start" : "2026-12-23T05:36:59.182Z",
+    "end" : "2026-12-23T05:37:09.212Z",
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.388375,
+    "inFlight" : 0
+  }
+}, {
+  "configuredArrivalRate" : 285.7142857142857,
+  "completedRps" : 284.9875311720698,
+  "ready" : 2,
+  "sample" : {
+    "start" : "2026-12-23T05:37:09.212097Z",
+    "end" : "2026-12-23T05:37:19.237330Z",
+    "inFlight" : 0,
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.433
+  }
+}, {
+  "enabled" : true,
+  "policyVersion" : 1,
+  "reporterId" : "acceptance-app",
+  "capacityPerReplica" : 200.0,
+  "targetP95Millis" : 3.1507499999999995,
+  "outSeconds" : 60,
+  "inSeconds" : 600,
+  "cooldownSeconds" : 300,
+  "reason" : "변경 성공 · 안정화 관측 중",
+  "pendingJobId" : null,
+  "expansionPaused" : false,
+  "target" : 2,
+  "ready" : 2,
+  "allocated" : 2,
+  "sample" : {
+    "start" : "2026-12-23T05:37:09.212Z",
+    "end" : "2026-12-23T05:37:19.237Z",
+    "offered" : 2857,
+    "completed" : 2857,
+    "errors" : 0,
+    "p95Millis" : 3.433,
+    "inFlight" : 0
+  }
+}, {
+  "targetP95Millis" : 3.1507499999999995,
+  "capacityPerReplica" : 200.0,
+  "newReplicaServedReads" : true,
+  "limitation" : "동일 Mac·4개 연결·10초 연결 수명·고정 도착률의 탐색 측정",
+  "baselineRepetitions" : 3
+} ]

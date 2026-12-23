@@ -1,0 +1,86 @@
+{
+  "before" : [ [ 1, 700 ], [ 2, 900 ], [ 3, 500 ], [ 4, 400 ], [ 30, 300 ], [ 90, 0 ], [ 91, 100 ] ],
+  "recovery" : {
+    "id" : 2,
+    "version" : 4,
+    "databaseId" : 1,
+    "agentId" : 1,
+    "jobId" : 20,
+    "artifactsReleased" : false,
+    "purpose" : "INSPECT",
+    "status" : "PASSED",
+    "candidateId" : "21da3749-bd8d-41af-a688-19ef7d108640",
+    "candidateVersion" : "89e81a2c5f756003cede80ae37f24cf195016639f74231b2173e596bfe6bf670",
+    "createdAt" : "2026-12-23T05:45:20.345870Z",
+    "approvedAt" : null,
+    "approvalExpiresAt" : null,
+    "approvalClusterId" : null,
+    "approvalTopologyVersion" : 0,
+    "approvalCandidateId" : null,
+    "approvalCandidateVersion" : null,
+    "summary" : "필수 검증 통과. 계획 기대값 일치",
+    "planJson" : "{\"archiveId\":\"archive-194337649606407389\",\"backup\":{\"jobId\":17,\"label\":\"백업 #17\",\"verification\":\"백업 검증 통과\"},\"backupSource\":{\"artifactId\":22,\"checksum\":\"70f6aa377d34b4cd26fa73e12512cda46f103f3ebec443daafe3dc98195b6c06\",\"createdAt\":\"2026-12-23T05:44:30Z\",\"file\":\"/var/lib/db-fleet-agent/backups/orders-81041313.sql\",\"jobId\":17,\"position\":{\"file\":\"mysql-bin.000003\",\"position\":4915},\"rules\":[{\"code\":\"custom:2b866c1a-ed59-4bb7-b493-f5e5fac76913\",\"name\":\"음수 결제 금지\",\"query\":\"SELECT COUNT(*) FROM ha_commits WHERE amount < 0\",\"timeoutMillis\":5000}],\"serverVersion\":\"8.4.13\",\"sourceServerUuid\":\"d413dd7f-fe93-11f1-a5cc-8948cb245026\",\"tables\":{\"fleetops_ha_probe\":3,\"ha_commits\":6},\"taskId\":22},\"blockers\":[],\"continuity\":true,\"excludedTransactions\":[],\"expectations\":{\"rows:fleetops_ha_probe\":\"3\",\"rows:ha_commits\":\"7\",\"rule:custom:2b866c1a-ed59-4bb7-b493-f5e5fac76913\":\"0\",\"technical\":\"통과\"},\"incidentAt\":\"2026-12-23T05:45:09.624925Z\",\"logFile\":\"mysql-bin.000003\",\"purpose\":\"INSPECT\",\"rangeFrom\":\"2026-12-23T05:44:30Z\",\"rangeTo\":\"2026-12-23T05:45:18.654777Z\",\"ranges\":[{\"end\":5205,\"file\":\"mysql-bin.000003\",\"start\":4915}],\"requestId\":\"\",\"schema\":\"orders\",\"serverUuid\":\"d413dd7f-fe93-11f1-a5cc-8948cb245026\",\"sourceBoundary\":{\"file\":\"mysql-bin.000003\",\"position\":5495},\"supportedPurposes\":[\"INSPECT\",\"RESUME_SERVICE\"],\"transactions\":[{\"at\":\"2026-12-23T05:45:09.624925Z\",\"changes\":1,\"end\":5205,\"id\":\"mysql-bin.000003:4915\",\"kind\":\"INCLUDED\",\"requestId\":\"mysql-bin.000003:4915\",\"start\":4915,\"tables\":\"ha_commits\"},{\"at\":\"2026-12-23T05:45:18.654777Z\",\"changes\":1,\"end\":5495,\"id\":\"mysql-bin.000003:5205\",\"kind\":\"EXCLUDED\",\"requestId\":\"mysql-bin.000003:5205\",\"start\":5205,\"tables\":\"ha_commits\"}]}",
+    "expectations" : {
+      "rows:fleetops_ha_probe" : "3",
+      "rows:ha_commits" : "7",
+      "technical" : "통과",
+      "rule:custom:2b866c1a-ed59-4bb7-b493-f5e5fac76913" : "0"
+    },
+    "results" : [ {
+      "checkKey" : "rows:fleetops_ha_probe",
+      "label" : "fleetops_ha_probe 행 수",
+      "expectedValue" : "3",
+      "actualValue" : "3",
+      "status" : "PASSED",
+      "message" : "일치"
+    }, {
+      "checkKey" : "rows:ha_commits",
+      "label" : "ha_commits 행 수",
+      "expectedValue" : "7",
+      "actualValue" : "7",
+      "status" : "PASSED",
+      "message" : "일치"
+    }, {
+      "checkKey" : "technical",
+      "label" : "테이블 무결성",
+      "expectedValue" : "통과",
+      "actualValue" : "통과",
+      "status" : "PASSED",
+      "message" : "일치"
+    }, {
+      "checkKey" : "rule:custom:2b866c1a-ed59-4bb7-b493-f5e5fac76913",
+      "label" : "음수 결제 금지",
+      "expectedValue" : "0",
+      "actualValue" : "0",
+      "status" : "PASSED",
+      "message" : "일치"
+    } ]
+  },
+  "after" : [ [ 1, 700 ], [ 2, 900 ], [ 3, 500 ], [ 4, 400 ], [ 30, 300 ], [ 90, 0 ], [ 91, 100 ] ],
+  "artifact" : {
+    "id" : 22,
+    "databaseId" : 1,
+    "sourceInstanceId" : "3c380ca0-1d65-493f-a7af-3e1595af72b2",
+    "sourceUuid" : "d413dd7f-fe93-11f1-a5cc-8948cb245026",
+    "hostId" : "9b1a2718-4ee9-4ba8-88c7-719838df92a2",
+    "scope" : "SCHEMA",
+    "version" : "8.4.13",
+    "state" : "AVAILABLE",
+    "archiveId" : "archive-14467879231023244764",
+    "confirmedAt" : "2026-12-23T05:45:09.624925Z",
+    "receivedFile" : "mysql-bin.000003",
+    "receivedPosition" : 5205,
+    "confirmedFile" : "mysql-bin.000003",
+    "confirmedPosition" : 5205,
+    "checkedAt" : "2026-12-23T05:45:17.090732Z",
+    "pinned" : false,
+    "deletionCandidate" : false,
+    "reason" : null,
+    "referenceOwners" : [ ],
+    "retireJobId" : null,
+    "createdAt" : "2026-12-23T05:44:30Z"
+  },
+  "runId" : "f11db86c-3da9-4500-85fb-d5dca43ab940",
+  "databaseId" : 1,
+  "clusterId" : "dee364a1-371d-4def-979b-3549c2f53581"
+}

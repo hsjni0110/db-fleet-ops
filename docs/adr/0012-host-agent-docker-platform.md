@@ -66,3 +66,9 @@ PITR 복구본과 Replica는 인스턴스·볼륨·호스트·자원 예약 관�
 Mac 한 대에서는 실제 호스트 하나로 검증한다. 다중 호스트 배치·호스트 간 네트워크·백업 접근은 Linux 호스트/VM을 준비한 별도 수용 환경에서 확인하며, 같은 Mac의 VM 실험을 물리 장애 내성 증명으로 보고하지 않는다. 이번 문서 변경은 해당 기능 구현 완료를 뜻하지 않는다.
 
 [전체 계획](../11-Replication-HA-DR-확장-계획.md) · [공통 설계](../plans/replication-ha/design.md) · [공통 Runtime 결정](0007-compose-runtime-and-replica-lifecycle.md)
+
+## 제어부 복원 경계
+
+Metadata, Agent 영속 디렉터리 전체, 기존 암호화 키/배포 설정을 작업 중지 시점의 한 묶음으로 보관한다. 복원은 기존 Controller·Agent를 중지한 뒤 같은 Docker daemon의 기존 자산을 재발견하는 방식이다. 새 DB를 재생성하거나 새 Agent 신원을 등록하는 것을 복원 성공으로 보지 않는다. 독립적인 격리 복구를 한 번 더 실행해 암호화된 접속 정보와 실제 백업 파일의 연결을 확인한다.
+
+루트 Compose는 제어부 기동을 담당하고 `fixture` 프로필만 실험 DB를 추가한다. 데이터 보존 중지는 `stop`이며, `down -v`는 제품의 DB 폐기 경로가 아니다. 보존 볼륨의 일괄 자동 삭제는 제공하지 않는다. 이 결정은 같은 호스트의 제어부 상태 손상 복구 범위이며 물리 호스트 상실·원격 DR·다중 Controller HA를 보장하지 않는다. [실행 절차](../../scripts/platform/README.md)

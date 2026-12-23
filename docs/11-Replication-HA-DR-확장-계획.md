@@ -1,6 +1,6 @@
 # DB FleetOps 운영지원 플랫폼 전체 계획
 
-**상태:** Step 00~07 완료 · Step 08 구현 전
+**상태:** Step 00~08 완료 · [전체 수명 수용 결과](plans/replication-ha/08-result.md)
 
 ## 플랫폼의 목적과 완료 의미
 
@@ -65,6 +65,6 @@
 - [x] 05 — Replica·읽기 경로
 - [x] 06 — 전환·HA·구성 복원 ([결과](plans/replication-ha/06-result.md))
 - [x] 07 — 읽기 자동 확장 · [구현 결과](plans/replication-ha/07-result.md)
-- [ ] 08 — 전체 수명 수용
+- [x] 08 — 전체 수명 수용
 
 [ADR 목록](adr/README.md) · [기존 복구 기록](10-MySQL-복구와-SQL-검증.md)

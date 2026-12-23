@@ -1,0 +1,26 @@
+{
+  "served" : true,
+  "job" : {
+    "instanceId" : "eaac2099-64d9-4222-a4e1-0ce5295b751e",
+    "clusterId" : "dee364a1-371d-4def-979b-3549c2f53581",
+    "hostId" : "9b1a2718-4ee9-4ba8-88c7-719838df92a2",
+    "jobId" : 21,
+    "retireJobId" : null,
+    "state" : "CREATING",
+    "serverUuid" : null,
+    "serverId" : 3937149081,
+    "volumeId" : "eaac2099-64d9-4222-a4e1-0ce5295b751e",
+    "runtimeId" : null,
+    "publishedPort" : null,
+    "reason" : null,
+    "eligible" : false,
+    "observedAt" : null,
+    "routingState" : "PENDING",
+    "evidence" : { },
+    "observation" : { }
+  },
+  "newReplicaUuid" : "128657c7-fe94-11f1-87a4-fa2bf4f0abe3",
+  "runId" : "f11db86c-3da9-4500-85fb-d5dca43ab940",
+  "databaseId" : 1,
+  "clusterId" : "dee364a1-371d-4def-979b-3549c2f53581"
+}

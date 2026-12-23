@@ -1,0 +1,14 @@
+{
+  "topology" : {
+    "instanceId" : "b935a842-708b-4fe3-b4c7-65b81e4a4c8c",
+    "hostId" : "9b1a2718-4ee9-4ba8-88c7-719838df92a2",
+    "observerHostId" : "9b1a2718-4ee9-4ba8-88c7-719838df92a2",
+    "ownership" : "FLEETOPS_MANAGED",
+    "serverUuid" : "1af8074f-fe93-11f1-b766-464a3359c8b2",
+    "status" : "UP",
+    "observedAt" : "2026-12-23T05:39:06.893783Z"
+  },
+  "databaseId" : 1,
+  "runId" : "f11db86c-3da9-4500-85fb-d5dca43ab940",
+  "clusterId" : "dee364a1-371d-4def-979b-3549c2f53581"
+}

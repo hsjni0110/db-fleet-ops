@@ -1,0 +1,147 @@
+[
+  {
+    "runId": "e823d79f-e236-49d4-8bd2-15071698671d",
+    "status": "FAIL",
+    "cause": "PITR 뒤 과거 사본 관측이 새 Primary 쓰기를 차단하는 제품 결함 및 테스트 기대 오류",
+    "testResult": {
+      "tests": 16,
+      "failures": 5,
+      "seconds": "502.632",
+      "failed": [
+        {
+          "name": "collectorRestartKeepsDurableBoundaryAndRestoresItsActualRows()",
+          "reason": "com.mysql.cj.jdbc.exceptions.CommunicationsException: Communications link failure\n\nThe last packet sent successfully to the server was 0 milliseconds ago. The driver has not received any packets from the server."
+        },
+        {
+          "name": "readReplicaCanBeAddedAfterPitrUsingTheSameLogicalAsset()",
+          "reason": "java.lang.AssertionError: 새 Replica 준비 미완료"
+        },
+        {
+          "name": "metadataAgentAndKeyRestoreRediscoverResourcesWithoutRepeatingCommands()",
+          "reason": "java.lang.NullPointerException: Cannot invoke \"com.fasterxml.jackson.databind.JsonNode.path(String)\" because \"this.restartArtifact\" is null"
+        },
+        {
+          "name": "externalDatabaseKeepsOwnershipAfterBackupAndIsolatedRecovery()",
+          "reason": "org.opentest4j.AssertionFailedError: [POST /api/instances/c0a979bf-2ab5-44fc-966f-42145ae7430d/retire: {\"type\":\"about:blank\",\"title\":\"Conflict\",\"status\":409,\"detail\":\"관리형 구축 자원만 정리할 수 있습니다.\",\"instance\":\"/api/instances/c0a979bf-2ab5-44fc-966f-42145ae7430d/retire\"}] \nexpected: 404\n but was: 409"
+        },
+        {
+          "name": "referencedBackupIsRetainedUntilOperatorReleasesAndRequestsCleanup()",
+          "reason": "java.lang.NullPointerException: Cannot invoke \"com.fasterxml.jackson.databind.JsonNode.path(String)\" because \"this.restartArtifact\" is null"
+        }
+      ]
+    }
+  },
+  {
+    "runId": "445c10e8-c4f0-4a4b-9472-aa7412a143d5",
+    "status": "FAIL",
+    "cause": "원본·격리 복구본을 보존하는 전체 수명에 테스트 호스트 예산 부족",
+    "testResult": {
+      "tests": 16,
+      "failures": 5,
+      "seconds": "623.819",
+      "failed": [
+        {
+          "name": "collectorRestartKeepsDurableBoundaryAndRestoresItsActualRows()",
+          "reason": "java.lang.AssertionError: {\"id\":2,\"version\":2,\"databaseId\":1,\"agentId\":1,\"jobId\":20,\"artifactsReleased\":false,\"purpose\":\"INSPECT\",\"status\":\"EXECUTION_FAILED\",\"candidateId\":\"5af899ee-adf9-4626-ada2-107f3307b6be\",\"candidateVersion\":null,\"createdAt\":\"2026-12-21T08:01:19.527458Z\",\"approvedAt\":null,\"approvalExpiresAt\":null,\"approvalClusterId\":null,\"approvalTopologyVersion\":0,\"approvalCandidateId\":null,\"approvalCandidateVersion\":null,\"summary\":\"Agent T"
+        },
+        {
+          "name": "readReplicaCanBeAddedAfterPitrUsingTheSameLogicalAsset()",
+          "reason": "java.lang.AssertionError: 새 Replica 준비 미완료"
+        },
+        {
+          "name": "metadataAgentAndKeyRestoreRediscoverResourcesWithoutRepeatingCommands()",
+          "reason": "java.lang.AssertionError: {\"id\":3,\"version\":2,\"databaseId\":1,\"agentId\":1,\"jobId\":23,\"artifactsReleased\":false,\"purpose\":\"INSPECT\",\"status\":\"EXECUTION_FAILED\",\"candidateId\":\"983981a9-a38e-440f-951e-acdab33f1273\",\"candidateVersion\":null,\"createdAt\":\"2026-12-21T08:03:36.205798Z\",\"approvedAt\":null,\"approvalExpiresAt\":null,\"approvalClusterId\":null,\"approvalTopologyVersion\":0,\"approvalCandidateId\":null,\"approvalCandidateVersion\":null,\"summary\":\"Agent T"
+        },
+        {
+          "name": "externalDatabaseKeepsOwnershipAfterBackupAndIsolatedRecovery()",
+          "reason": "java.lang.AssertionError: [외부 DB 백업과 연속 로그 준비] \nExpecting actual not to be null"
+        },
+        {
+          "name": "referencedBackupIsRetainedUntilOperatorReleasesAndRequestsCleanup()",
+          "reason": "java.lang.NullPointerException: Cannot invoke \"com.fasterxml.jackson.databind.JsonNode.path(String)\" because \"this.restartRecovery\" is null"
+        }
+      ]
+    }
+  },
+  {
+    "runId": "2505ca04-651f-42db-a0dc-4c256f2396e1",
+    "status": "FAIL",
+    "cause": "외부 DB fixture가 신규 연속 보호 지원 버전과 불일치; 별도 읽기 확장 baseline 생성기 대기열 포화",
+    "testResult": [
+      {
+        "name": "com.dbfleetops.failure.platform.PlatformLifecycleAcceptanceTest",
+        "tests": "16",
+        "failures": "1",
+        "errors": "0",
+        "skipped": "0",
+        "time": "557.963"
+      },
+      {
+        "failed": "externalDatabaseKeepsOwnershipAfterBackupAndIsolatedRecovery()",
+        "message": "java.lang.AssertionError: [외부 DB 백업과 연속 로그 준비] \nExpecting actual not to be null"
+      },
+      {
+        "name": "com.dbfleetops.failure.platform.OperationSafetyAcceptanceTest",
+        "tests": "7",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0",
+        "time": "13.563"
+      },
+      {
+        "name": "com.dbfleetops.failure.platform.ReadScalingAcceptanceTest",
+        "tests": "1",
+        "failures": "1",
+        "errors": "0",
+        "skipped": "0",
+        "time": "25.151"
+      },
+      {
+        "failed": "realReadMetricsCreateReplicaAndRouteOnlyAfterReady()",
+        "message": "org.opentest4j.AssertionFailedError: [실제 읽기 오류: null] \nexpected: 0L\n but was: 184L"
+      }
+    ]
+  },
+  {
+    "runId": "1dd07d03-b020-4f6a-a611-8834ba6e06bb",
+    "status": "FAIL",
+    "cause": "새 사본의 라우팅 적용 전 즉시 조회 종료; Testcontainers digest 이미지 호환성 선언 누락",
+    "testResult": {
+      "tests": "16",
+      "failures": "2",
+      "errors": "0",
+      "skipped": "0",
+      "time": "405.7",
+      "failed": [
+        {
+          "name": "readReplicaCanBeAddedAfterPitrUsingTheSameLogicalAsset()",
+          "message": "org.opentest4j.AssertionFailedError: [PITR 이후 추가한 사본이 실제 읽기를 처리] \nExpecting value to be true but was false"
+        },
+        {
+          "name": "externalDatabaseKeepsOwnershipAfterBackupAndIsolatedRecovery()",
+          "message": "java.lang.IllegalStateException: Failed to verify that image 'mysql:8.4.13@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902' is a compatible substitute for 'mysql'. This generally means that you are trying to use an image that Testcontainers has not been designed to use. If this is deliberate, and if you are confident that the image is compatible, you should declare compatibility in code using the `asCompatibleSubstituteFor` method. For example:\n   DockerImageName myImage = DockerImageName.parse(\"mysql:8.4.13@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902\").asCompatibleSubstituteFor(\"mysql\");\nand then use `myImage` instead."
+        }
+      ]
+    }
+  },
+  {
+    "runId": "4a741d68-c339-41ac-a2e5-33a2e6a596df",
+    "status": "FAIL",
+    "cause": "외부 DB 격리 검증 실패; 읽기 계측 중 10초 예정 창이216초로 늘어나 API가 거절(원인 미확정, 환경 정지 가능성 포함)"
+  },
+  {
+    "runId": "60ca0bde-6853-4da8-bcc3-695ac3818f13",
+    "status": "FAIL",
+    "cause": "외부 DB 격리 검증 실패 재현, 원시 합성 덤프 수집"
+  },
+  {
+    "runId": "8484a272-ea85-4d2a-9920-8e1be429a88c",
+    "status": "FAIL",
+    "cause": "진단 실행: 비밀번호 문자열 치환으로 백업 경로 훼손 확인; 임시 로그는 최종 코드에서 제거"
+  },
+  {
+    "runId": "2ae120e9-25f6-4cb6-adbf-ac23777ddb21",
+    "status": "FAIL",
+    "cause": "파일 경로 단일 예외 수정은 불충분: 복구 계획의 schema/file도 비밀번호와 겹쳐 STALE. 필드 의미 기반 가림으로 수정. 같은 실행의 읽기 자동 증설 테스트는 통과."
+  }
+]

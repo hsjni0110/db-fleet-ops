@@ -11,12 +11,16 @@ import java.util.UUID;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class TransitionAcceptanceTest {
-    private final ProvisioningAcceptanceTest platform = new ProvisioningAcceptanceTest();
-    private String clusterId;
+    final ProvisioningAcceptanceTest platform = new ProvisioningAcceptanceTest();
+    String clusterId;
     private String primary;
-    private long databaseId;
+    long databaseId;
     private com.fasterxml.jackson.databind.JsonNode originalArtifact;
     private String repairedReplica;
+
+    final String evidenceRunId = UUID.randomUUID().toString();
+    final java.nio.file.Path evidenceDirectory =
+            java.nio.file.Path.of("build/reports/platform/step08", evidenceRunId);
 
     @BeforeAll
     void start() throws Exception {
@@ -203,6 +207,19 @@ class TransitionAcceptanceTest {
             assertThat(blocked).as("최종 GTID 미확인 전환은 BLOCKED로 표시").isNotNull();
             assertThat(blocked.path("serviceRestored").asBoolean()).isFalse();
             assertThat(blocked.path("serviceRestoredAt").isNull()).isTrue();
+            saveEvidence(
+                    "blocked",
+                    Map.of(
+                            "mode",
+                            "BLOCKED",
+                            "transition",
+                            blocked,
+                            "beforePrimary",
+                            primary,
+                            "afterPrimary",
+                            platform.request("GET", "/api/clusters/" + clusterId, null, 200)
+                                    .path("primaryInstanceId")
+                                    .asText()));
             assertThat(
                             platform.request("GET", "/api/clusters/" + clusterId, null, 200)
                                     .path("primaryInstanceId")
@@ -333,7 +350,17 @@ class TransitionAcceptanceTest {
                 var sql = connection.createStatement()) {
             sql.execute("INSERT INTO orders.ha_commits VALUES(1,700)");
         }
-        // 성공 응답을 받은 요청 ID 1은 DB 밖의 테스트 기대값으로 보관한다.
+        var haBefore = snapshot(writePort);
+        var haProof = new java.util.LinkedHashMap<String, Object>();
+        haProof.put("mode", "HA");
+        haProof.put("cutoff", java.time.Instant.now().toString());
+        haProof.put("before", haBefore.get("rows"));
+        haProof.put("sourceUuid", haBefore.get("uuid"));
+        haProof.put(
+                "acknowledged",
+                java.util.List.of(java.util.List.of(1, 700), java.util.List.of(30, 300)));
+        // 성공 응답 원장을 장애 주입 전에 DB 밖에 남긴다.
+        saveEvidence("ha", haProof);
         platform.request(
                 "PUT", "/api/clusters/" + clusterId + "/ha-policy", Map.of("enabled", true), 200);
         awaitAssessment("HEALTHY");
@@ -376,6 +403,20 @@ class TransitionAcceptanceTest {
                         "{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}",
                         "fleetops-db-" + primary);
         assertThat(old.getStdout().trim()).isEqualTo("false no");
+        long completedAutomaticJobs = 0;
+        for (var transition :
+                platform.request("GET", "/api/clusters/" + clusterId + "/ha", null, 200)
+                        .path("transitions")) {
+            if ("HA_FAILOVER".equals(transition.path("intent").asText())
+                    && promoted.equals(transition.path("targetInstanceId").asText())
+                    && transition.path("serviceRestored").asBoolean()) completedAutomaticJobs++;
+        }
+        assertThat(completedAutomaticJobs).as("실제 관측에 의한 성공 전환 Job은 한 개").isEqualTo(1);
+        var haAfter = snapshot(writePort);
+        haProof.put("after", haAfter.get("rows"));
+        haProof.put("targetUuid", haAfter.get("uuid"));
+        haProof.put("quiesced", true);
+        saveEvidence("ha", haProof);
     }
 
     @Test
@@ -521,7 +562,20 @@ class TransitionAcceptanceTest {
             inserted = sql.executeUpdate("INSERT IGNORE INTO orders.ha_commits VALUES(1,700)");
         }
         if (inserted > 0) artifact = awaitLogAdvance(sourceId, artifact);
+        // 승인 대상 행과 확정 끝점이 동일한 쓰기 경계에 있도록 표식 거래를 수집한다.
+        try (var connection = connect(cluster.path("writePort").asInt());
+                var sql = connection.createStatement()) {
+            sql.executeUpdate("INSERT INTO orders.ha_commits VALUES(90,0)");
+        }
+        artifact = awaitLogAdvance(sourceId, artifact);
         String targetTime = artifact.path("confirmedAt").asText();
+        var approvedSnapshot = snapshot(cluster.path("writePort").asInt());
+        var pitrProof = new java.util.LinkedHashMap<String, Object>();
+        pitrProof.put("mode", "PITR");
+        pitrProof.put("cutoff", targetTime);
+        pitrProof.put("before", approvedSnapshot.get("rows"));
+        pitrProof.put("sourceUuid", approvedSnapshot.get("uuid"));
+        saveEvidence("pitr", pitrProof);
         Thread.sleep(1100);
         try (var connection = connect(cluster.path("writePort").asInt());
                 var sql = connection.createStatement()) {
@@ -600,6 +654,11 @@ class TransitionAcceptanceTest {
                         "PITR 전환 실패: %s",
                         platform.request("GET", "/api/clusters/" + clusterId + "/ha", null, 200))
                 .isTrue();
+        var restoredSnapshot = snapshot(cluster.path("writePort").asInt());
+        pitrProof.put("after", restoredSnapshot.get("rows"));
+        pitrProof.put("targetUuid", restoredSnapshot.get("uuid"));
+        pitrProof.put("quiesced", true);
+        saveEvidence("pitr", pitrProof);
         try (var connection = connect(cluster.path("writePort").asInt());
                 var sql = connection.createStatement()) {
             var preserved =
@@ -663,7 +722,7 @@ class TransitionAcceptanceTest {
         }
     }
 
-    private com.fasterxml.jackson.databind.JsonNode awaitLogAdvance(
+    com.fasterxml.jackson.databind.JsonNode awaitLogAdvance(
             String sourceId, com.fasterxml.jackson.databind.JsonNode previous) throws Exception {
         java.time.Instant deadline = java.time.Instant.now().plusSeconds(30);
         while (java.time.Instant.now().isBefore(deadline)) {
@@ -678,7 +737,7 @@ class TransitionAcceptanceTest {
         throw new AssertionError("실제 쓰기 이후 Binlog 수집 미확인");
     }
 
-    private com.fasterxml.jackson.databind.JsonNode awaitArtifact(String sourceInstanceId)
+    com.fasterxml.jackson.databind.JsonNode awaitArtifact(String sourceInstanceId)
             throws Exception {
         java.time.Instant deadline = java.time.Instant.now().plusSeconds(100);
         while (java.time.Instant.now().isBefore(deadline)) {
@@ -697,7 +756,7 @@ class TransitionAcceptanceTest {
         throw new AssertionError("새 물리 출처의 백업·격리 복원·로그 수집 근거 미도달");
     }
 
-    private void awaitPrimaryObservation(String instanceId) throws Exception {
+    void awaitPrimaryObservation(String instanceId) throws Exception {
         long databaseId =
                 platform.request("GET", "/api/instances/" + instanceId, null, 200)
                         .path("databaseId")
@@ -717,12 +776,11 @@ class TransitionAcceptanceTest {
         throw new AssertionError("새 Primary의 실제 인스턴스 관측 미도달");
     }
 
-    private java.sql.Connection connect(int port) throws Exception {
+    java.sql.Connection connect(int port) throws Exception {
         return connect(port, "orders_app", "service-test-password");
     }
 
-    private java.sql.Connection connect(int port, String username, String password)
-            throws Exception {
+    java.sql.Connection connect(int port, String username, String password) throws Exception {
         return java.sql.DriverManager.getConnection(
                 "jdbc:mysql://127.0.0.1:"
                         + port
@@ -731,8 +789,7 @@ class TransitionAcceptanceTest {
                 password);
     }
 
-    private com.fasterxml.jackson.databind.JsonNode awaitAssessment(String expected)
-            throws Exception {
+    com.fasterxml.jackson.databind.JsonNode awaitAssessment(String expected) throws Exception {
         java.time.Instant deadline = java.time.Instant.now().plusSeconds(25);
         com.fasterxml.jackson.databind.JsonNode latest = null;
         while (java.time.Instant.now().isBefore(deadline)) {
@@ -743,6 +800,31 @@ class TransitionAcceptanceTest {
             Thread.sleep(500);
         }
         throw new AssertionError("HA 관측 상태 " + expected + " 미도달: " + latest);
+    }
+
+    Map<String, Object> snapshot(int port) throws Exception {
+        try (var connection = connect(port);
+                var sql = connection.createStatement()) {
+            var rows = new java.util.ArrayList<java.util.List<Integer>>();
+            var result =
+                    sql.executeQuery(
+                            "SELECT request_id, amount FROM orders.ha_commits ORDER BY request_id");
+            while (result.next()) rows.add(java.util.List.of(result.getInt(1), result.getInt(2)));
+            var uuid = sql.executeQuery("SELECT @@server_uuid");
+            assertThat(uuid.next()).isTrue();
+            return Map.of("rows", rows, "uuid", uuid.getString(1));
+        }
+    }
+
+    void saveEvidence(String name, Map<String, Object> values) throws Exception {
+        var proof = new java.util.LinkedHashMap<String, Object>(values);
+        proof.put("runId", evidenceRunId);
+        proof.put("databaseId", databaseId);
+        proof.put("clusterId", clusterId);
+        java.nio.file.Files.createDirectories(evidenceDirectory);
+        java.nio.file.Files.writeString(
+                evidenceDirectory.resolve(name + ".json"),
+                platform.json.writerWithDefaultPrettyPrinter().writeValueAsString(proof));
     }
 
     @AfterAll

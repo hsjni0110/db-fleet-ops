@@ -1,0 +1,11 @@
+{
+  "job" : {
+    "state" : "DELETING",
+    "jobId" : 27
+  },
+  "artifactId" : 22,
+  "deleted" : true,
+  "runId" : "f11db86c-3da9-4500-85fb-d5dca43ab940",
+  "databaseId" : 1,
+  "clusterId" : "dee364a1-371d-4def-979b-3549c2f53581"
+}

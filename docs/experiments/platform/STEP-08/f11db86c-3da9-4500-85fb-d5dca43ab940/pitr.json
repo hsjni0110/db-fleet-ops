@@ -1,0 +1,12 @@
+{
+  "mode" : "PITR",
+  "cutoff" : "2026-12-23T05:43:29.249015Z",
+  "before" : [ [ 1, 700 ], [ 2, 900 ], [ 3, 500 ], [ 30, 300 ], [ 90, 0 ] ],
+  "sourceUuid" : "98eee42a-fe93-11f1-90b4-f2f8b90e8218",
+  "after" : [ [ 1, 700 ], [ 2, 900 ], [ 3, 500 ], [ 30, 300 ], [ 90, 0 ] ],
+  "targetUuid" : "d413dd7f-fe93-11f1-a5cc-8948cb245026",
+  "quiesced" : true,
+  "runId" : "f11db86c-3da9-4500-85fb-d5dca43ab940",
+  "databaseId" : 1,
+  "clusterId" : "dee364a1-371d-4def-979b-3549c2f53581"
+}

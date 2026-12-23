@@ -32,7 +32,7 @@ require_target_mysql() {
       --project-directory "${PROJECT_DIRECTORY}" \
       ps --status running --services \
       | grep -qx 'target-mysql'; then
-    fail "target-mysql is not running. Start it with: docker compose up -d target-mysql"
+    fail "target-mysql is not running. Start it with: docker compose --profile fixture up -d target-mysql"
   fi
 }
 

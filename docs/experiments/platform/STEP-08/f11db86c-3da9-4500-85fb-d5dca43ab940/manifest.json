@@ -1,0 +1,77 @@
+{
+  "runId": "f11db86c-3da9-4500-85fb-d5dca43ab940",
+  "baseCommit": "4f90706",
+  "branch": "feat/step08-platform-acceptance",
+  "status": "PASS",
+  "physicalHosts": 1,
+  "runtime": "Mac + Docker (OrbStack), single Controller, API/Worker combined in test",
+  "mysql": "8.4.13@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902",
+  "reservationBudget": {
+    "cpu": 8,
+    "memoryGiB": 8,
+    "storageGiB": 128
+  },
+  "load": "small synthetic lifecycle rows; separate read scaling 10000 rows / 4 connections",
+  "nativeTests": {
+    "lifecycle": 16,
+    "operationSafety": 7,
+    "failures": 0,
+    "skipped": 0
+  },
+  "separateChecks": {
+    "readScaling": {
+      "tests": 1,
+      "failures": 0,
+      "evidence": "../read-scaling.json"
+    },
+    "java": {
+      "tests": 461,
+      "failures": 0,
+      "skipped": 0
+    },
+    "go": "go test ./... PASS",
+    "console": "npm run build PASS (existing chunk warning)",
+    "python": {
+      "tests": 13,
+      "failures": 0
+    }
+  },
+  "transitionAttempts": {
+    "HA_FAILOVER": {
+      "attempts": 4,
+      "restored": 1,
+      "blocked": 3
+    },
+    "PLANNED_SWITCHOVER": {
+      "attempts": 1,
+      "restored": 1
+    },
+    "PITR_CUTOVER": {
+      "attempts": 1,
+      "restored": 1
+    }
+  },
+  "limitations": [
+    "single successful full lifecycle run; prior failed attempts retained",
+    "no physical host HA, multi-controller, remote DR, sustained application RTO or throughput improvement claim",
+    "UI source/build verified; browser clicks not exercised",
+    "job count and resource IDs compared after control restore; job-ID set comparison deferred"
+  ],
+  "files": {
+    "blocked.json": "46e5d77013761d801cdd6069a4936a2e8048aa8770543d026731442cb67d85c6",
+    "ha.json": "ee99b79da45183fb03c5d267d559de7934479a54d4d76e23b84920bac8b2ddbf",
+    "pitr-result.json": "3dedc0cc8c725cdf4bca204a002afd690f3221874f66b67498636e79e9efbc58",
+    "collector-restart.json": "e50c608608d34c6614adcd303f85a68b31f4b46c8daa2abd57d7d24345e90541",
+    "retention.json": "4f21e74728e6e431c2e2a756548ae3ef472970329b49c55ce23ee5ea8b784ca8",
+    "blocked-result.json": "049d7399edb468a84669828ab03133f0fef268c712e3e3d88881333160e777e0",
+    "pitr.json": "4dad625ac17c2a8749f73400dac00dabcf9b696fe618ec247b32356b4628093b",
+    "test-result.json": "be855317ae5196258d8248a49b8bf7a6f5366e9e30f82051dbec1028fe85aa52",
+    "api-trace.jsonl": "77eff98ef52b2127a722033d0ac455cb769c4ee79d8a9f197c5070748547ff06",
+    "initial-asset.json": "dd1e29ecb917dc0f0f569472870eaf578f203edf387d7f6db853add360a500f1",
+    "external.json": "85e9fd358ff98da80a806a6b2faa46b0365a951b18f2c61978dc810a87c712c3",
+    "lineage.json": "1cbaba346a4c7403db76e5d8aa0d4c03499697bc718e0ba142d73d5dbd47d261",
+    "read-growth.json": "bc81d9e170e435b8b26ae19a3f9459b3b1c8b8f34a15053b9cd98f6c71afd613",
+    "control-restore.json": "b17f4f781d52c080aa9c204826340d8527ceb6e23f1c332acf4fc4630ca6cd85",
+    "ha-result.json": "fb075e8b9fbef72eb0250d4cedefb501cc578cfb66de706fd7079b6a2f5ee199"
+  }
+}
