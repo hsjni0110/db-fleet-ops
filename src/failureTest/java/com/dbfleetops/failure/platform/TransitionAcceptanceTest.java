@@ -11,6 +11,8 @@ import java.util.UUID;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class TransitionAcceptanceTest {
+    private static final java.time.Duration READ_ROUTE_TIMEOUT = java.time.Duration.ofSeconds(30);
+    private static final long READ_ROUTE_POLL_MILLIS = 250;
     final ProvisioningAcceptanceTest platform = new ProvisioningAcceptanceTest();
     String clusterId;
     private String primary;
@@ -708,18 +710,31 @@ class TransitionAcceptanceTest {
                         "PITR 후 보호 재연결 미완료: %s",
                         platform.request("GET", "/api/clusters/" + clusterId + "/ha", null, 200))
                 .isTrue();
-        try (var connection =
-                        connect(
-                                cluster.path("readPort").asInt(),
-                                "ha_reader",
-                                "ha-read-test-password");
-                var sql = connection.createStatement()) {
-            var rows =
-                    sql.executeQuery(
-                            "SELECT COUNT(*) FROM orders.ha_commits WHERE request_id IN (1,4)");
-            assertThat(rows.next()).isTrue();
-            assertThat(rows.getInt(1)).as("복구본에서 새로 만든 사본의 실제 읽기").isEqualTo(2);
+        awaitPitrReplicaRead(cluster.path("readPort").asInt());
+    }
+
+    private void awaitPitrReplicaRead(int readPort) throws Exception {
+        var deadline = java.time.Instant.now().plus(READ_ROUTE_TIMEOUT);
+        java.sql.SQLException lastConnectionFailure = null;
+        // 라우팅 명령 접수와 HAProxy의 다음 상태 확인은 별개이므로 실제 읽기로 준비를 확인한다.
+        while (java.time.Instant.now().isBefore(deadline)) {
+            try (var connection = connect(readPort, "ha_reader", "ha-read-test-password");
+                    var sql = connection.createStatement();
+                    var rows = sql.executeQuery(
+                            "SELECT COUNT(*) FROM orders.ha_commits WHERE request_id IN (1,4)")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt(1)).as("복구본에서 새로 만든 사본의 실제 읽기").isEqualTo(2);
+                return;
+            } catch (java.sql.SQLException failure) {
+                // 연결 실패만 제한적으로 재시도한다. 인증·SQL 오류와 데이터 불일치는 즉시 실패한다.
+                if (failure.getSQLState() == null || !failure.getSQLState().startsWith("08")) {
+                    throw failure;
+                }
+                lastConnectionFailure = failure;
+            }
+            Thread.sleep(READ_ROUTE_POLL_MILLIS);
         }
+        throw new AssertionError("PITR 후 읽기 경로가 30초 안에 준비되지 않았습니다.", lastConnectionFailure);
     }
 
     com.fasterxml.jackson.databind.JsonNode awaitLogAdvance(

@@ -9,7 +9,7 @@ import com.dbfleetops.backup.application.BackupArtifactService;
 import com.dbfleetops.backup.domain.*;
 import com.dbfleetops.database.application.CredentialCipher;
 import com.dbfleetops.database.domain.*;
-import com.dbfleetops.database.dto.RegisterManagedDatabaseRequest;
+import com.dbfleetops.database.domain.DatabaseRegistration;
 
 import jakarta.persistence.EntityManager;
 
@@ -34,7 +34,7 @@ class ArtifactHistoryTest {
     private Long database(Long agent) {
         var db =
                 ManagedDatabase.register(
-                        new RegisterManagedDatabaseRequest(
+                        new DatabaseRegistration(
                                 "history",
                                 "db",
                                 3306,

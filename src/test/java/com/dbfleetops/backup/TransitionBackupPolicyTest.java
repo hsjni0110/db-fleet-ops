@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dbfleetops.backup.application.BackupPolicyService;
 import com.dbfleetops.database.domain.DatabaseEngine;
+import com.dbfleetops.database.domain.DatabaseRegistration;
 import com.dbfleetops.database.domain.ManagedDatabase;
-import com.dbfleetops.database.dto.RegisterManagedDatabaseRequest;
 import com.dbfleetops.operation.job.domain.OperationJob;
 
 import jakarta.persistence.EntityManager;
@@ -90,7 +90,7 @@ class TransitionBackupPolicyTest {
     private ManagedDatabase database() {
         var database =
                 ManagedDatabase.register(
-                        new RegisterManagedDatabaseRequest(
+                        new DatabaseRegistration(
                                 "transition-backup",
                                 "new-primary",
                                 3306,

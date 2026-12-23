@@ -1,9 +1,9 @@
 package com.dbfleetops.database.domain;
 
-import com.dbfleetops.database.dto.RegisterManagedDatabaseRequest;
-import lombok.Getter;
-
-import java.time.LocalDateTime;
+import static org.springframework.util.Assert.hasText;
+import static org.springframework.util.Assert.isTrue;
+import static org.springframework.util.Assert.notNull;
+import static org.springframework.util.Assert.state;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,10 +12,9 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 
-import static org.springframework.util.Assert.hasText;
-import static org.springframework.util.Assert.isTrue;
-import static org.springframework.util.Assert.notNull;
-import static org.springframework.util.Assert.state;
+import lombok.Getter;
+
+import java.time.LocalDateTime;
 
 @Getter
 @Entity
@@ -51,7 +50,9 @@ public class ManagedDatabase {
 
     private String instanceId;
 
-    public void linkInstance(String instanceId) { this.instanceId = instanceId; }
+    public void linkInstance(String instanceId) {
+        this.instanceId = instanceId;
+    }
 
     private String businessVerificationProfileKey;
 
@@ -61,8 +62,9 @@ public class ManagedDatabase {
 
     protected ManagedDatabase() {}
 
-    private ManagedDatabase(RegisterManagedDatabaseRequest request) {
-        validateConnection(request.host(), request.port(), request.databaseName(), request.engine());
+    private ManagedDatabase(DatabaseRegistration request) {
+        validateConnection(
+                request.host(), request.port(), request.databaseName(), request.engine());
         validateMetadata(request.name(), request.environment());
 
         this.name = request.name();
@@ -79,13 +81,13 @@ public class ManagedDatabase {
         this.updatedAt = LocalDateTime.now();
     }
 
-    public static ManagedDatabase register(RegisterManagedDatabaseRequest request) {
+    public static ManagedDatabase register(DatabaseRegistration request) {
         notNull(request, "관리 데이터베이스 등록 요청은 필수입니다.");
         return new ManagedDatabase(request);
     }
 
-    public void changeConnection(String host, int port, String databaseName,
-            DatabaseEngine engine) {
+    public void changeConnection(
+            String host, int port, String databaseName, DatabaseEngine engine) {
         validateConnection(host, port, databaseName, engine);
 
         this.instanceId = null;
@@ -96,8 +98,8 @@ public class ManagedDatabase {
         this.updatedAt = LocalDateTime.now();
     }
 
-    public void changeMetadata(String name, String environment, String serviceName, String owner,
-            String description) {
+    public void changeMetadata(
+            String name, String environment, String serviceName, String owner, String description) {
         validateMetadata(name, environment);
 
         this.name = name;
@@ -119,25 +121,24 @@ public class ManagedDatabase {
     }
 
     public void deactivate() {
-        state(status == DatabaseStatus.ACTIVE,
-                "이미 비활성화된 데이터베이스입니다.");
+        state(status == DatabaseStatus.ACTIVE, "이미 비활성화된 데이터베이스입니다.");
 
         this.status = DatabaseStatus.INACTIVE;
         this.updatedAt = LocalDateTime.now();
     }
 
-    public void activate() { this.status=DatabaseStatus.ACTIVE; }
-
-    public void requireActive() {
-        state(status == DatabaseStatus.ACTIVE,
-                "비활성화된 데이터베이스는 운영 작업을 수행할 수 없습니다.");
+    public void activate() {
+        this.status = DatabaseStatus.ACTIVE;
     }
 
-    private static void validateConnection(String host, int port, String databaseName,
-            DatabaseEngine engine) {
+    public void requireActive() {
+        state(status == DatabaseStatus.ACTIVE, "비활성화된 데이터베이스는 운영 작업을 수행할 수 없습니다.");
+    }
+
+    private static void validateConnection(
+            String host, int port, String databaseName, DatabaseEngine engine) {
         hasText(host, "데이터베이스 호스트는 필수입니다.");
-        isTrue(port >= 1 && port <= 65535,
-                "데이터베이스 포트는 1에서 65535 사이여야 합니다.");
+        isTrue(port >= 1 && port <= 65535, "데이터베이스 포트는 1에서 65535 사이여야 합니다.");
         hasText(databaseName, "논리 데이터베이스 이름은 필수입니다.");
         notNull(engine, "데이터베이스 엔진은 필수입니다.");
     }
@@ -150,5 +151,4 @@ public class ManagedDatabase {
     private static String normalize(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }
-
 }

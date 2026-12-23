@@ -8,9 +8,9 @@ import com.dbfleetops.operation.job.domain.OperationJob;
 import com.dbfleetops.operation.task.domain.OperationTask;
 import com.dbfleetops.operation.task.domain.OperationTaskType;
 import com.dbfleetops.operation.workflow.application.service.OperationGuard;
-import com.dbfleetops.operation.workflow.application.service.OperationGuard.Kind;
-import com.dbfleetops.operation.workflow.application.service.OperationGuard.Resources;
+import com.dbfleetops.operation.workflow.domain.OperationKind;
 import com.dbfleetops.operation.workflow.domain.OperationReservation;
+import com.dbfleetops.operation.workflow.domain.ResourceRequirements;
 import com.dbfleetops.replication.domain.ReplicaDeployment;
 import com.dbfleetops.topology.application.TopologyService;
 import com.dbfleetops.topology.domain.*;
@@ -30,8 +30,10 @@ import java.util.Objects;
 @Transactional
 public class ReplicaAdmissionService {
     private static final long GIB = 1024L * 1024 * 1024;
-    private static final Resources REPLICA_RESOURCES = new Resources(1, GIB, 10 * GIB);
-    private static final Resources PROXY_RESOURCES = new Resources(0.25, GIB / 8, GIB / 64);
+    private static final ResourceRequirements REPLICA_RESOURCES =
+            new ResourceRequirements(1, GIB, 10 * GIB);
+    private static final ResourceRequirements PROXY_RESOURCES =
+            new ResourceRequirements(0.25, GIB / 8, GIB / 64);
     private static final Duration FRESHNESS = Duration.ofSeconds(15);
     private final EntityManager em;
     private final ClusterService clusters;
@@ -54,7 +56,7 @@ public class ReplicaAdmissionService {
         }
         var requested =
                 cluster.getProxyRuntimeId() == null
-                        ? new Resources(
+                        ? new ResourceRequirements(
                                 REPLICA_RESOURCES.cpu() + PROXY_RESOURCES.cpu(),
                                 REPLICA_RESOURCES.memoryBytes() + PROXY_RESOURCES.memoryBytes(),
                                 REPLICA_RESOURCES.storageBytes() + PROXY_RESOURCES.storageBytes())
@@ -72,7 +74,7 @@ public class ReplicaAdmissionService {
                 new OperationGuard()
                         .evaluate(
                                 new OperationGuard.OperationIntent(
-                                        Kind.SEED,
+                                        OperationKind.SEED,
                                         host.getId(),
                                         cluster.getPrimaryInstanceId(),
                                         "preview",
@@ -84,7 +86,7 @@ public class ReplicaAdmissionService {
                                         "preview",
                                         true,
                                         active,
-                                        new Resources(
+                                        new ResourceRequirements(
                                                 host.getCpuBudget(),
                                                 host.getMemoryBudgetBytes(),
                                                 host.getStorageBudgetBytes()),
@@ -156,7 +158,7 @@ public class ReplicaAdmissionService {
                                                                         : cluster
                                                                                 .getPrimaryInstanceId())
                                                 && !r.isRetained())
-                        .map(r -> r.isUncertain() ? Kind.UNKNOWN : r.getKind())
+                        .map(r -> r.isUncertain() ? OperationKind.UNKNOWN : r.getKind())
                         .toList();
         boolean needsProxy = !retiring && cluster.getProxyRuntimeId() == null;
         if (needsProxy && em.find(OperationReservation.class, "proxy-" + cluster.getId()) != null) {
@@ -164,9 +166,9 @@ public class ReplicaAdmissionService {
         }
         var requested =
                 retiring
-                        ? Resources.NONE
+                        ? ResourceRequirements.NONE
                         : needsProxy
-                                ? new Resources(
+                                ? new ResourceRequirements(
                                         REPLICA_RESOURCES.cpu() + PROXY_RESOURCES.cpu(),
                                         REPLICA_RESOURCES.memoryBytes()
                                                 + PROXY_RESOURCES.memoryBytes(),
@@ -177,7 +179,7 @@ public class ReplicaAdmissionService {
                 new OperationGuard()
                         .evaluate(
                                 new OperationGuard.OperationIntent(
-                                        retiring ? Kind.RETIRE : Kind.SEED,
+                                        retiring ? OperationKind.RETIRE : OperationKind.SEED,
                                         host.getId(),
                                         retiring ? replica.getId() : cluster.getPrimaryInstanceId(),
                                         task.getExpectedTopologyVersion(),
@@ -189,7 +191,7 @@ public class ReplicaAdmissionService {
                                         TopologyService.targetVersion(database),
                                         true,
                                         active,
-                                        new Resources(
+                                        new ResourceRequirements(
                                                 host.getCpuBudget(),
                                                 host.getMemoryBudgetBytes(),
                                                 host.getStorageBudgetBytes()),
@@ -210,8 +212,8 @@ public class ReplicaAdmissionService {
                 .getResultList();
     }
 
-    private Resources reservedResources(List<OperationReservation> reservations) {
-        return new Resources(
+    private ResourceRequirements reservedResources(List<OperationReservation> reservations) {
+        return new ResourceRequirements(
                 reservations.stream().mapToDouble(OperationReservation::getCpu).sum(),
                 reservations.stream()
                         .mapToLong(OperationReservation::getMemoryBytes)
@@ -234,7 +236,7 @@ public class ReplicaAdmissionService {
                             "proxy-" + cluster.getId(),
                             host.getId(),
                             cluster.getId(),
-                            Kind.CONFIGURE,
+                            OperationKind.CONFIGURE,
                             PROXY_RESOURCES));
         }
         em.persist(
@@ -242,15 +244,15 @@ public class ReplicaAdmissionService {
                         "task-" + task.getId(),
                         host.getId(),
                         replica.getId(),
-                        retiring ? Kind.RETIRE : Kind.RESTORE,
-                        retiring ? Resources.NONE : REPLICA_RESOURCES));
+                        retiring ? OperationKind.RETIRE : OperationKind.RESTORE,
+                        retiring ? ResourceRequirements.NONE : REPLICA_RESOURCES));
         if (!retiring)
             em.persist(
                     new OperationReservation(
                             "task-" + task.getId() + "-source",
                             host.getId(),
                             cluster.getPrimaryInstanceId(),
-                            Kind.SEED,
-                            Resources.NONE));
+                            OperationKind.SEED,
+                            ResourceRequirements.NONE));
     }
 }

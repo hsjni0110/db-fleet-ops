@@ -12,7 +12,9 @@ import com.dbfleetops.operation.shared.application.required.OperationSafety;
 import com.dbfleetops.operation.task.domain.OperationTask;
 import com.dbfleetops.operation.task.domain.OperationTaskType;
 import com.dbfleetops.operation.workflow.application.service.OperationGuard;
+import com.dbfleetops.operation.workflow.domain.OperationKind;
 import com.dbfleetops.operation.workflow.domain.OperationReservation;
+import com.dbfleetops.operation.workflow.domain.ResourceRequirements;
 import com.dbfleetops.topology.application.InstanceProvisioningService;
 import com.dbfleetops.topology.application.TopologyService;
 import com.dbfleetops.topology.domain.DatabaseInstance;
@@ -37,8 +39,8 @@ import java.util.Objects;
 public class OperationSafetyAdapter implements OperationSafety {
     private static final Duration SOURCE_OBSERVATION_FRESHNESS = Duration.ofSeconds(15);
     private static final long BYTES_PER_GIBIBYTE = 1024L * 1024 * 1024;
-    private static final Resources ISOLATED_RESTORE_RESOURCES =
-            new Resources(1, BYTES_PER_GIBIBYTE, 10 * BYTES_PER_GIBIBYTE);
+    private static final ResourceRequirements ISOLATED_RESTORE_RESOURCES =
+            new ResourceRequirements(1, BYTES_PER_GIBIBYTE, 10 * BYTES_PER_GIBIBYTE);
 
     private final EntityManager em;
     private final TopologyService topology;
@@ -130,14 +132,14 @@ public class OperationSafetyAdapter implements OperationSafety {
                                         : "sourceDatabaseName")
                         .asText()
                         .equals(boundDatabase.getDatabaseName())) return "명령의 스키마가 Job 대상과 다릅니다.";
-        Kind kind =
+        OperationKind kind =
                 switch (type) {
-                    case MYSQL_LOGICAL_BACKUP -> Kind.BACKUP;
+                    case MYSQL_LOGICAL_BACKUP -> OperationKind.BACKUP;
                     case MYSQL_RESTORE_VERIFY, MYSQL_RECOVERY_RESTORE, MYSQL_RECOVERY_REPLAY ->
-                            Kind.RESTORE;
-                    default -> Kind.DIAGNOSE;
+                            OperationKind.RESTORE;
+                    default -> OperationKind.DIAGNOSE;
                 };
-        Resources request = requiredResources(type, isolated);
+        ResourceRequirements request = requiredResources(type, isolated);
         String blocked =
                 admit(
                         "task-" + task.getId(),
@@ -167,12 +169,12 @@ public class OperationSafetyAdapter implements OperationSafety {
                 || type == OperationTaskType.MYSQL_RECOVERY_VERIFY;
     }
 
-    private Resources requiredResources(OperationTaskType type, boolean isolated) {
+    private ResourceRequirements requiredResources(OperationTaskType type, boolean isolated) {
         if (type == OperationTaskType.MYSQL_RECOVERY_RESTORE
                 || (type == OperationTaskType.MYSQL_RESTORE_VERIFY && isolated)) {
             return ISOLATED_RESTORE_RESOURCES;
         }
-        return Resources.NONE;
+        return ResourceRequirements.NONE;
     }
 
     private String reservationTarget(
@@ -213,8 +215,8 @@ public class OperationSafetyAdapter implements OperationSafety {
                 "job-" + job.getId(),
                 job,
                 db == null ? null : db.getAssignedAgentId(),
-                Kind.CONFIGURE,
-                Resources.NONE,
+                OperationKind.CONFIGURE,
+                ResourceRequirements.NONE,
                 job.getCreatedAt(),
                 null);
     }
@@ -223,8 +225,8 @@ public class OperationSafetyAdapter implements OperationSafety {
             String command,
             OperationJob job,
             Long agentId,
-            Kind kind,
-            Resources request,
+            OperationKind kind,
+            ResourceRequirements request,
             LocalDateTime createdAt,
             String isolatedTarget) {
         var db =
@@ -279,12 +281,12 @@ public class OperationSafetyAdapter implements OperationSafety {
         var active =
                 reservations.stream()
                         .filter(r -> r.getTargetId().equals(target) && !r.isRetained())
-                        .map(r -> r.isUncertain() ? Kind.UNKNOWN : r.getKind())
+                        .map(r -> r.isUncertain() ? OperationKind.UNKNOWN : r.getKind())
                         .toList();
         var hostReservations =
                 reservations.stream().filter(r -> r.getHostId().equals(host.getId())).toList();
         var reserved =
-                new Resources(
+                new ResourceRequirements(
                         hostReservations.stream().mapToDouble(OperationReservation::getCpu).sum(),
                         hostReservations.stream()
                                 .mapToLong(OperationReservation::getMemoryBytes)
@@ -293,7 +295,7 @@ public class OperationSafetyAdapter implements OperationSafety {
                                 .mapToLong(OperationReservation::getStorageBytes)
                                 .reduce(0, Math::addExact));
         var budget =
-                new Resources(
+                new ResourceRequirements(
                         host.getCpuBudget(),
                         host.getMemoryBudgetBytes(),
                         host.getStorageBudgetBytes());
@@ -313,7 +315,7 @@ public class OperationSafetyAdapter implements OperationSafety {
 
     public void taskFinished(OperationTask task, boolean verified) {
         if (task.getTaskType() == OperationTaskType.MYSQL_TRANSITION) {
-            if (!verified) transitions.result(task, false);
+            if (!verified) transitions.applyTaskResult(task, false);
             return;
         }
         if (task.getTaskType() == OperationTaskType.MYSQL_REPLICA_CREATE
@@ -331,7 +333,7 @@ public class OperationSafetyAdapter implements OperationSafety {
             if (!verified
                     || task.isCancellationRequested()
                     || (job != null && job.isCancellationRequested()))
-                provisioning.result(task, verified);
+                provisioning.applyTaskResult(task, verified);
             return;
         }
         if (!verified) {

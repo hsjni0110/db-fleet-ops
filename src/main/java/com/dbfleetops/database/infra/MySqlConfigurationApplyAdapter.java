@@ -1,21 +1,23 @@
 package com.dbfleetops.database.infra;
 
-import com.dbfleetops.database.application.DatabaseConfigurationApplyPort;
 import com.dbfleetops.database.application.CredentialCipher;
+import com.dbfleetops.database.application.DatabaseConfigurationApplyPort;
 import com.dbfleetops.database.domain.DatabaseCredential;
 import com.dbfleetops.database.domain.ManagedDatabase;
 import com.dbfleetops.database.dto.ConfigurationApplyCommandResult;
 import com.dbfleetops.policy.domain.ConfigurationEngineType;
 import com.dbfleetops.policy.domain.ParameterValueType;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Component;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+
+import javax.sql.DataSource;
 
 @Component
 public class MySqlConfigurationApplyAdapter implements DatabaseConfigurationApplyPort {
@@ -31,7 +33,8 @@ public class MySqlConfigurationApplyAdapter implements DatabaseConfigurationAppl
     private final DatabaseCredentialRepository databaseCredentialRepository;
     private final CredentialCipher credentialCipher;
 
-    public MySqlConfigurationApplyAdapter(ManagedDatabaseRepository managedDatabaseRepository,
+    public MySqlConfigurationApplyAdapter(
+            ManagedDatabaseRepository managedDatabaseRepository,
             DatabaseCredentialRepository databaseCredentialRepository,
             CredentialCipher credentialCipher) {
         this.managedDatabaseRepository = managedDatabaseRepository;
@@ -45,8 +48,11 @@ public class MySqlConfigurationApplyAdapter implements DatabaseConfigurationAppl
     }
 
     @Override
-    public ConfigurationApplyCommandResult applyGlobalParameter(Long databaseId,
-            String parameterName, String targetValue, ParameterValueType valueType) {
+    public ConfigurationApplyCommandResult applyGlobalParameter(
+            Long databaseId,
+            String parameterName,
+            String targetValue,
+            ParameterValueType valueType) {
         validateInput(databaseId, parameterName, targetValue, valueType);
 
         String normalizedParameterName = normalizeParameterName(parameterName);
@@ -57,13 +63,23 @@ public class MySqlConfigurationApplyAdapter implements DatabaseConfigurationAppl
                             + parameterName);
         }
 
-        ManagedDatabase database = managedDatabaseRepository.findById(databaseId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Managed database not found. databaseId=" + databaseId));
+        ManagedDatabase database =
+                managedDatabaseRepository
+                        .findById(databaseId)
+                        .orElseThrow(
+                                () ->
+                                        new IllegalArgumentException(
+                                                "Managed database not found. databaseId="
+                                                        + databaseId));
 
-        DatabaseCredential credential = databaseCredentialRepository.findByDatabaseId(databaseId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Database credential not found. databaseId=" + databaseId));
+        DatabaseCredential credential =
+                databaseCredentialRepository
+                        .findByDatabaseId(databaseId)
+                        .orElseThrow(
+                                () ->
+                                        new IllegalArgumentException(
+                                                "Database credential not found. databaseId="
+                                                        + databaseId));
 
         JdbcTemplate jdbcTemplate = new JdbcTemplate(createDataSource(database, credential));
 
@@ -73,11 +89,14 @@ public class MySqlConfigurationApplyAdapter implements DatabaseConfigurationAppl
 
         jdbcTemplate.execute(sql);
 
-        return ConfigurationApplyCommandResult.success(normalizedParameterName, normalizedValue,
-                "MySQL global parameter applied.");
+        return ConfigurationApplyCommandResult.success(
+                normalizedParameterName, normalizedValue, "MySQL global parameter applied.");
     }
 
-    private void validateInput(Long databaseId, String parameterName, String targetValue,
+    private void validateInput(
+            Long databaseId,
+            String parameterName,
+            String targetValue,
             ParameterValueType valueType) {
         if (databaseId == null) {
             throw new IllegalArgumentException("databaseId is required.");
@@ -135,7 +154,9 @@ public class MySqlConfigurationApplyAdapter implements DatabaseConfigurationAppl
     private String normalizeStringValue(String targetValue) {
         String value = targetValue.trim();
 
-        if (value.contains(";") || value.contains("--") || value.contains("/*")
+        if (value.contains(";")
+                || value.contains("--")
+                || value.contains("/*")
                 || value.contains("*/")) {
             throw new IllegalArgumentException("Unsafe STRING targetValue.");
         }
@@ -143,11 +164,15 @@ public class MySqlConfigurationApplyAdapter implements DatabaseConfigurationAppl
         return value;
     }
 
-    private String buildSetGlobalSql(String parameterName, String normalizedValue,
-            ParameterValueType valueType) {
+    private String buildSetGlobalSql(
+            String parameterName, String normalizedValue, ParameterValueType valueType) {
         return switch (valueType) {
-            case BOOLEAN, STRING -> "SET GLOBAL " + parameterName + " = '"
-                    + escapeSqlLiteral(normalizedValue) + "'";
+            case BOOLEAN, STRING ->
+                    "SET GLOBAL "
+                            + parameterName
+                            + " = '"
+                            + escapeSqlLiteral(normalizedValue)
+                            + "'";
 
             case NUMBER -> "SET GLOBAL " + parameterName + " = " + normalizedValue;
         };
@@ -166,13 +191,17 @@ public class MySqlConfigurationApplyAdapter implements DatabaseConfigurationAppl
 
         dataSource.setUsername(credential.getUsername());
 
-        dataSource.setPassword(credential.revealPassword(credentialCipher));
+        dataSource.setPassword(credentialCipher.decrypt(credential.getEncryptedPassword()));
 
         return dataSource;
     }
 
     private String buildJdbcUrl(ManagedDatabase database) {
-        return "jdbc:mysql://" + database.getHost() + ":" + database.getPort() + "/"
+        return "jdbc:mysql://"
+                + database.getHost()
+                + ":"
+                + database.getPort()
+                + "/"
                 + database.getDatabaseName()
                 + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
     }

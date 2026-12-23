@@ -1,7 +1,7 @@
 package com.dbfleetops.health.infra;
 
-import com.dbfleetops.database.domain.DatabaseCredential;
 import com.dbfleetops.database.application.CredentialCipher;
+import com.dbfleetops.database.domain.DatabaseCredential;
 import com.dbfleetops.database.domain.DatabaseEngine;
 import com.dbfleetops.database.domain.ManagedDatabase;
 import com.dbfleetops.health.domain.ConnectionSummary;
@@ -12,6 +12,7 @@ import com.dbfleetops.health.domain.LongTransactionInfo;
 import com.dbfleetops.health.domain.SessionInfo;
 import com.dbfleetops.health.domain.SlowQueryInfo;
 import com.dbfleetops.health.port.DatabaseDiagnosticPort;
+
 import org.springframework.stereotype.Component;
 
 import java.sql.Connection;
@@ -34,162 +35,89 @@ public class MySqlDiagnosticAdapter implements DatabaseDiagnosticPort {
     }
 
     @Override
-    public DatabaseVersionInfo getVersion(
-            ManagedDatabase database,
-            DatabaseCredential credential
-    ) {
-        try (
-                Connection connection = getConnection(database, credential);
+    public DatabaseVersionInfo getVersion(ManagedDatabase database, DatabaseCredential credential) {
+        try (Connection connection = getConnection(database, credential);
                 Statement statement = connection.createStatement();
-                ResultSet resultSet = statement.executeQuery("SELECT VERSION()")
-        ) {
+                ResultSet resultSet = statement.executeQuery("SELECT VERSION()")) {
             if (resultSet.next()) {
-                return new DatabaseVersionInfo(
-                        resultSet.getString(1)
-                );
+                return new DatabaseVersionInfo(resultSet.getString(1));
             }
 
             throw new IllegalStateException("MySQL version result is empty.");
         } catch (Exception e) {
-            throw new IllegalStateException(
-                    "Failed to get MySQL version.",
-                    e
-            );
+            throw new IllegalStateException("Failed to get MySQL version.", e);
         }
     }
 
     @Override
-    public DatabaseUptimeInfo getUptime(
-            ManagedDatabase database,
-            DatabaseCredential credential
-    ) {
-        try (
-                Connection connection = getConnection(database, credential);
+    public DatabaseUptimeInfo getUptime(ManagedDatabase database, DatabaseCredential credential) {
+        try (Connection connection = getConnection(database, credential);
                 Statement statement = connection.createStatement();
-                ResultSet resultSet = statement.executeQuery(
-                        "SHOW GLOBAL STATUS LIKE 'Uptime'"
-                )
-        ) {
+                ResultSet resultSet = statement.executeQuery("SHOW GLOBAL STATUS LIKE 'Uptime'")) {
             if (resultSet.next()) {
-                return new DatabaseUptimeInfo(
-                        Long.parseLong(resultSet.getString("Value"))
-                );
+                return new DatabaseUptimeInfo(Long.parseLong(resultSet.getString("Value")));
             }
 
             throw new IllegalStateException("MySQL uptime result is empty.");
         } catch (Exception e) {
-            throw new IllegalStateException(
-                    "Failed to get MySQL uptime.",
-                    e
-            );
+            throw new IllegalStateException("Failed to get MySQL uptime.", e);
         }
     }
 
     @Override
     public ConnectionSummary getConnectionSummary(
-            ManagedDatabase database,
-            DatabaseCredential credential
-    ) {
-        try (
-                Connection connection = getConnection(database, credential);
-                Statement statement = connection.createStatement()
-        ) {
-            int currentConnections = getStatusValue(
-                    statement,
-                    "Threads_connected"
-            );
-    
-            int runningConnections = getStatusValue(
-                    statement,
-                    "Threads_running"
-            );
-    
-            int maxConnections = getVariableValue(
-                    statement,
-                    "max_connections"
-            );
-    
-            double usagePercent =
-                    calculateUsagePercent(
-                            currentConnections,
-                            maxConnections
-                    );
-    
+            ManagedDatabase database, DatabaseCredential credential) {
+        try (Connection connection = getConnection(database, credential);
+                Statement statement = connection.createStatement()) {
+            int currentConnections = getStatusValue(statement, "Threads_connected");
+
+            int runningConnections = getStatusValue(statement, "Threads_running");
+
+            int maxConnections = getVariableValue(statement, "max_connections");
+
+            double usagePercent = calculateUsagePercent(currentConnections, maxConnections);
+
             return new ConnectionSummary(
-                    currentConnections,
-                    runningConnections,
-                    maxConnections,
-                    usagePercent
-            );
+                    currentConnections, runningConnections, maxConnections, usagePercent);
         } catch (Exception e) {
-            throw new IllegalStateException(
-                    "Failed to get MySQL connection summary.",
-                    e
-            );
+            throw new IllegalStateException("Failed to get MySQL connection summary.", e);
         }
     }
 
-    private int getStatusValue(
-        Statement statement,
-        String name
-    ) throws Exception {
-        try (
-                ResultSet resultSet = statement.executeQuery(
-                        "SHOW GLOBAL STATUS LIKE '" + name + "'"
-                )
-        ) {
+    private int getStatusValue(Statement statement, String name) throws Exception {
+        try (ResultSet resultSet =
+                statement.executeQuery("SHOW GLOBAL STATUS LIKE '" + name + "'")) {
             if (resultSet.next()) {
-                return Integer.parseInt(
-                        resultSet.getString("Value")
-                );
+                return Integer.parseInt(resultSet.getString("Value"));
             }
 
-            throw new IllegalStateException(
-                    "MySQL status value not found. name=" + name
-            );
+            throw new IllegalStateException("MySQL status value not found. name=" + name);
         }
     }
 
-    private int getVariableValue(
-            Statement statement,
-            String name
-    ) throws Exception {
-        try (
-                ResultSet resultSet = statement.executeQuery(
-                        "SHOW GLOBAL VARIABLES LIKE '" + name + "'"
-                )
-        ) {
+    private int getVariableValue(Statement statement, String name) throws Exception {
+        try (ResultSet resultSet =
+                statement.executeQuery("SHOW GLOBAL VARIABLES LIKE '" + name + "'")) {
             if (resultSet.next()) {
-                return Integer.parseInt(
-                        resultSet.getString("Value")
-                );
+                return Integer.parseInt(resultSet.getString("Value"));
             }
 
-            throw new IllegalStateException(
-                    "MySQL variable value not found. name=" + name
-            );
+            throw new IllegalStateException("MySQL variable value not found. name=" + name);
         }
     }
 
-    private double calculateUsagePercent(
-            int currentConnections,
-            int maxConnections
-    ) {
+    private double calculateUsagePercent(int currentConnections, int maxConnections) {
         if (maxConnections <= 0) {
             return 0.0;
         }
 
-        return Math.round(
-                ((double) currentConnections / maxConnections * 100.0) * 100.0
-        ) / 100.0;
+        return Math.round(((double) currentConnections / maxConnections * 100.0) * 100.0) / 100.0;
     }
 
     @Override
-    public List<SessionInfo> getSessions(
-            ManagedDatabase database,
-            DatabaseCredential credential
-    ) {
-        String sql = """
+    public List<SessionInfo> getSessions(ManagedDatabase database, DatabaseCredential credential) {
+        String sql =
+                """
                 SELECT
                     ID,
                     USER,
@@ -203,13 +131,10 @@ public class MySqlDiagnosticAdapter implements DatabaseDiagnosticPort {
                 ORDER BY TIME DESC
                 """;
 
-        try (
-                Connection connection = getConnection(database, credential);
+        try (Connection connection = getConnection(database, credential);
                 Statement statement = connection.createStatement();
-                ResultSet resultSet = statement.executeQuery(sql)
-        ) {
-            List<SessionInfo> sessions =
-                    new java.util.ArrayList<>();
+                ResultSet resultSet = statement.executeQuery(sql)) {
+            List<SessionInfo> sessions = new java.util.ArrayList<>();
 
             while (resultSet.next()) {
                 sessions.add(
@@ -221,31 +146,21 @@ public class MySqlDiagnosticAdapter implements DatabaseDiagnosticPort {
                                 resultSet.getString("COMMAND"),
                                 resultSet.getLong("TIME"),
                                 resultSet.getString("STATE"),
-                                preview(
-                                        resultSet.getString("INFO")
-                                )
-                        )
-                );
+                                preview(resultSet.getString("INFO"))));
             }
 
             return sessions;
         } catch (Exception e) {
-            throw new IllegalStateException(
-                    "Failed to get MySQL sessions.",
-                    e
-            );
+            throw new IllegalStateException("Failed to get MySQL sessions.", e);
         }
     }
 
-    private String preview(
-        String value
-    ) {
+    private String preview(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }
 
-        String normalized =
-                value.replaceAll("\\s+", " ").trim();
+        String normalized = value.replaceAll("\\s+", " ").trim();
 
         int maxLength = 300;
 
@@ -258,10 +173,9 @@ public class MySqlDiagnosticAdapter implements DatabaseDiagnosticPort {
 
     @Override
     public List<LongTransactionInfo> getLongTransactions(
-            ManagedDatabase database,
-            DatabaseCredential credential
-    ) {
-        String sql = """
+            ManagedDatabase database, DatabaseCredential credential) {
+        String sql =
+                """
                 SELECT
                     trx_id,
                     trx_state,
@@ -274,43 +188,33 @@ public class MySqlDiagnosticAdapter implements DatabaseDiagnosticPort {
                 ORDER BY trx_started ASC
                 """;
 
-        try (
-                Connection connection = getConnection(database, credential);
+        try (Connection connection = getConnection(database, credential);
                 Statement statement = connection.createStatement();
-                ResultSet resultSet = statement.executeQuery(sql)
-        ) {
-            List<LongTransactionInfo> transactions =
-                    new java.util.ArrayList<>();
+                ResultSet resultSet = statement.executeQuery(sql)) {
+            List<LongTransactionInfo> transactions = new java.util.ArrayList<>();
 
             while (resultSet.next()) {
                 transactions.add(
                         new LongTransactionInfo(
                                 resultSet.getString("trx_id"),
                                 resultSet.getString("trx_state"),
-                                resultSet.getTimestamp("trx_started")
-                                        .toLocalDateTime(),
+                                resultSet.getTimestamp("trx_started").toLocalDateTime(),
                                 resultSet.getLong("duration_seconds"),
                                 resultSet.getLong("trx_mysql_thread_id"),
-                                preview(resultSet.getString("trx_query"))
-                        )
-                );
+                                preview(resultSet.getString("trx_query"))));
             }
 
             return transactions;
         } catch (Exception e) {
-            throw new IllegalStateException(
-                    "Failed to get MySQL long transactions.",
-                    e
-            );
+            throw new IllegalStateException("Failed to get MySQL long transactions.", e);
         }
     }
 
     @Override
     public List<LockWaitInfo> getLockWaits(
-            ManagedDatabase database,
-            DatabaseCredential credential
-    ) {
-        String sql = """
+            ManagedDatabase database, DatabaseCredential credential) {
+        String sql =
+                """
                 SELECT
                     lock_waits.requesting_engine_transaction_id AS waiting_trx_id,
                     waiting_thread.processlist_id AS waiting_thread_id,
@@ -328,13 +232,10 @@ public class MySqlDiagnosticAdapter implements DatabaseDiagnosticPort {
                     AND blocking_thread.processlist_id IS NOT NULL
                 """;
 
-        try (
-                Connection connection = getConnection(database, credential);
+        try (Connection connection = getConnection(database, credential);
                 Statement statement = connection.createStatement();
-                ResultSet resultSet = statement.executeQuery(sql)
-        ) {
-            List<LockWaitInfo> lockWaits =
-                    new java.util.ArrayList<>();
+                ResultSet resultSet = statement.executeQuery(sql)) {
+            List<LockWaitInfo> lockWaits = new java.util.ArrayList<>();
 
             while (resultSet.next()) {
                 lockWaits.add(
@@ -344,26 +245,20 @@ public class MySqlDiagnosticAdapter implements DatabaseDiagnosticPort {
                                 preview(resultSet.getString("waiting_query")),
                                 resultSet.getString("blocking_trx_id"),
                                 resultSet.getLong("blocking_thread_id"),
-                                preview(resultSet.getString("blocking_query"))
-                        )
-                );
+                                preview(resultSet.getString("blocking_query"))));
             }
 
             return lockWaits;
         } catch (java.sql.SQLException e) {
-            throw new IllegalStateException(
-                    "Failed to get MySQL lock waits.",
-                    e
-            );
+            throw new IllegalStateException("Failed to get MySQL lock waits.", e);
         }
     }
 
     @Override
     public List<SlowQueryInfo> getSlowQueries(
-            ManagedDatabase database,
-            DatabaseCredential credential
-    ) {
-        String sql = """
+            ManagedDatabase database, DatabaseCredential credential) {
+        String sql =
+                """
                 SELECT
                     DIGEST_TEXT,
                     COUNT_STAR,
@@ -377,13 +272,10 @@ public class MySqlDiagnosticAdapter implements DatabaseDiagnosticPort {
                 LIMIT 10
                 """;
 
-        try (
-                Connection connection = getConnection(database, credential);
+        try (Connection connection = getConnection(database, credential);
                 Statement statement = connection.createStatement();
-                ResultSet resultSet = statement.executeQuery(sql)
-        ) {
-            List<SlowQueryInfo> slowQueries =
-                    new java.util.ArrayList<>();
+                ResultSet resultSet = statement.executeQuery(sql)) {
+            List<SlowQueryInfo> slowQueries = new java.util.ArrayList<>();
 
             while (resultSet.next()) {
                 slowQueries.add(
@@ -393,36 +285,29 @@ public class MySqlDiagnosticAdapter implements DatabaseDiagnosticPort {
                                 resultSet.getDouble("avg_seconds"),
                                 resultSet.getDouble("max_seconds"),
                                 resultSet.getLong("SUM_ROWS_EXAMINED"),
-                                resultSet.getLong("SUM_ROWS_SENT")
-                        )
-                );
+                                resultSet.getLong("SUM_ROWS_SENT")));
             }
 
             return slowQueries;
         } catch (Exception e) {
-            throw new IllegalStateException(
-                    "Failed to get MySQL slow queries.",
-                    e
-            );
+            throw new IllegalStateException("Failed to get MySQL slow queries.", e);
         }
     }
 
-    private Connection getConnection(
-            ManagedDatabase database,
-            DatabaseCredential credential
-    ) throws java.sql.SQLException {
-        String jdbcUrl = "jdbc:mysql://"
-                + database.getHost()
-                + ":"
-                + database.getPort()
-                + "/"
-                + database.getDatabaseName()
-                + "?connectTimeout=3000&socketTimeout=3000";
+    private Connection getConnection(ManagedDatabase database, DatabaseCredential credential)
+            throws java.sql.SQLException {
+        String jdbcUrl =
+                "jdbc:mysql://"
+                        + database.getHost()
+                        + ":"
+                        + database.getPort()
+                        + "/"
+                        + database.getDatabaseName()
+                        + "?connectTimeout=3000&socketTimeout=3000";
 
         return DriverManager.getConnection(
                 jdbcUrl,
                 credential.getUsername(),
-                credential.revealPassword(credentialCipher)
-        );
+                credentialCipher.decrypt(credential.getEncryptedPassword()));
     }
 }

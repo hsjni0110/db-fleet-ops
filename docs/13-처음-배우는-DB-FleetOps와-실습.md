@@ -2,7 +2,11 @@
 
 **직접 DB를 만들고 주문 두 건을 넣은 다음, 한 건을 지우고 삭제 전 데이터가 담긴 별도 DB를 만듭니다.** 버튼을 누를 때마다 어떤 코드가 실행되는지 함께 봅니다. 먼저 모든 용어를 외울 필요는 없습니다.
 
-이 문서의 사진은 2026년 12월 23일 로컬 콘솔에서 직접 조작해 찍었습니다. 입력 폼과 계획 카드는 같은 값을 다시 열어 읽기 좋은 영역만 캡처했습니다. 화면의 `DB #8`, 작업 번호, 긴 식별자, 포트, 시각은 촬영 환경의 값입니다. 직접 실습할 때는 **내 화면의 값**을 사용하세요. 기존 등록 DB가 아닌 새 `fleetops_learning`에 가짜 주문만 넣습니다.
+실습에는 새 `fleetops_learning` DB와 가짜 주문만 사용합니다.
+
+사진은 2026년 12월 23일 로컬 콘솔에서 촬영했습니다. 입력 폼과 계획 카드는 같은 값을 다시 열어 필요한 영역을 캡처했습니다. 사진의 DB 번호·작업 번호·식별자·포트·시각은 촬영 환경의 값입니다. **명령을 실행할 때는 내 화면에 나온 값을 사용하세요.**
+
+**읽는 순서:** [화면 열기](#0-화면-열기) → 아래 1~6단계 → [전체 구조](#지금-본-흐름으로-아키텍처-이해하기). 각 단계는 **화면에서 실행 → 결과 확인 → 관련 코드 읽기** 순서입니다.
 
 | 순서 | 직접 할 일 | 다음으로 가기 전에 볼 것 | 왜 하는가 |
 |---|---|---|---|
@@ -83,7 +87,7 @@ npm --prefix db-fleetops-console run dev -- --port 5173 --strictPort
 
 | 순서 | 파일 · 찾을 함수 | 이 실습에서 하는 일 |
 |---|---|---|
-| ① 화면 | [InstanceProvisionPanel.vue](../db-fleetops-console/src/components/InstanceProvisionPanel.vue) · `create()` | 입력한 계정을 저장하고 구축 요청을 보냅니다. |
+| ① 화면 | [InstanceProvisionPanel.vue](../db-fleetops-console/src/components/InstanceProvisionPanel.vue) · `createInstance()` | 입력한 계정을 저장하고 구축 요청을 보냅니다. |
 | ② 요청 | [instanceApi.ts](../db-fleetops-console/src/api/instanceApi.ts) · `provisionInstance()` | `POST /api/instances`를 호출합니다. |
 | ③ 접수 | [InstanceController.java](../src/main/java/com/dbfleetops/topology/api/InstanceController.java) · `create()` | Java 서비스에 입력을 전달하고 HTTP 202를 반환합니다. |
 | ④ 작업 기록 | [InstanceProvisioningService.java](../src/main/java/com/dbfleetops/topology/application/InstanceProvisioningService.java) · `create()`, `start()` | 관리 DB와 구축 Job을 저장하고 Agent가 받을 Task를 만듭니다. |
@@ -96,15 +100,15 @@ npm --prefix db-fleetops-console run dev -- --port 5173 --strictPort
 var job =
         OperationJob.create(
                 JobType.INSTANCE_PROVISION,
-                db.getId(),
+                database.getId(),
                 "operator",
-                r.requestId(),
-                r.requestId(),
+                request.requestId(),
+                request.requestId(),
                 LocalDateTime.now());
-em.persist(job);
+entityManager.persist(job);
 ```
 
-여기서는 작업을 저장합니다. 브라우저 요청 안에서 MySQL 기동까지 기다리지 않습니다. [Worker의 `acquireAvailableJob()`](../src/main/java/com/dbfleetops/worker/application/OperationJobAcquisitionScheduler.java)이 작업을 가져가고, [InstanceOperationExecution의 `execute()`](../src/main/java/com/dbfleetops/topology/adapter/InstanceOperationExecution.java)가 `start()`를 호출합니다. Agent 실행 결과가 돌아오면 `InstanceProvisioningService.result()`가 구축 상태에 반영합니다.
+여기서는 작업을 저장합니다. 브라우저 요청 안에서 MySQL 기동까지 기다리지 않습니다. [Worker의 `acquireAvailableJob()`](../src/main/java/com/dbfleetops/worker/application/OperationJobAcquisitionScheduler.java)이 작업을 가져가고, [InstanceOperationExecution의 `execute()`](../src/main/java/com/dbfleetops/topology/adapter/InstanceOperationExecution.java)가 `start()`를 호출합니다. Agent 실행 결과가 돌아오면 `InstanceProvisioningService.applyTaskResult()`가 구축 상태에 반영합니다.
 
 **왜 나눴나요?** DB 기동처럼 오래 걸리는 일을 기록으로 남겨, 화면을 닫아도 진행 상태와 실패 이유를 다시 볼 수 있게 하기 위해서입니다. HTTP 202는 접수됐다는 뜻이며 DB 생성 완료를 뜻하지 않습니다.
 
@@ -164,7 +168,7 @@ DB 상세의 **정기 백업·Binlog 보호**를 켭니다. `3600초 / 7일`을 
 
 | 순서 | 파일 · 함수 | 하는 일 |
 |---|---|---|
-| ① 화면 저장 | [DataProtectionPanel.vue](../db-fleetops-console/src/components/DataProtectionPanel.vue) · `save()` | `PUT /api/databases/{DB번호}/protection/policy`로 주기와 보존 기간을 보냅니다. |
+| ① 화면 저장 | [DataProtectionPanel.vue](../db-fleetops-console/src/components/DataProtectionPanel.vue) · `savePolicy()` | [protectionApi.ts](../db-fleetops-console/src/api/protectionApi.ts)의 `saveProtectionPolicy()`를 통해 주기와 보존 기간을 보냅니다. |
 | ② 정책 저장 | [BackupPolicyService.java](../src/main/java/com/dbfleetops/backup/application/BackupPolicyService.java) · `configure()` | 켜짐 여부와 다음 실행 시각을 저장합니다. |
 | ③ 실행 시점 확인 | [BackupPolicyScheduler.java](../src/main/java/com/dbfleetops/backup/application/BackupPolicyScheduler.java) · `tick()` | 실행할 정책을 찾아 `BackupPolicyService.tick()`을 호출합니다. |
 | ④ 실제 파일 생성 | [mysql_dump_runner.go](../agent-go/internal/infra/backup/mysql_dump_runner.go) · `Run()` | Agent가 MySQL 덤프를 만듭니다. |
@@ -232,7 +236,12 @@ confirmed.value = false;
 
 `input()`은 선택한 시각 등을 담고, `previewRecovery()`는 서버에 계획 분석을 요청합니다. 응답을 `plan.value`에 넣으면 화면의 기대값 표가 바뀝니다. 새 계획을 받았으므로 확인 체크는 다시 해제합니다.
 
-[recoveryApi.ts](../db-fleetops-console/src/api/recoveryApi.ts)의 `previewRecovery()` → [RecoveryController.java](../src/main/java/com/dbfleetops/recovery/RecoveryController.java)의 `preview()` → [RecoveryService.java](../src/main/java/com/dbfleetops/recovery/RecoveryService.java)의 `preview()` 순서로 이어집니다. 실제 변경 내역 분석은 Agent의 [plan.go](../agent-go/internal/infra/recovery/plan.go)에서 수행합니다. 이 파일에서 `expectations`, `transactions`, `blockers`를 검색하면 화면 표와 차단 사유에 들어갈 결과를 찾을 수 있습니다.
+| 순서 | 코드 | 확인할 내용 |
+|---|---|---|
+| ① 요청 전송 | [recoveryApi.ts](../db-fleetops-console/src/api/recoveryApi.ts) · `previewRecovery()` | 선택한 복구 시각 등을 서버로 보냅니다. |
+| ② 요청 접수 | [RecoveryController.java](../src/main/java/com/dbfleetops/recovery/RecoveryController.java) · `preview()` | 요청을 복구 서비스에 전달합니다. |
+| ③ 분석 조율 | [RecoveryService.java](../src/main/java/com/dbfleetops/recovery/RecoveryService.java) · `preview()` | 계획 분석을 요청하고 진행 정보를 반환합니다. |
+| ④ 실제 분석 | [plan.go](../agent-go/internal/infra/recovery/plan.go) | `expectations`는 기대값, `transactions`는 변경 내역, `blockers`는 차단 사유입니다. |
 
 **왜 실행 전에 계획을 보여주나요?** 복구가 기술적으로 성공해도 잘못 고른 시각의 데이터라면 원하는 결과가 아니기 때문입니다.
 
@@ -328,6 +337,8 @@ flowchart LR
 운영자는 Mac 브라우저에서 요청합니다. API는 **무엇을 할지 기록**하고, Worker는 **대기 중인 작업을 진행**하며, 호스트 Agent는 **실제 Docker와 MySQL을 조작하고 확인**합니다. Metadata에는 관리 대상과 작업 이력을, 관리 MySQL에는 실제 주문을 저장합니다.
 
 루트 Compose는 API·Worker·Agent 등을 띄웁니다. 이번 실습의 원본과 복구본은 Compose 파일을 추가해서 만든 것이 아니라 **제품 요청을 받은 Agent가 생성**했습니다. 이것이 DB마다 Compose 파일을 새로 작성하지 않도록 구성한 이유입니다.
+
+각 코드의 책임과 참조 방향은 [ADR-0018](adr/0018-code-boundaries-and-contracts.md)에 정리했습니다. 화면·API·서비스·Agent가 어디에서 연결되는지 확인한 뒤 읽으면 됩니다.
 
 일반 주문 애플리케이션의 SQL은 FleetOps API를 통과하지 않습니다. 이 실습에서는 컨테이너 안에서 직접 조회했습니다. 클러스터를 구성하면 애플리케이션은 HAProxy 접속점으로 연결합니다.
 

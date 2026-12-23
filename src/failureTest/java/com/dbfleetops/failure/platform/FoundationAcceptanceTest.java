@@ -59,7 +59,7 @@ class FoundationAcceptanceTest {
             }
             var db =
                     com.dbfleetops.database.domain.ManagedDatabase.register(
-                            new com.dbfleetops.database.dto.RegisterManagedDatabaseRequest(
+                            new com.dbfleetops.database.domain.DatabaseRegistration(
                                     "observed",
                                     "observed-db",
                                     3306,

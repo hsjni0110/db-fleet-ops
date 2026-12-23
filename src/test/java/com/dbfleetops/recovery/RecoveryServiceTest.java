@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.dbfleetops.database.domain.*;
-import com.dbfleetops.database.dto.RegisterManagedDatabaseRequest;
+import com.dbfleetops.database.domain.DatabaseRegistration;
 import com.dbfleetops.database.infra.ManagedDatabaseRepository;
 import com.dbfleetops.operation.job.application.required.JobStore;
 import com.dbfleetops.operation.shared.application.required.AgentReader;
@@ -34,7 +34,9 @@ class RecoveryServiceTest {
                 clock,
                 backups,
                 mock(com.dbfleetops.topology.application.TopologyService.class),
-                mock(com.dbfleetops.ha.application.PitrTransitionService.class));
+                mock(
+                        com.dbfleetops.recovery.application.required.RecoveryServiceTransitions
+                                .class));
     }
 
     @Test
@@ -56,8 +58,8 @@ class RecoveryServiceTest {
                                 expiredService.switchService(
                                         1L,
                                         3L,
-                                        new com.dbfleetops.ha.application.PitrTransitionService
-                                                .Acceptance(
+                                        new com.dbfleetops.recovery.application.required
+                                                .RecoveryServiceTransitions.Acceptance(
                                                 "ce2caa9b-6f58-45ce-a66e-73410437af2a",
                                                 true,
                                                 true)))
@@ -66,7 +68,7 @@ class RecoveryServiceTest {
 
     private final ManagedDatabase db =
             ManagedDatabase.register(
-                    new RegisterManagedDatabaseRequest(
+                    new DatabaseRegistration(
                             "coupon",
                             "localhost",
                             3306,

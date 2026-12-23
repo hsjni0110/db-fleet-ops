@@ -7,21 +7,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.time.OffsetDateTime;
-import java.util.Optional;
-
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.slf4j.LoggerFactory;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 import com.dbfleetops.database.domain.DatabaseCredential;
 import com.dbfleetops.database.domain.DatabaseEngine;
+import com.dbfleetops.database.domain.DatabaseRegistration;
 import com.dbfleetops.database.domain.ManagedDatabase;
-import com.dbfleetops.database.dto.RegisterManagedDatabaseRequest;
 import com.dbfleetops.database.infra.DatabaseCredentialRepository;
 import com.dbfleetops.database.infra.ManagedDatabaseRepository;
 import com.dbfleetops.health.domain.DatabaseErrorCode;
@@ -34,28 +28,29 @@ import com.dbfleetops.health.infra.DatabaseHealthResultRepository;
 import com.dbfleetops.health.port.DatabaseHealthCheckPort;
 import com.dbfleetops.health.port.DatabaseHealthProbe;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
+
+import java.time.OffsetDateTime;
+import java.util.Optional;
 
 @ExtendWith(MockitoExtension.class)
 class DatabaseHealthServiceTest {
 
-    @Mock
-    private DatabaseHealthProbe databaseHealthProbe;
+    @Mock private DatabaseHealthProbe databaseHealthProbe;
 
-    @Mock
-    private ManagedDatabaseRepository databaseRepository;
+    @Mock private ManagedDatabaseRepository databaseRepository;
 
-    @Mock
-    private DatabaseCredentialRepository credentialRepository;
+    @Mock private DatabaseCredentialRepository credentialRepository;
 
-    @Mock
-    private DatabaseHealthCheckPortRegistry healthCheckPortRegistry;
+    @Mock private DatabaseHealthCheckPortRegistry healthCheckPortRegistry;
 
-    @Mock
-    private DatabaseHealthResultRepository healthResultRepository;
+    @Mock private DatabaseHealthResultRepository healthResultRepository;
 
     private DatabaseHealthService service;
 
@@ -64,17 +59,15 @@ class DatabaseHealthServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new DatabaseHealthService(
-                databaseHealthProbe,
-                databaseRepository,
-                credentialRepository,
-                healthCheckPortRegistry,
-                healthResultRepository
-        );
+        service =
+                new DatabaseHealthService(
+                        databaseHealthProbe,
+                        databaseRepository,
+                        credentialRepository,
+                        healthCheckPortRegistry,
+                        healthResultRepository);
 
-        logger = (Logger) LoggerFactory.getLogger(
-                DatabaseHealthService.class
-        );
+        logger = (Logger) LoggerFactory.getLogger(DatabaseHealthService.class);
 
         appender = new ListAppender<>();
         appender.start();
@@ -90,38 +83,29 @@ class DatabaseHealthServiceTest {
 
     @Test
     void returnsUpHealthResultAndLogsAtInfoLevel() {
-        DatabaseHealth expected = DatabaseHealth.up(
-                "MYSQL",
-                "127.0.0.1",
-                3306,
-                12L,
-                OffsetDateTime.parse(
-                        "2026-06-29T17:30:00+09:00"
-                )
-        );
+        DatabaseHealth expected =
+                DatabaseHealth.up(
+                        "MYSQL",
+                        "127.0.0.1",
+                        3306,
+                        12L,
+                        OffsetDateTime.parse("2026-06-29T17:30:00+09:00"));
 
-        when(databaseHealthProbe.check())
-                .thenReturn(expected);
+        when(databaseHealthProbe.check()).thenReturn(expected);
 
-        DatabaseHealth actual =
-                service.checkDefaultDatabase();
+        DatabaseHealth actual = service.checkDefaultDatabase();
 
-        assertThat(actual)
-                .isEqualTo(expected);
+        assertThat(actual).isEqualTo(expected);
 
-        assertThat(actual.status())
-                .isEqualTo(DatabaseStatus.UP);
+        assertThat(actual.status()).isEqualTo(DatabaseStatus.UP);
 
         verify(databaseHealthProbe).check();
 
-        assertThat(appender.list)
-                .hasSize(1);
+        assertThat(appender.list).hasSize(1);
 
-        ILoggingEvent event =
-                appender.list.getFirst();
+        ILoggingEvent event = appender.list.getFirst();
 
-        assertThat(event.getLevel())
-                .isEqualTo(Level.INFO);
+        assertThat(event.getLevel()).isEqualTo(Level.INFO);
 
         assertThat(event.getFormattedMessage())
                 .contains(
@@ -131,51 +115,38 @@ class DatabaseHealthServiceTest {
                         "port=3306",
                         "status=UP",
                         "latencyMs=12",
-                        "errorCode=NONE"
-                );
+                        "errorCode=NONE");
     }
 
     @Test
     void returnsDownHealthResultAndLogsAtWarnLevel() {
-        DatabaseHealth expected = DatabaseHealth.down(
-                "MYSQL",
-                "127.0.0.1",
-                3306,
-                1000L,
-                OffsetDateTime.parse(
-                        "2026-06-29T17:31:00+09:00"
-                ),
-                DatabaseErrorCode.CONNECTION_REFUSED,
-                "Database connection was refused."
-        );
+        DatabaseHealth expected =
+                DatabaseHealth.down(
+                        "MYSQL",
+                        "127.0.0.1",
+                        3306,
+                        1000L,
+                        OffsetDateTime.parse("2026-06-29T17:31:00+09:00"),
+                        DatabaseErrorCode.CONNECTION_REFUSED,
+                        "Database connection was refused.");
 
-        when(databaseHealthProbe.check())
-                .thenReturn(expected);
+        when(databaseHealthProbe.check()).thenReturn(expected);
 
-        DatabaseHealth actual =
-                service.checkDefaultDatabase();
+        DatabaseHealth actual = service.checkDefaultDatabase();
 
-        assertThat(actual)
-                .isEqualTo(expected);
+        assertThat(actual).isEqualTo(expected);
 
-        assertThat(actual.status())
-                .isEqualTo(DatabaseStatus.DOWN);
+        assertThat(actual.status()).isEqualTo(DatabaseStatus.DOWN);
 
-        assertThat(actual.errorCode())
-                .isEqualTo(
-                        DatabaseErrorCode.CONNECTION_REFUSED
-                );
+        assertThat(actual.errorCode()).isEqualTo(DatabaseErrorCode.CONNECTION_REFUSED);
 
         verify(databaseHealthProbe).check();
 
-        assertThat(appender.list)
-                .hasSize(1);
+        assertThat(appender.list).hasSize(1);
 
-        ILoggingEvent event =
-                appender.list.getFirst();
+        ILoggingEvent event = appender.list.getFirst();
 
-        assertThat(event.getLevel())
-                .isEqualTo(Level.WARN);
+        assertThat(event.getLevel()).isEqualTo(Level.WARN);
 
         assertThat(event.getFormattedMessage())
                 .contains(
@@ -185,151 +156,112 @@ class DatabaseHealthServiceTest {
                         "port=3306",
                         "status=DOWN",
                         "latencyMs=1000",
-                        "errorCode=CONNECTION_REFUSED"
-                );
+                        "errorCode=CONNECTION_REFUSED");
     }
 
     @Test
     void logsAuthenticationFailureErrorCode() {
-        DatabaseHealth expected = DatabaseHealth.down(
-                "MYSQL",
-                "127.0.0.1",
-                3306,
-                45L,
-                OffsetDateTime.parse(
-                        "2026-06-29T17:32:00+09:00"
-                ),
-                DatabaseErrorCode.AUTHENTICATION_FAILED,
-                "Database authentication failed."
-        );
+        DatabaseHealth expected =
+                DatabaseHealth.down(
+                        "MYSQL",
+                        "127.0.0.1",
+                        3306,
+                        45L,
+                        OffsetDateTime.parse("2026-06-29T17:32:00+09:00"),
+                        DatabaseErrorCode.AUTHENTICATION_FAILED,
+                        "Database authentication failed.");
 
-        when(databaseHealthProbe.check())
-                .thenReturn(expected);
+        when(databaseHealthProbe.check()).thenReturn(expected);
 
-        DatabaseHealth actual =
-                service.checkDefaultDatabase();
+        DatabaseHealth actual = service.checkDefaultDatabase();
 
-        assertThat(actual.status())
-                .isEqualTo(DatabaseStatus.DOWN);
+        assertThat(actual.status()).isEqualTo(DatabaseStatus.DOWN);
 
-        assertThat(actual.errorCode())
-                .isEqualTo(
-                        DatabaseErrorCode.AUTHENTICATION_FAILED
-                );
+        assertThat(actual.errorCode()).isEqualTo(DatabaseErrorCode.AUTHENTICATION_FAILED);
 
-        assertThat(appender.list)
-                .hasSize(1);
+        assertThat(appender.list).hasSize(1);
 
-        ILoggingEvent event =
-                appender.list.getFirst();
+        ILoggingEvent event = appender.list.getFirst();
 
-        assertThat(event.getLevel())
-                .isEqualTo(Level.WARN);
+        assertThat(event.getLevel()).isEqualTo(Level.WARN);
 
         assertThat(event.getFormattedMessage())
-                .contains(
-                        "status=DOWN",
-                        "errorCode=AUTHENTICATION_FAILED"
-                )
-                .doesNotContain(
-                        "password",
-                        "local_monitor_password"
-                );
+                .contains("status=DOWN", "errorCode=AUTHENTICATION_FAILED")
+                .doesNotContain("password", "local_monitor_password");
     }
 
     @Test
     void checkByDatabaseIdSelectsAdapterAndSavesResult() {
-        ManagedDatabase database = ManagedDatabase.register(new RegisterManagedDatabaseRequest(
-                "order-mysql",
-                "localhost",
-                3306,
-                "orders",
-                DatabaseEngine.MYSQL,
-                "LOCAL",
-                "order-service",
-                "platform-team",
-                "test database"
-        ));
+        ManagedDatabase database =
+                ManagedDatabase.register(
+                        new DatabaseRegistration(
+                                "order-mysql",
+                                "localhost",
+                                3306,
+                                "orders",
+                                DatabaseEngine.MYSQL,
+                                "LOCAL",
+                                "order-service",
+                                "platform-team",
+                                "test database"));
 
-        DatabaseCredential credential = new DatabaseCredential(
-                1L,
-                "root",
-                "password"
-        );
+        DatabaseCredential credential = new DatabaseCredential(1L, "root", "password");
 
         DatabaseHealthCheckPort port = mock(DatabaseHealthCheckPort.class);
 
         DatabaseHealthCheckPort.HealthCheckResult checkResult =
                 new DatabaseHealthCheckPort.HealthCheckResult(
-                        HealthStatus.HEALTHY,
-                        true,
-                        15L,
-                        "MySQL connection check succeeded."
-                );
+                        HealthStatus.HEALTHY, true, 15L, "MySQL connection check succeeded.");
 
-        when(databaseRepository.findById(1L))
-                .thenReturn(Optional.of(database));
+        when(databaseRepository.findById(1L)).thenReturn(Optional.of(database));
 
-        when(credentialRepository.findByDatabaseId(1L))
-                .thenReturn(Optional.of(credential));
+        when(credentialRepository.findByDatabaseId(1L)).thenReturn(Optional.of(credential));
 
-        when(healthCheckPortRegistry.getPort(DatabaseEngine.MYSQL))
-                .thenReturn(port);
+        when(healthCheckPortRegistry.getPort(DatabaseEngine.MYSQL)).thenReturn(port);
 
-        when(port.check(database, credential))
-                .thenReturn(checkResult);
+        when(port.check(database, credential)).thenReturn(checkResult);
 
         when(healthResultRepository.save(any(DatabaseHealthResult.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        DatabaseHealthResponse response =
-                service.check(1L);
+        DatabaseHealthResponse response = service.check(1L);
 
-        assertThat(response.databaseId())
-                .isEqualTo(1L);
+        assertThat(response.databaseId()).isEqualTo(1L);
 
-        assertThat(response.status())
-                .isEqualTo(HealthStatus.HEALTHY);
+        assertThat(response.status()).isEqualTo(HealthStatus.HEALTHY);
 
-        assertThat(response.connectionSuccess())
-                .isTrue();
+        assertThat(response.connectionSuccess()).isTrue();
 
-        assertThat(response.responseTimeMs())
-                .isEqualTo(15L);
+        assertThat(response.responseTimeMs()).isEqualTo(15L);
 
-        verify(healthCheckPortRegistry)
-                .getPort(DatabaseEngine.MYSQL);
+        verify(healthCheckPortRegistry).getPort(DatabaseEngine.MYSQL);
 
-        verify(port)
-                .check(database, credential);
+        verify(port).check(database, credential);
 
-        verify(healthResultRepository)
-                .save(any(DatabaseHealthResult.class));
+        verify(healthResultRepository).save(any(DatabaseHealthResult.class));
     }
 
     @Test
     void checkByDatabaseIdDoesNotRunAdapterWhenDatabaseIsInactive() {
-        ManagedDatabase database = ManagedDatabase.register(new RegisterManagedDatabaseRequest(
-                "order-mysql",
-                "localhost",
-                3306,
-                "orders",
-                DatabaseEngine.MYSQL,
-                "LOCAL",
-                "order-service",
-                "platform-team",
-                "test database"
-        ));
+        ManagedDatabase database =
+                ManagedDatabase.register(
+                        new DatabaseRegistration(
+                                "order-mysql",
+                                "localhost",
+                                3306,
+                                "orders",
+                                DatabaseEngine.MYSQL,
+                                "LOCAL",
+                                "order-service",
+                                "platform-team",
+                                "test database"));
 
         database.deactivate();
 
-        when(databaseRepository.findById(1L))
-                .thenReturn(Optional.of(database));
+        when(databaseRepository.findById(1L)).thenReturn(Optional.of(database));
 
         org.junit.jupiter.api.Assertions.assertThrows(
-                IllegalStateException.class,
-                () -> service.check(1L)
-        );
+                IllegalStateException.class, () -> service.check(1L));
 
         verifyNoInteractions(healthCheckPortRegistry);
         verifyNoInteractions(healthResultRepository);

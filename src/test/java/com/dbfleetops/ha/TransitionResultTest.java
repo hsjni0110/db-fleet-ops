@@ -10,8 +10,9 @@ import com.dbfleetops.operation.job.domain.JobType;
 import com.dbfleetops.operation.job.domain.OperationJob;
 import com.dbfleetops.operation.task.domain.OperationTask;
 import com.dbfleetops.operation.task.domain.OperationTaskType;
-import com.dbfleetops.operation.workflow.application.service.OperationGuard;
+import com.dbfleetops.operation.workflow.domain.OperationKind;
 import com.dbfleetops.operation.workflow.domain.OperationReservation;
+import com.dbfleetops.operation.workflow.domain.ResourceRequirements;
 import com.dbfleetops.topology.domain.DatabaseCluster;
 import com.dbfleetops.topology.domain.InstanceDeployment;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -41,7 +42,7 @@ class TransitionResultTest {
             throws Exception {
         var database =
                 com.dbfleetops.database.domain.ManagedDatabase.register(
-                        new com.dbfleetops.database.dto.RegisterManagedDatabaseRequest(
+                        new com.dbfleetops.database.domain.DatabaseRegistration(
                                 "orders",
                                 "source",
                                 3306,
@@ -134,7 +135,7 @@ class TransitionResultTest {
         }
         if (!bindingMatches)
             database.changeConnection("changed-host", 3307, "orders", database.getEngine());
-        transitions.result(task, true);
+        transitions.applyTaskResult(task, true);
         if (!targetExists || !bindingMatches) {
             assertThat(run.getState()).isEqualTo("REQUIRES_INSPECTION");
             assertThat(cluster.getPrimaryInstanceId()).isEqualTo(sourceId);
@@ -145,6 +146,11 @@ class TransitionResultTest {
         assertThat(incident.getOpenKey()).isNull();
         assertThat(formerReplica.getState()).isEqualTo("STOPPED");
         assertThat(candidate.getState()).isEqualTo("PRIMARY");
+        long promotedVersion = cluster.getTopologyVersion();
+        transitions.applyTaskResult(task, false);
+        assertThat(cluster.getTopologyVersion()).isEqualTo(promotedVersion);
+        assertThat(run.isServiceRestored()).isTrue();
+        assertThat(incident.getState()).isEqualTo("SERVICE_RESTORED");
     }
 
     @ParameterizedTest
@@ -154,7 +160,7 @@ class TransitionResultTest {
         "true,true,BLOCKED"
     })
     void resultProofControlsReservationAndIncident(
-            boolean verified, boolean matching, String expectedState) throws Exception {
+            boolean taskReportedSuccess, boolean matching, String expectedState) throws Exception {
         String sourceId = UUID.randomUUID().toString();
         String targetId = UUID.randomUUID().toString();
         var source = new InstanceDeployment(sourceId, "host", "mysql-8.4.13", "credential", 1L, 1L);
@@ -210,10 +216,10 @@ class TransitionResultTest {
                             "task-" + task.getId() + suffix,
                             "host",
                             suffix.isEmpty() ? sourceId : targetId,
-                            OperationGuard.Kind.TRANSITION,
-                            OperationGuard.Resources.NONE));
+                            OperationKind.TRANSITION,
+                            ResourceRequirements.NONE));
         }
-        transitions.result(task, verified);
+        transitions.applyTaskResult(task, taskReportedSuccess);
         em.flush();
         em.clear();
         for (String suffix : new String[] {"", "-target"}) {

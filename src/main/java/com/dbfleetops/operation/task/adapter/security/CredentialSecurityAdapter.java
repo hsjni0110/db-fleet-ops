@@ -46,7 +46,7 @@ public class CredentialSecurityAdapter implements CredentialReader {
         return new ResolvedTaskCredential(
                 credential.getDatabaseId(),
                 credential.getUsername(),
-                credential.revealPassword(cipher));
+                cipher.decrypt(credential.getEncryptedPassword()));
     }
 
     @Override
@@ -54,7 +54,7 @@ public class CredentialSecurityAdapter implements CredentialReader {
         var d =
                 em.createQuery(
                                 "select d from InstanceDeployment d, ManagedDatabase db where"
-                                    + " db.id=:db and d.id=db.instanceId",
+                                        + " db.id=:db and d.id=db.instanceId",
                                 com.dbfleetops.topology.domain.InstanceDeployment.class)
                         .setParameter("db", databaseId)
                         .getSingleResult();

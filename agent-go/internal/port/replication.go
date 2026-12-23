@@ -2,6 +2,7 @@ package port
 
 import "time"
 
+// ReplicationTarget은 복제 관측에 필요한 출처와 토폴로지 버전이다. 인증 비밀은 로그에 남기지 않는다.
 type ReplicationTarget struct {
 	ClusterID        string `json:"clusterId"`
 	TopologyVersion  int64  `json:"topologyVersion"`
@@ -12,6 +13,7 @@ type ReplicationTarget struct {
 	ProxyRuntimeID   string `json:"proxyRuntimeId"`
 }
 
+// RoutingDecision은 특정 토폴로지 버전에 한정된 라우팅 결정이다. PrimaryReady의 nil은 값 미제공을 뜻한다.
 type RoutingDecision struct {
 	PrimaryReady     *bool  `json:"primaryReady,omitempty"`
 	ClusterID        string `json:"clusterId"`
@@ -22,6 +24,7 @@ type RoutingDecision struct {
 	Mode             string `json:"mode"`
 }
 
+// ReplicationObservation은 수신·적용 GTID와 스레드 상태를 함께 보고한다. LagSeconds는 초 단위이며 0만으로 동기화를 보장하지 않는다.
 type ReplicationObservation struct {
 	PrimaryUUID     string    `json:"primaryUuid"`
 	PrimaryWritable bool      `json:"primaryWritable"`

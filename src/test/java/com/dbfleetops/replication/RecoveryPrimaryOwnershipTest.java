@@ -3,7 +3,7 @@ package com.dbfleetops.replication;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dbfleetops.database.domain.*;
-import com.dbfleetops.database.dto.RegisterManagedDatabaseRequest;
+import com.dbfleetops.database.domain.DatabaseRegistration;
 import com.dbfleetops.operation.job.domain.*;
 import com.dbfleetops.operation.task.domain.OperationTask;
 import com.dbfleetops.replication.application.ReplicaOperationService;
@@ -35,7 +35,7 @@ class RecoveryPrimaryOwnershipTest {
         String sourceId = UUID.randomUUID().toString();
         var database =
                 ManagedDatabase.register(
-                        new RegisterManagedDatabaseRequest(
+                        new DatabaseRegistration(
                                 "orders",
                                 "fleetops-db-" + sourceId,
                                 3306,

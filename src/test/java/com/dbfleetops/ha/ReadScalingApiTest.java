@@ -290,10 +290,9 @@ class ReadScalingApiTest {
                                     "pitr-" + UUID.randomUUID(),
                                     host.getId(),
                                     "recovery-copy",
-                                    com.dbfleetops.operation.workflow.application.service
-                                            .OperationGuard.Kind.RESTORE,
-                                    new com.dbfleetops.operation.workflow.application.service
-                                            .OperationGuard.Resources(
+                                    com.dbfleetops.operation.workflow.domain.OperationKind.RESTORE,
+                                    new com.dbfleetops.operation.workflow.domain
+                                            .ResourceRequirements(
                                             4, 4L * 1024 * 1024 * 1024, 40L * 1024 * 1024 * 1024)));
                 });
         org.assertj.core.api.Assertions.assertThat(

@@ -36,8 +36,7 @@ class BackupPolicyApiTest {
                         status -> {
                             var db =
                                     com.dbfleetops.database.domain.ManagedDatabase.register(
-                                            new com.dbfleetops.database.dto
-                                                    .RegisterManagedDatabaseRequest(
+                                            new com.dbfleetops.database.domain.DatabaseRegistration(
                                                     "policy-test",
                                                     "db",
                                                     3306,

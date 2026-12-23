@@ -36,7 +36,7 @@ public class MySqlInvestigationReader {
                         + SOCKET_TIMEOUT_MILLIS
                         + "&allowMultiQueries=false&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true",
                 credential.getUsername(),
-                credential.revealPassword(cipher));
+                cipher.decrypt(credential.getEncryptedPassword()));
     }
 
     DiagnosticEvidence query(

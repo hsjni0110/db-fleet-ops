@@ -18,6 +18,7 @@
 | [0015](0015-managed-mysql-provisioning.md) | 채택·검증 완료 | 관리형 MySQL 구축·계정·접속점·AVAILABLE 판정 |
 | [0016](0016-data-protection-and-retention.md) | 채택·검증 완료 | 백업·확정 Binlog·PITR 참조·명시적 보존 정리 |
 | [0017](0017-replica-seed-and-read-routing.md) | 채택·검증 완료 | 전체 seed·30초 쓰기 제한·읽기 편입·배출 |
+| [0018](0018-code-boundaries-and-contracts.md) | 채택·검증 완료 | 코드의 책임·의존성 방향·한글 계약 |
 
 ## 변경과 성공 기준
 

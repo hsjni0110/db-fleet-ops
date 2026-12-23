@@ -146,7 +146,7 @@ public class HAObservationService {
                             cluster.getTopologyVersion(),
                             configuration.policy(),
                             credential.getUsername(),
-                            credential.revealPassword(cipher),
+                            cipher.decrypt(credential.getEncryptedPassword()),
                             cluster.getProxyRuntimeId() != null));
         }
         return result;

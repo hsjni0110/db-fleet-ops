@@ -89,7 +89,7 @@ public class ReplicationObservationService {
                             cluster.getPrimaryInstanceId(),
                             replica.getId(),
                             credential.getUsername(),
-                            credential.revealPassword(cipher),
+                            cipher.decrypt(credential.getEncryptedPassword()),
                             cluster.getProxyRuntimeId()));
         }
         return results;

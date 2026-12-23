@@ -5,8 +5,9 @@ import com.dbfleetops.database.domain.*;
 import com.dbfleetops.ha.domain.*;
 import com.dbfleetops.operation.job.domain.*;
 import com.dbfleetops.operation.task.domain.*;
-import com.dbfleetops.operation.workflow.application.service.OperationGuard;
+import com.dbfleetops.operation.workflow.domain.OperationKind;
 import com.dbfleetops.operation.workflow.domain.OperationReservation;
+import com.dbfleetops.operation.workflow.domain.ResourceRequirements;
 import com.dbfleetops.replication.domain.ReplicaDeployment;
 import com.dbfleetops.topology.application.TopologyService;
 import com.dbfleetops.topology.domain.*;
@@ -48,9 +49,11 @@ public class TransitionService {
         this.coordinator = coordinator;
     }
 
+    /** 요청 UUID, 후보 인스턴스 UUID와 운영자가 확인한 토폴로지 버전입니다. */
     public record SwitchoverRequest(
             String requestId, String targetInstanceId, long topologyVersion) {}
 
+    /** 클러스터를 잠그고 후보와 버전을 확인해 수동 전환 Job을 생성합니다. 동일 요청 ID는 동일 대상에만 재사용합니다. */
     public TransitionRun requestSwitchover(String clusterId, SwitchoverRequest request) {
         requireRequestIdentity(request);
         var cluster = cluster(clusterId);
@@ -136,6 +139,7 @@ public class TransitionService {
         }
     }
 
+    /** 전환 근거를 준비하고 Agent 명령을 한 번 생성합니다. 거절 시 사유를, 이미 생성했거나 생성에 성공하면 null을 반환합니다. */
     public String start(OperationJob job) {
         var run = em.find(TransitionRun.class, job.getRequestPayload());
         if (run == null) {
@@ -289,6 +293,7 @@ public class TransitionService {
         return parameters;
     }
 
+    /** 현재 승인·정책·DB 연결과 호스트 작업을 확인하고 원본·후보 예약을 확보합니다. 거절 사유 또는 허용 시 null을 반환합니다. */
     public String admit(OperationTask task, OperationJob job) {
         var run = em.find(TransitionRun.class, job.getRequestPayload());
         if (run == null
@@ -324,7 +329,7 @@ public class TransitionService {
                                                                 .equals(run.getSourceInstanceId())
                                                         || r.getTargetId()
                                                                 .equals(run.getTargetInstanceId())))
-                        .map(r -> r.isUncertain() ? OperationGuard.Kind.UNKNOWN : r.getKind())
+                        .map(r -> r.isUncertain() ? OperationKind.UNKNOWN : r.getKind())
                         .toList();
         if (!active.isEmpty()) {
             run.blocked("진행 중 작업의 실제 종료 확인 필요: " + active, null);
@@ -339,15 +344,15 @@ public class TransitionService {
                         "task-" + task.getId(),
                         host.getId(),
                         run.getSourceInstanceId(),
-                        OperationGuard.Kind.TRANSITION,
-                        OperationGuard.Resources.NONE));
+                        OperationKind.TRANSITION,
+                        ResourceRequirements.NONE));
         em.persist(
                 new OperationReservation(
                         "task-" + task.getId() + "-target",
                         host.getId(),
                         run.getTargetInstanceId(),
-                        OperationGuard.Kind.TRANSITION,
-                        OperationGuard.Resources.NONE));
+                        OperationKind.TRANSITION,
+                        ResourceRequirements.NONE));
         return null;
     }
 
@@ -369,6 +374,7 @@ public class TransitionService {
                 .isEmpty();
     }
 
+    /** Agent와 실행 시도를 인증하고 최신 전환 조건을 다시 검증한 뒤 변경 시작을 기록합니다. 취소·조건 변경은 HTTP 409로 거절합니다. */
     public void authorize(Long agentId, String token, Long taskId, int executionAttempt) {
         if (token == null
                 || !agents.findById(agentId).map(agent -> agent.matchesToken(token)).orElse(false))
@@ -414,7 +420,11 @@ public class TransitionService {
         return pitr.rejection(run, cluster);
     }
 
-    public void result(OperationTask task, boolean verified) {
+    /**
+     * Job → 전환 → 복구(PITR만) → 클러스터 순서로 잠근 뒤 Agent 결과의 신원·승인·연결 근거를 검증합니다. 성공 보고만으로 복원을 인정하지 않으며, 복원
+     * 반영 또는 차단·점검 필요 상태와 예약 처리를 같은 트랜잭션에 저장합니다. 이미 복원된 전환의 중복 결과는 상태를 변경하지 않습니다.
+     */
+    public void applyTaskResult(OperationTask task, boolean taskReportedSuccess) {
         var job =
                 em.find(
                         OperationJob.class,
@@ -428,6 +438,25 @@ public class TransitionService {
         if (run == null || run.isServiceRestored()) return;
         var cluster = transitionCluster(run);
         var result = parse(task.getResultPayloadJson());
+        var assessment = assessTaskResult(task, job, run, cluster, result, taskReportedSuccess);
+        if (assessment.serviceRestored()) {
+            applyRestoredResult(task, job, run, cluster, result);
+        } else {
+            applyStoppedResult(task, job, run, result, assessment);
+        }
+    }
+
+    private record ResultAssessment(
+            boolean serviceRestored, boolean confirmedNoMutation, String reason) {}
+
+    /** Agent 성공 보고와 서비스 복원 근거를 구분하며, 이 단계에서는 저장 상태를 변경하지 않습니다. */
+    private ResultAssessment assessTaskResult(
+            OperationTask task,
+            OperationJob job,
+            TransitionRun run,
+            DatabaseCluster cluster,
+            JsonNode result,
+            boolean taskReportedSuccess) {
         boolean matching =
                 run.getId().equals(result.path("transitionId").asText())
                         && run.getSourceUuid().equals(result.path("sourceUuid").asText())
@@ -447,7 +476,7 @@ public class TransitionService {
                         pitr.completionTime(result) == null
                                 ? Instant.now()
                                 : pitr.completionTime(result));
-        if (!verified
+        if (!taskReportedSuccess
                 || !matching
                 || !result.path("verified").asBoolean()
                 || !result.path("serviceRestored").asBoolean()
@@ -457,32 +486,49 @@ public class TransitionService {
                 || cluster.getTopologyVersion() != run.getTopologyVersion()
                 || !cluster.getPrimaryInstanceId().equals(run.getSourceInstanceId())) {
             boolean confirmedNoMutation =
-                    verified
+                    taskReportedSuccess
                             && matching
                             && result.path("verified").asBoolean()
                             && !run.isMutationStarted()
                             && !result.path("mutationStarted").asBoolean();
             String reason = result.path("reason").asText("전환 종료 또는 실제 서비스 검증 미확인");
-            if (confirmedNoMutation) {
-                run.blocked(reason, result.toString());
-            } else {
-                run.requireInspection(reason, result.toString());
-            }
-            if (job.getStatus() == JobStatus.RUNNING) {
-                job.fail(
-                        LocalDateTime.now(),
-                        confirmedNoMutation
-                                ? "TRANSITION_BLOCKED"
-                                : "TRANSITION_REQUIRES_INSPECTION",
-                        run.getReason());
-            }
-            releaseReservations(task, confirmedNoMutation);
-            var incident = em.find(FailureIncident.class, run.getId());
-            if (incident != null) {
-                incident.transitionStopped(confirmedNoMutation, reason);
-            }
-            return;
+            return new ResultAssessment(false, confirmedNoMutation, reason);
         }
+        return new ResultAssessment(true, false, null);
+    }
+
+    private void applyStoppedResult(
+            OperationTask task,
+            OperationJob job,
+            TransitionRun run,
+            JsonNode result,
+            ResultAssessment assessment) {
+        boolean confirmedNoMutation = assessment.confirmedNoMutation();
+        String reason = assessment.reason();
+        if (confirmedNoMutation) {
+            run.blocked(reason, result.toString());
+        } else {
+            run.requireInspection(reason, result.toString());
+        }
+        if (job.getStatus() == JobStatus.RUNNING) {
+            job.fail(
+                    LocalDateTime.now(),
+                    confirmedNoMutation ? "TRANSITION_BLOCKED" : "TRANSITION_REQUIRES_INSPECTION",
+                    run.getReason());
+        }
+        releaseReservations(task, confirmedNoMutation);
+        var incident = em.find(FailureIncident.class, run.getId());
+        if (incident != null) {
+            incident.transitionStopped(confirmedNoMutation, reason);
+        }
+    }
+
+    private void applyRestoredResult(
+            OperationTask task,
+            OperationJob job,
+            TransitionRun run,
+            DatabaseCluster cluster,
+            JsonNode result) {
         rebind(cluster, run, result);
         run.restored(result.toString());
         var incident = em.find(FailureIncident.class, run.getId());
@@ -494,6 +540,7 @@ public class TransitionService {
             job.succeed(LocalDateTime.now(), "서비스 쓰기 재개 · 후속 보호 복원 대기");
     }
 
+    /** 전환 시도와 서비스 복원·차단·점검 필요·진행 중 상태별 건수입니다. */
     public record Statistics(
             long attempts,
             long serviceRestored,
@@ -501,6 +548,7 @@ public class TransitionService {
             long requiresInspection,
             long inProgress) {}
 
+    /** 저장된 전환 상태를 집계하며 상태나 실행권을 변경하지 않습니다. */
     @Transactional(readOnly = true)
     public Statistics statistics(String clusterId) {
         var counts = new HashMap<String, Long>();
@@ -522,6 +570,7 @@ public class TransitionService {
                 counts.getOrDefault("REQUESTED", 0L) + counts.getOrDefault("EXECUTING", 0L));
     }
 
+    /** 클러스터의 최근 전환 30개를 생성 시각 역순으로 조회합니다. */
     @Transactional(readOnly = true)
     public List<TransitionRun> history(String clusterId) {
         return em.createQuery(
@@ -613,11 +662,11 @@ public class TransitionService {
                         .getResultList()) reservation.releaseCompute();
     }
 
-    private void releaseReservations(OperationTask task, boolean verified) {
+    private void releaseReservations(OperationTask task, boolean safeToRelease) {
         for (String suffix : List.of("", "-target")) {
             var reservation = em.find(OperationReservation.class, "task-" + task.getId() + suffix);
             if (reservation != null) {
-                if (verified) em.remove(reservation);
+                if (safeToRelease) em.remove(reservation);
                 else reservation.markUncertain();
             }
         }

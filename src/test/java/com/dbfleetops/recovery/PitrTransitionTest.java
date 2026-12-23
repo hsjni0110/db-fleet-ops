@@ -3,7 +3,7 @@ package com.dbfleetops.recovery;
 import static org.assertj.core.api.Assertions.*;
 
 import com.dbfleetops.database.domain.*;
-import com.dbfleetops.database.dto.RegisterManagedDatabaseRequest;
+import com.dbfleetops.database.domain.DatabaseRegistration;
 import com.dbfleetops.ha.application.PitrTransitionService;
 import com.dbfleetops.ha.domain.TransitionGate;
 import com.dbfleetops.topology.domain.*;
@@ -222,7 +222,7 @@ class PitrTransitionTest {
     private RecoveryRun fixture() {
         var database =
                 ManagedDatabase.register(
-                        new RegisterManagedDatabaseRequest(
+                        new DatabaseRegistration(
                                 "orders",
                                 "source",
                                 3306,

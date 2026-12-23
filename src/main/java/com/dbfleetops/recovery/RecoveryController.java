@@ -1,5 +1,6 @@
 package com.dbfleetops.recovery;
 
+import com.dbfleetops.recovery.application.required.RecoveryServiceTransitions;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import org.springframework.context.annotation.Profile;
@@ -108,10 +109,10 @@ public class RecoveryController {
     /** 승인된 복구본의 서비스 전환을 비동기 작업으로 요청한다. */
     @PostMapping("/{id}/switch")
     @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.ACCEPTED)
-    public com.dbfleetops.ha.domain.TransitionRun switchService(
+    public RecoveryServiceTransitions.Transition switchService(
             @PathVariable Long databaseId,
             @PathVariable Long id,
-            @RequestBody com.dbfleetops.ha.application.PitrTransitionService.Acceptance request) {
+            @RequestBody RecoveryServiceTransitions.Acceptance request) {
         return service.switchService(databaseId, id, request);
     }
 }

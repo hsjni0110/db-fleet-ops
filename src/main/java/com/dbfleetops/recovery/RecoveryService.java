@@ -3,10 +3,10 @@ package com.dbfleetops.recovery;
 import static org.springframework.util.Assert.state;
 
 import com.dbfleetops.database.infra.ManagedDatabaseRepository;
-import com.dbfleetops.ha.application.PitrTransitionService;
 import com.dbfleetops.operation.job.application.required.JobStore;
 import com.dbfleetops.operation.shared.application.required.AgentReader;
 import com.dbfleetops.operation.workflow.application.required.RecoveryCommands;
+import com.dbfleetops.recovery.application.required.RecoveryServiceTransitions;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -29,7 +29,7 @@ public class RecoveryService implements RecoveryCommands {
     private final com.dbfleetops.topology.application.TopologyService topology;
     private final ObjectMapper json;
     private final Clock clock;
-    private final PitrTransitionService transitions;
+    private final RecoveryServiceTransitions transitions;
 
     public RecoveryService(
             RecoveryRunRepository runs,
@@ -41,7 +41,7 @@ public class RecoveryService implements RecoveryCommands {
             Clock clock,
             RecoveryBackupSource backups,
             com.dbfleetops.topology.application.TopologyService topology,
-            PitrTransitionService transitions) {
+            RecoveryServiceTransitions transitions) {
         this.transitions = transitions;
         this.topology = topology;
         this.json = json;
@@ -158,8 +158,8 @@ public class RecoveryService implements RecoveryCommands {
     }
 
     /** 현재 승인을 고정한 전환 요청을 기존 Job 실행 경로에 등록한다. */
-    public com.dbfleetops.ha.domain.TransitionRun switchService(
-            Long databaseId, Long runId, PitrTransitionService.Acceptance acceptance) {
+    public RecoveryServiceTransitions.Transition switchService(
+            Long databaseId, Long runId, RecoveryServiceTransitions.Acceptance acceptance) {
         var run = coordinator.synchronize(databaseId, runId);
         state(
                 "SWITCHED".equals(run.getStatus()) || run.hasCurrentApproval(clock.instant()),

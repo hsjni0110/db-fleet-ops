@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dbfleetops.backup.application.BackupPolicyService;
 import com.dbfleetops.database.domain.DatabaseEngine;
+import com.dbfleetops.database.domain.DatabaseRegistration;
 import com.dbfleetops.database.domain.ManagedDatabase;
-import com.dbfleetops.database.dto.RegisterManagedDatabaseRequest;
 import com.dbfleetops.ha.application.ProtectionRebinder;
 import com.dbfleetops.ha.domain.TransitionGate;
 import com.dbfleetops.ha.domain.TransitionRun;
@@ -177,7 +177,7 @@ class ProtectionRebinderTest {
         em.persist(host);
         var database =
                 ManagedDatabase.register(
-                        new RegisterManagedDatabaseRequest(
+                        new DatabaseRegistration(
                                 "protection",
                                 "fleetops-db-" + targetId,
                                 3306,

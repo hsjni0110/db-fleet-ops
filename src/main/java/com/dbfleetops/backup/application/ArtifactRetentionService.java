@@ -7,8 +7,9 @@ import com.dbfleetops.operation.job.domain.JobType;
 import com.dbfleetops.operation.job.domain.OperationJob;
 import com.dbfleetops.operation.task.domain.OperationTask;
 import com.dbfleetops.operation.task.domain.OperationTaskType;
-import com.dbfleetops.operation.workflow.application.service.OperationGuard;
+import com.dbfleetops.operation.workflow.domain.OperationKind;
 import com.dbfleetops.operation.workflow.domain.OperationReservation;
+import com.dbfleetops.operation.workflow.domain.ResourceRequirements;
 import com.dbfleetops.topology.domain.ManagedHost;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -136,8 +137,8 @@ public class ArtifactRetentionService {
                         reservationKey,
                         artifact.getHostId(),
                         "artifact-" + artifact.getId(),
-                        OperationGuard.Kind.RETIRE,
-                        OperationGuard.Resources.NONE));
+                        OperationKind.RETIRE,
+                        ResourceRequirements.NONE));
         return null;
     }
 

@@ -4,6 +4,9 @@ import static com.dbfleetops.operation.workflow.application.service.OperationGua
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dbfleetops.operation.workflow.domain.OperationKind;
+import com.dbfleetops.operation.workflow.domain.ResourceRequirements;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -11,32 +14,41 @@ import java.util.List;
 class OperationGuardTest {
     private final OperationGuard guard = new OperationGuard();
 
-    private OperationIntent intent(Kind kind) {
-        return new OperationIntent(kind, "host", "instance", "v2", "request", Resources.NONE);
+    private OperationIntent intent(OperationKind kind) {
+        return new OperationIntent(
+                kind, "host", "instance", "v2", "request", ResourceRequirements.NONE);
     }
 
     private ResourceSnapshot snapshot(
-            boolean owned, String host, String version, List<Kind> active) {
+            boolean owned, String host, String version, List<OperationKind> active) {
         return new ResourceSnapshot(
-                owned, host, version, true, active, new Resources(2, 2048, 4096), Resources.NONE);
+                owned,
+                host,
+                version,
+                true,
+                active,
+                new ResourceRequirements(2, 2048, 4096),
+                ResourceRequirements.NONE);
     }
 
     @Test
     void foreignHostAndExternalDeleteAreDenied() {
         assertThat(
                         guard.evaluate(
-                                        intent(Kind.RETIRE),
+                                        intent(OperationKind.RETIRE),
                                         snapshot(false, "host", "v2", List.of()))
                                 .allowed())
                 .isFalse();
         assertThat(
                         guard.evaluate(
-                                        intent(Kind.RETIRE),
+                                        intent(OperationKind.RETIRE),
                                         snapshot(true, "other", "v2", List.of()))
                                 .allowed())
                 .isFalse();
         assertThat(
-                        guard.evaluate(intent(Kind.RETIRE), snapshot(true, "host", "v2", List.of()))
+                        guard.evaluate(
+                                        intent(OperationKind.RETIRE),
+                                        snapshot(true, "host", "v2", List.of()))
                                 .allowed())
                 .isTrue();
     }
@@ -45,37 +57,43 @@ class OperationGuardTest {
     void staleVersionAndUnknownObservationBlockMutation() {
         assertThat(
                         guard.evaluate(
-                                        intent(Kind.CONFIGURE),
+                                        intent(OperationKind.CONFIGURE),
                                         snapshot(true, "host", "v1", List.of()))
                                 .allowed())
                 .isFalse();
         var unknown =
                 new ResourceSnapshot(
-                        true, "host", "v2", false, List.of(), Resources.NONE, Resources.NONE);
-        assertThat(guard.evaluate(intent(Kind.CONFIGURE), unknown).allowed()).isFalse();
+                        true,
+                        "host",
+                        "v2",
+                        false,
+                        List.of(),
+                        ResourceRequirements.NONE,
+                        ResourceRequirements.NONE);
+        assertThat(guard.evaluate(intent(OperationKind.CONFIGURE), unknown).allowed()).isFalse();
     }
 
     @Test
     void conflictMatrixPreservesObservationAndBlocksUnsafeTransitions() {
-        record Row(Kind incoming, Kind active, boolean allowed) {}
+        record Row(OperationKind incoming, OperationKind active, boolean allowed) {}
         var rows =
                 List.of(
-                        new Row(Kind.OBSERVE, Kind.BACKUP, true),
-                        new Row(Kind.DIAGNOSE, Kind.BACKUP, true),
-                        new Row(Kind.BACKUP, Kind.TRANSITION, false),
-                        new Row(Kind.TRANSITION, Kind.BACKUP, false),
-                        new Row(Kind.RESTORE, Kind.BACKUP, true),
-                        new Row(Kind.SEED, Kind.BACKUP, true),
-                        new Row(Kind.SEED, Kind.CONFIGURE, false),
-                        new Row(Kind.CONFIGURE, Kind.SEED, false),
-                        new Row(Kind.SEED, Kind.SEED, false),
-                        new Row(Kind.CONFIGURE, Kind.TRANSITION, false),
-                        new Row(Kind.TRANSITION, Kind.CONFIGURE, false),
-                        new Row(Kind.TRANSITION, Kind.SEED, false),
-                        new Row(Kind.SEED, Kind.TRANSITION, false),
-                        new Row(Kind.RETIRE, Kind.BACKUP, false),
-                        new Row(Kind.BACKUP, Kind.RETIRE, false),
-                        new Row(Kind.TRANSITION, Kind.TRANSITION, false));
+                        new Row(OperationKind.OBSERVE, OperationKind.BACKUP, true),
+                        new Row(OperationKind.DIAGNOSE, OperationKind.BACKUP, true),
+                        new Row(OperationKind.BACKUP, OperationKind.TRANSITION, false),
+                        new Row(OperationKind.TRANSITION, OperationKind.BACKUP, false),
+                        new Row(OperationKind.RESTORE, OperationKind.BACKUP, true),
+                        new Row(OperationKind.SEED, OperationKind.BACKUP, true),
+                        new Row(OperationKind.SEED, OperationKind.CONFIGURE, false),
+                        new Row(OperationKind.CONFIGURE, OperationKind.SEED, false),
+                        new Row(OperationKind.SEED, OperationKind.SEED, false),
+                        new Row(OperationKind.CONFIGURE, OperationKind.TRANSITION, false),
+                        new Row(OperationKind.TRANSITION, OperationKind.CONFIGURE, false),
+                        new Row(OperationKind.TRANSITION, OperationKind.SEED, false),
+                        new Row(OperationKind.SEED, OperationKind.TRANSITION, false),
+                        new Row(OperationKind.RETIRE, OperationKind.BACKUP, false),
+                        new Row(OperationKind.BACKUP, OperationKind.RETIRE, false),
+                        new Row(OperationKind.TRANSITION, OperationKind.TRANSITION, false));
         for (var row : rows)
             assertThat(
                             guard.evaluate(
@@ -90,12 +108,12 @@ class OperationGuardTest {
     void exhaustedOrInvalidBudgetBlocksAllocation() {
         var request =
                 new OperationIntent(
-                        Kind.RESTORE,
+                        OperationKind.RESTORE,
                         "host",
                         "instance",
                         "v2",
                         "request",
-                        new Resources(1, 1024, 5000));
+                        new ResourceRequirements(1, 1024, 5000));
         assertThat(guard.evaluate(request, snapshot(true, "host", "v2", List.of())).allowed())
                 .isFalse();
     }

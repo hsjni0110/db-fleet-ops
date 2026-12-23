@@ -32,6 +32,6 @@ public class TransitionExecution implements JobExecution, TaskSuccessHandler {
     }
 
     public void handleSuccess(OperationTask task, String result) {
-        transitions.result(task, true);
+        transitions.applyTaskResult(task, true);
     }
 }
