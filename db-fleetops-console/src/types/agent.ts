@@ -3,34 +3,6 @@ import type { OperationTaskType, OperationTaskStatus } from "./operationJob";
 
 export type AgentStatus = "ONLINE" | "OFFLINE" | "UNKNOWN" | "DISABLED";
 
-export interface AgentRegisterRequest {
-  agentName: string;
-  hostname: string;
-  ipAddress: string;
-  osName: string;
-  architecture: string;
-  agentVersion: string;
-}
-
-export interface AgentRegisterResponse {
-  agentId: number;
-  agentToken: string;
-  status: AgentStatus;
-}
-
-export interface AgentHeartbeatRequest {
-  agentToken: string;
-  cpuUsagePercent: number;
-  memoryUsagePercent: number;
-  diskUsagePercent: number;
-}
-
-export interface AgentHeartbeatResponse {
-  agentId: number;
-  status: AgentStatus;
-  lastHeartbeatAt: DateTimeString;
-}
-
 export interface AgentTaskResponse {
   taskId: number;
   agentId: number;
@@ -44,17 +16,6 @@ export interface AgentTaskResponse {
   startedAt: Nullable<DateTimeString>;
   completedAt: Nullable<DateTimeString>;
   createdAt: DateTimeString;
-}
-
-export interface CompleteAgentTaskRequest {
-  agentToken: string;
-  resultPayloadJson: string;
-}
-
-export interface FailAgentTaskRequest {
-  agentToken: string;
-  errorCode: string;
-  errorMessage: string;
 }
 
 export interface AgentConsoleResponse {

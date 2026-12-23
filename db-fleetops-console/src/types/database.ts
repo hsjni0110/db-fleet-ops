@@ -25,8 +25,6 @@ export interface CreateDatabaseInstanceRequest {
   businessVerificationProfileKey?: Nullable<string>;
 }
 
-export type UpdateDatabaseInstanceRequest = CreateDatabaseInstanceRequest;
-
 export interface DatabaseInstanceResponse {
   id: number;
   assignedAgentId?: Nullable<number>;
@@ -58,12 +56,6 @@ export interface BusinessVerificationProfileResponse {
   engine: DatabaseEngine;
   requiredTables: string[];
   ruleCount: number;
-}
-
-export interface DefaultDatabaseHealthResponse {
-  databaseType: DatabaseEngine;
-  status: "UP" | "DOWN";
-  latencyMs: number;
 }
 
 export interface InventoryHealthCheckResponse {

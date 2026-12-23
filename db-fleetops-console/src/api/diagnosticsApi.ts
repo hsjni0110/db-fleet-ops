@@ -4,9 +4,7 @@ import type {
   DatabaseSessionResponse,
   DatabaseUptimeResponse,
   DatabaseVersionResponse,
-  LockWaitResponse,
   LongTransactionResponse,
-  SlowQueryResponse,
 } from "../types";
 
 const diagnosticsBasePath = (databaseId: number) => {
@@ -63,28 +61,6 @@ export async function getLongTransactions(
 ): Promise<LongTransactionResponse[]> {
   const response = await http.get<LongTransactionResponse[]>(
     `${diagnosticsBasePath(databaseId)}/long-transactions`,
-  );
-
-  return response.data;
-}
-
-/** 현재 대기 중인 트랜잭션·세션과 이를 차단하는 트랜잭션·세션의 관계를 조회합니다. */
-export async function getLockWaits(
-  databaseId: number,
-): Promise<LockWaitResponse[]> {
-  const response = await http.get<LockWaitResponse[]>(
-    `${diagnosticsBasePath(databaseId)}/lock-waits`,
-  );
-
-  return response.data;
-}
-
-/** 집계된 느린 쿼리 통계를 조회합니다. 평균·최대 실행 시간 단위는 초입니다. */
-export async function getSlowQueries(
-  databaseId: number,
-): Promise<SlowQueryResponse[]> {
-  const response = await http.get<SlowQueryResponse[]>(
-    `${diagnosticsBasePath(databaseId)}/slow-queries`,
   );
 
   return response.data;

@@ -1,7 +1,6 @@
 import { http } from "./http";
 import type {
   AddConfigurationProfileParameterRequest,
-  ConfigurationApplyResponse,
   ConfigurationDriftResponse,
   ConfigurationProfileParameterResponse,
   ConfigurationProfileResponse,
@@ -87,17 +86,6 @@ export async function addConfigurationProfileParameter(
   return response.data;
 }
 
-/** 설정 프로필에 저장된 파라미터 목표값을 조회합니다. */
-export async function getConfigurationProfileParameters(
-  profileId: number,
-): Promise<ConfigurationProfileParameterResponse[]> {
-  const response = await http.get<ConfigurationProfileParameterResponse[]>(
-    `/api/v1/configuration-profiles/${profileId}/parameters`,
-  );
-
-  return response.data;
-}
-
 /** 설정 차이 점검 작업을 등록하고 점검 완료 전에 작업 정보를 반환합니다.
  * 같은 작업 등록을 재시도할 때는 선택적으로 지정한 멱등성 키를 재사용합니다. */
 export async function createConfigurationCheckJob(
@@ -170,28 +158,6 @@ export async function createConfigurationApplyJob(
           }
         : undefined,
     },
-  );
-
-  return response.data;
-}
-
-/** 운영 작업에 연결된 설정 적용 결과를 조회합니다. */
-export async function getConfigurationApplyByJobId(
-  jobId: number,
-): Promise<ConfigurationApplyResponse> {
-  const response = await http.get<ConfigurationApplyResponse>(
-    `/api/v1/jobs/${jobId}/configuration-apply`,
-  );
-
-  return response.data;
-}
-
-/** 적용 식별자로 저장된 설정 적용 기록을 조회합니다. */
-export async function getConfigurationApply(
-  applyId: number,
-): Promise<ConfigurationApplyResponse> {
-  const response = await http.get<ConfigurationApplyResponse>(
-    `/api/v1/configuration-applies/${applyId}`,
   );
 
   return response.data;

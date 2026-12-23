@@ -79,38 +79,9 @@ public class ConfigurationProfileParameter {
                 required, dynamic, applyAllowed, description);
     }
 
-    public void updateExpectedValue(String expectedValue, ParameterValueType valueType) {
-        validateRequiredText(expectedValue, "expectedValue");
-
-        if (valueType == null) {
-            throw new IllegalArgumentException("valueType is required.");
-        }
-
-        this.expectedValue = expectedValue;
-        this.valueType = valueType;
-        this.updatedAt = LocalDateTime.now();
-    }
-
-    public void updateApplyPolicy(Boolean dynamic, Boolean applyAllowed) {
-        this.dynamic = dynamic != null ? dynamic : false;
-        this.applyAllowed = applyAllowed != null ? applyAllowed : false;
-        this.updatedAt = LocalDateTime.now();
-    }
-
     private static void validateRequiredText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(fieldName + " is required.");
         }
     }
-
-
-
-
-
-
-
-
-
-
-
 }

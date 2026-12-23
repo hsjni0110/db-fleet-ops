@@ -44,25 +44,3 @@ export interface LongTransactionResponse {
   threadId: number;
   queryPreview: Nullable<string>;
 }
-
-export interface LockWaitResponse {
-  databaseId: number;
-  engine: DatabaseEngine;
-  waitingTransactionId: string;
-  waitingThreadId: number;
-  waitingQueryPreview: Nullable<string>;
-  blockingTransactionId: string;
-  blockingThreadId: number;
-  blockingQueryPreview: Nullable<string>;
-}
-
-export interface SlowQueryResponse {
-  databaseId: number;
-  engine: DatabaseEngine;
-  digestText: string;
-  executionCount: number;
-  averageSeconds: number;
-  maxSeconds: number;
-  rowsExamined: number;
-  rowsSent: number;
-}

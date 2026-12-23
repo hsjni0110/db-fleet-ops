@@ -58,13 +58,4 @@ public class ConfigurationSnapshotService {
 
         return savedSnapshot;
     }
-
-    @Transactional(readOnly = true)
-    public List<ConfigurationSnapshotItem> getSnapshotItems(Long snapshotId) {
-        if (snapshotId == null) {
-            throw new IllegalArgumentException("snapshotId is required.");
-        }
-
-        return snapshotItemRepository.findBySnapshotIdOrderByParameterNameAsc(snapshotId);
-    }
 }

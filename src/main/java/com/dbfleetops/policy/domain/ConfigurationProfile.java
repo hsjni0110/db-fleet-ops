@@ -77,23 +77,9 @@ public class ConfigurationProfile {
         this.updatedAt = LocalDateTime.now();
     }
 
-    public void updateDescription(String description) {
-        this.description = description;
-        this.updatedAt = LocalDateTime.now();
-    }
-
     private static void validateRequiredText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(fieldName + " is required.");
         }
     }
-
-
-
-
-
-
-
-
-
 }

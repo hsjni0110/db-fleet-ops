@@ -63,9 +63,3 @@ export interface BackupJobRequest {
   reason: string;
   requestedBy: string;
 }
-
-export interface ConfigurationCheckJobRequest {
-  profileId: number;
-  requestedBy: string;
-  reason: string;
-}

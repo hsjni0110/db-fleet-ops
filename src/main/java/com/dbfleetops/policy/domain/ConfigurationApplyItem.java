@@ -109,18 +109,6 @@ public class ConfigurationApplyItem {
         this.verifiedAt = LocalDateTime.now();
     }
 
-    public void markSkipped(String failureCode, String failureMessage) {
-        this.applyStatus = ConfigurationApplyItemStatus.SKIPPED;
-        this.failureCode = failureCode;
-        this.failureMessage = failureMessage;
-    }
-
-    public void markUnsupported(String failureCode, String failureMessage) {
-        this.applyStatus = ConfigurationApplyItemStatus.UNSUPPORTED;
-        this.failureCode = failureCode;
-        this.failureMessage = failureMessage;
-    }
-
     public void markFailed(String failureCode, String failureMessage) {
         this.applyStatus = ConfigurationApplyItemStatus.FAILED;
         this.failureCode = failureCode;
@@ -132,19 +120,4 @@ public class ConfigurationApplyItem {
             throw new IllegalArgumentException(fieldName + " is required.");
         }
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 }

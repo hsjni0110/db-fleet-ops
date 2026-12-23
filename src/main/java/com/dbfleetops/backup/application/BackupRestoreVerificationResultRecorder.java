@@ -244,14 +244,6 @@ public class BackupRestoreVerificationResultRecorder {
         return value == null ? 0L : value;
     }
 
-    private String defaultErrorCode(String errorCode, String defaultValue) {
-        if (errorCode == null || errorCode.isBlank()) {
-            return defaultValue;
-        }
-
-        return errorCode;
-    }
-
     private String defaultErrorMessage(String errorMessage, String message, String defaultValue) {
         if (errorMessage != null && !errorMessage.isBlank()) {
             return errorMessage;

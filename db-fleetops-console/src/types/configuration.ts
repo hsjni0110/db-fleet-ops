@@ -7,22 +7,6 @@ export type ParameterValueType = "STRING" | "NUMBER" | "BOOLEAN";
 
 export type ComplianceStatus = "COMPLIANT" | "NON_COMPLIANT" | "MISSING";
 
-export type ConfigurationApplyStatus =
-  | "REQUESTED"
-  | "RUNNING"
-  | "SUCCEEDED"
-  | "PARTIALLY_SUCCEEDED"
-  | "FAILED"
-  | "CANCELLED";
-
-export type ConfigurationApplyItemStatus =
-  | "PENDING"
-  | "APPLIED"
-  | "VERIFIED"
-  | "SKIPPED"
-  | "FAILED"
-  | "UNSUPPORTED";
-
 export interface CreateConfigurationProfileRequest {
   profileName: string;
   engineType: DatabaseEngine;
@@ -113,40 +97,3 @@ export interface CreateConfigurationApplyJobRequest {
 }
 
 export type CreateConfigurationApplyJobResponse = OperationJobResponse;
-
-export interface ConfigurationApplyItemResponse {
-  applyItemId: number;
-  applyId: number;
-  parameterName: string;
-  requestedValue: string;
-  beforeValue: Nullable<string>;
-  afterValue: Nullable<string>;
-  valueType: ParameterValueType;
-  dynamic: boolean;
-  applyAllowed: boolean;
-  applyStatus: ConfigurationApplyItemStatus;
-  failureCode: Nullable<string>;
-  failureMessage: Nullable<string>;
-  createdAt: DateTimeString;
-  appliedAt: Nullable<DateTimeString>;
-  verifiedAt: Nullable<DateTimeString>;
-}
-
-export interface ConfigurationApplyResponse {
-  applyId: number;
-  databaseId: number;
-  operationJobId: number;
-  requestedBy: string;
-  reason: Nullable<string>;
-  status: ConfigurationApplyStatus;
-  totalCount: number;
-  successCount: number;
-  failedCount: number;
-  skippedCount: number;
-  beforeSnapshotId: Nullable<number>;
-  afterSnapshotId: Nullable<number>;
-  createdAt: DateTimeString;
-  startedAt: Nullable<DateTimeString>;
-  completedAt: Nullable<DateTimeString>;
-  items: ConfigurationApplyItemResponse[];
-}

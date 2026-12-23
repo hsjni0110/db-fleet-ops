@@ -25,10 +25,4 @@ public class WorkerShutdownState {
             log.info("worker_shutdown_started stop_new_job_acquisition=true");
         }
     }
-
-    public void markShuttingDown() {
-        if (shuttingDown.compareAndSet(false, true)) {
-            log.info("worker_shutdown_marked stop_new_job_acquisition=true");
-        }
-    }
 }
