@@ -56,6 +56,9 @@ public class RecoveryServiceTransitionAdapter implements RecoveryServiceTransiti
                 run.getCreatedAt(),
                 run.getServiceRestoredAt(),
                 run.getReason(),
-                run.getEvidenceJson());
+                run.getEvidenceJson(),
+                run.getStrategy().name(),
+                run.isDataLossAccepted(),
+                run.isDataLossPossible());
     }
 }

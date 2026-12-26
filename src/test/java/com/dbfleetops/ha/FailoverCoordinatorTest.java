@@ -27,6 +27,76 @@ class FailoverCoordinatorTest {
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @Test
+    void policyUpdatesRequireConsentAndRejectStaleVersions() {
+        String id = cluster();
+        var current = coordinator.policy(id);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () ->
+                                controller.configure(
+                                        id,
+                                        new com.dbfleetops.ha.adapter.HAController.Configure(
+                                                false,
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                com.dbfleetops.ha.domain.FailoverStrategy
+                                                        .BEST_EFFORT,
+                                                false,
+                                                current.version())))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .satisfies(
+                        error ->
+                                assertThat(
+                                                ((org.springframework.web.server
+                                                                        .ResponseStatusException)
+                                                                error)
+                                                        .getStatusCode()
+                                                        .value())
+                                        .isEqualTo(400));
+        var updated =
+                controller.configure(
+                        id,
+                        new com.dbfleetops.ha.adapter.HAController.Configure(
+                                false,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                com.dbfleetops.ha.domain.FailoverStrategy.BEST_EFFORT,
+                                true,
+                                current.version()));
+        assertThat(updated.enabled()).isFalse();
+        assertThat(updated.version()).isGreaterThan(current.version());
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () ->
+                                controller.configure(
+                                        id,
+                                        new com.dbfleetops.ha.adapter.HAController.Configure(
+                                                true,
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                com.dbfleetops.ha.domain.FailoverStrategy.LOSSLESS,
+                                                false,
+                                                current.version())))
+                .satisfies(
+                        error ->
+                                assertThat(
+                                                ((org.springframework.web.server
+                                                                        .ResponseStatusException)
+                                                                error)
+                                                        .getStatusCode()
+                                                        .value())
+                                        .isEqualTo(409));
+        assertThat(coordinator.policy(id)).isEqualTo(updated);
+    }
+
+    @Test
     @Transactional(
             propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     void recoveryObservationDoesNotHoldClusterWhileWaitingForJob() throws Exception {
@@ -133,6 +203,124 @@ class FailoverCoordinatorTest {
         coordinator.configure(id, false);
         assertThat(coordinator.policy(id).interval()).isEqualTo(policy.interval());
         assertThat(coordinator.policy(id).version()).isGreaterThan(policy.version());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void changedPolicyRetriesOnlyConfirmedNoMutation(boolean uncertain) {
+        String id = cluster();
+        coordinator.configure(id, true);
+        var first = coordinator.record(id, 1, confirmed());
+        var incident = em.find(com.dbfleetops.ha.domain.FailureIncident.class, first.incidentId());
+        var job = em.find(com.dbfleetops.operation.job.domain.OperationJob.class, first.jobId());
+        job.start(
+                "test",
+                java.time.LocalDateTime.now(),
+                java.time.LocalDateTime.now().plusMinutes(1));
+        job.fail(java.time.LocalDateTime.now(), "BLOCKED", "test");
+        var run =
+                new com.dbfleetops.ha.domain.TransitionRun(
+                        incident.getId(),
+                        id,
+                        job.getId(),
+                        com.dbfleetops.ha.domain.TransitionGate.Intent.HA_FAILOVER,
+                        "source",
+                        "source-uuid",
+                        "target",
+                        "target-uuid",
+                        1,
+                        1);
+        if (uncertain) run.requireInspection("unknown", "{}");
+        else run.blocked("no mutation", "{}");
+        em.persist(run);
+        incident.transitionStopped(!uncertain, "test");
+        coordinator.configure(id, true);
+        var second = coordinator.record(id, 2, confirmed());
+        if (uncertain) assertThat(second.incidentId()).isEqualTo(first.incidentId());
+        else {
+            assertThat(second.incidentId()).isNotEqualTo(first.incidentId());
+            assertThat(second.jobId()).isNotEqualTo(first.jobId());
+            assertThat(em.find(com.dbfleetops.ha.domain.TransitionRun.class, first.incidentId()))
+                    .isSameAs(run);
+        }
+    }
+
+    @Test
+    void currentIncidentStateIsReloadedBeforePolicyRetry() {
+        String id = cluster();
+        coordinator.configure(id, true);
+        var first = coordinator.record(id, 1, confirmed());
+        var incident = em.find(com.dbfleetops.ha.domain.FailureIncident.class, first.incidentId());
+        var job = em.find(com.dbfleetops.operation.job.domain.OperationJob.class, first.jobId());
+        job.start(
+                "test",
+                java.time.LocalDateTime.now(),
+                java.time.LocalDateTime.now().plusMinutes(1));
+        job.fail(java.time.LocalDateTime.now(), "BLOCKED", "source stopped");
+        var run =
+                new com.dbfleetops.ha.domain.TransitionRun(
+                        first.incidentId(),
+                        id,
+                        first.jobId(),
+                        com.dbfleetops.ha.domain.TransitionGate.Intent.HA_FAILOVER,
+                        "source",
+                        "source-uuid",
+                        "target",
+                        "target-uuid",
+                        1,
+                        1);
+        run.blocked("source stopped", "{}");
+        em.persist(run);
+        em.flush();
+        // 결과 트랜잭션이 완료된 뒤에도 기존 영속성 컨텍스트에는 이전 CONFIRMED가 남은 상황입니다.
+        em.createNativeQuery("update failure_incident set state='BLOCKED' where id=:id")
+                .setParameter("id", first.incidentId())
+                .executeUpdate();
+        assertThat(incident.getState()).isEqualTo("CONFIRMED");
+        coordinator.configure(id, true);
+        var retry = coordinator.record(id, 2, confirmed());
+        assertThat(retry.incidentId()).isNotEqualTo(first.incidentId());
+        assertThat(incident.getState()).isEqualTo("RESOLVED");
+    }
+
+    @Test
+    void queuedOldPolicyIsBlockedBeforeTaskAndCanRetryWithNewSnapshot() {
+        String id = cluster();
+        coordinator.configure(id, true);
+        var first = coordinator.record(id, 1, confirmed());
+        var job = em.find(com.dbfleetops.operation.job.domain.OperationJob.class, first.jobId());
+        job.start(
+                "test",
+                java.time.LocalDateTime.now(),
+                java.time.LocalDateTime.now().plusMinutes(1));
+        var updated =
+                controller.configure(
+                        id,
+                        new com.dbfleetops.ha.adapter.HAController.Configure(
+                                true,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                com.dbfleetops.ha.domain.FailoverStrategy.BEST_EFFORT,
+                                true,
+                                1L));
+        assertThat(transitions.start(job)).isEqualTo("자동 전환 정책 변경");
+        var run = em.find(com.dbfleetops.ha.domain.TransitionRun.class, first.incidentId());
+        assertThat(run.getStrategy()).isEqualTo(com.dbfleetops.ha.domain.FailoverStrategy.LOSSLESS);
+        assertThat(run.getPolicyVersion()).isEqualTo(1);
+        assertThat(
+                        em.find(com.dbfleetops.ha.domain.FailureIncident.class, first.incidentId())
+                                .getState())
+                .isEqualTo("BLOCKED");
+        job.fail(java.time.LocalDateTime.now(), "BLOCKED", "policy changed");
+        var retried = coordinator.record(id, updated.version(), confirmed());
+        assertThat(retried.incidentId()).isNotEqualTo(first.incidentId());
+        var next = em.find(com.dbfleetops.ha.domain.FailureIncident.class, retried.incidentId());
+        assertThat(next.getJobStrategy())
+                .isEqualTo(com.dbfleetops.ha.domain.FailoverStrategy.BEST_EFFORT);
+        assertThat(next.isJobDataLossAccepted()).isTrue();
     }
 
     @Test

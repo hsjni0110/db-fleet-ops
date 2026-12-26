@@ -12,6 +12,13 @@ import lombok.Getter;
 public class HAConfiguration {
     @Id private String clusterId;
     private boolean enabled;
+
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    private FailoverStrategy strategy = FailoverStrategy.LOSSLESS;
+
+    @jakarta.persistence.Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean dataLossAccepted;
+
     private long policyVersion;
     private long intervalMillis = 2000;
     private long sqlTimeoutMillis = 1000;
@@ -32,6 +39,8 @@ public class HAConfiguration {
 
     public void configure(HAPolicy policy) {
         enabled = policy.enabled();
+        strategy = policy.strategy();
+        dataLossAccepted = policy.dataLossAccepted();
         intervalMillis = policy.interval().toMillis();
         sqlTimeoutMillis = policy.sqlTimeout().toMillis();
         freshnessMillis = policy.freshness().toMillis();
@@ -48,6 +57,8 @@ public class HAConfiguration {
                 java.time.Duration.ofMillis(freshnessMillis),
                 failureThreshold,
                 recoveryThreshold,
-                Math.max(1, policyVersion));
+                Math.max(1, policyVersion),
+                strategy,
+                dataLossAccepted);
     }
 }

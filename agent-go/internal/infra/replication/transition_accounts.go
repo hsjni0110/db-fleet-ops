@@ -12,6 +12,11 @@ var managedReplicationAccount = regexp.MustCompile(`^repl_[a-f0-9]{24}$`)
 
 // 재현 가능한 관리형 계정과 권한만 허용한다. 운영자가 추가한 권한을 승격 과정에서 조용히 없애지 않는다.
 func validateServiceAccounts(ctx context.Context, r transitionRequest, schemas ...string) error {
+	return validateAccounts(ctx, r, true, schemas...)
+}
+
+// Replica에는 승격 시 만들 쓰기 계정이 없을 수 있다. 존재하는 계정의 범위는 동일하게 검증한다.
+func validateAccounts(ctx context.Context, r transitionRequest, requireService bool, schemas ...string) error {
 	if !schemaNamePattern.MatchString(r.ServiceUsername) || !schemaNamePattern.MatchString(r.DatabaseName) ||
 		(r.ReadUsername != "" && (!schemaNamePattern.MatchString(r.ReadUsername) || r.ReadUsername == r.ServiceUsername)) {
 		return fmt.Errorf("서비스 계정 식별 형식 오류")
@@ -62,7 +67,7 @@ func validateServiceAccounts(ctx context.Context, r transitionRequest, schemas .
 			return fmt.Errorf("관리 프로필과 다른 서비스·읽기·복제 권한 발견 · 전환 중단")
 		}
 	}
-	if !foundService {
+	if requireService && !foundService {
 		return fmt.Errorf("등록된 서비스 계정 없음")
 	}
 	return nil

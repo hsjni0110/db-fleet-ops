@@ -59,10 +59,21 @@ public class ReplicaDeployment {
         this.state = "CREATING";
     }
 
+    /** 관측 성공 여부와 별개로 기존 15초 신선도 기준을 적용합니다. */
+    public boolean isObservationFreshAt(Instant now) {
+        return observedAt != null && observedAt.isAfter(now.minus(OBSERVATION_FRESHNESS));
+    }
+
+    /** 복제·라우팅 관측의 기존 15초 신선도 중 먼저 만료되는 시각이며, 하나라도 미관측이면 null입니다. */
+    public Instant eligibilityValidUntil() {
+        if (observedAt == null || routingObservedAt == null) return null;
+        return (observedAt.isBefore(routingObservedAt) ? observedAt : routingObservedAt)
+                .plus(OBSERVATION_FRESHNESS);
+    }
+
     public boolean isEligibleAt(Instant now) {
         return eligible
-                && observedAt != null
-                && observedAt.isAfter(now.minus(OBSERVATION_FRESHNESS))
+                && isObservationFreshAt(now)
                 && routingApplied
                 && "ready".equals(routingMode)
                 && routingObservedAt != null

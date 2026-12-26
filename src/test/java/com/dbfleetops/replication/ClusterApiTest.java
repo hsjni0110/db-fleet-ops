@@ -15,6 +15,26 @@ class ClusterApiTest {
     @Autowired private MockMvc api;
 
     @Test
+    void creationCapabilitiesAdvertiseAtomicPolicySupport() throws Exception {
+        api.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                                "/api/ha-capabilities"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$.atomicClusterPolicy")
+                                .value(true))
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$.strategies[0]")
+                                .value("LOSSLESS"))
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$.strategies[1]")
+                                .value("BEST_EFFORT"));
+    }
+
+    @Test
     void externalOrUnknownPrimaryCannotCreateManagedCluster() throws Exception {
         api.perform(
                         post("/api/clusters")
@@ -97,6 +117,87 @@ class ClusterApiTest {
                         org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                                         "$.primaryDatabaseId")
                                 .value(instance.databaseId()));
+    }
+
+    @Test
+    void initialHaPolicyIsAtomicAndCreationRetryDoesNotOverwriteIt() throws Exception {
+        var agent =
+                agents.register(
+                        new com.dbfleetops.agent.dto.RegisterAgentRequest(
+                                "policy-test", "host", "ip", "linux", "arm64", "test"));
+        var host =
+                hosts.save(
+                        new com.dbfleetops.topology.domain.ManagedHost(
+                                agent.agentId(), "daemon-" + java.util.UUID.randomUUID()));
+        String id = java.util.UUID.randomUUID().toString();
+        var instance =
+                provisioning.create(
+                        new com.dbfleetops.topology.application.InstanceProvisioningService.Create(
+                                id,
+                                host.getId(),
+                                "mysql-8.4.13",
+                                "orders",
+                                provisioning.credential("orders_app", "service-test-password")));
+        transaction.executeWithoutResult(
+                tx -> {
+                    String uuid = java.util.UUID.randomUUID().toString();
+                    em.find(com.dbfleetops.topology.domain.InstanceDeployment.class, id)
+                            .available("runtime", uuid, 33060);
+                    em.persist(
+                            com.dbfleetops.topology.domain.DatabaseInstance.managed(
+                                    id, host.getId(), "runtime", uuid));
+                    em.find(
+                                    com.dbfleetops.database.domain.ManagedDatabase.class,
+                                    instance.databaseId())
+                            .activate();
+                });
+        String clusterId = java.util.UUID.randomUUID().toString();
+        String reader = provisioning.credential("orders_reader", "read-test-password");
+        String request =
+                """
+                {"requestId":"%s","primaryInstanceId":"%s","readCredentialRef":"%s",
+                 "minimumReplicas":1,"maximumReplicas":4,
+                 "haPolicy":{"enabled":false,"strategy":"BEST_EFFORT","dataLossAccepted":%s}}
+                """;
+        api.perform(
+                        post("/api/clusters")
+                                .contentType("application/json")
+                                .content(request.formatted(clusterId, id, reader, false)))
+                .andExpect(status().isBadRequest());
+        org.assertj.core.api.Assertions.assertThat(
+                        transaction.<com.dbfleetops.topology.domain.DatabaseCluster>execute(
+                                tx ->
+                                        em.find(
+                                                com.dbfleetops.topology.domain.DatabaseCluster
+                                                        .class,
+                                                clusterId)))
+                .isNull();
+        api.perform(
+                        post("/api/clusters")
+                                .contentType("application/json")
+                                .content(request.formatted(clusterId, id, reader, true)))
+                .andExpect(status().isCreated());
+        api.perform(
+                        post("/api/clusters")
+                                .contentType("application/json")
+                                .content(request.formatted(clusterId, id, reader, true)))
+                .andExpect(status().isCreated());
+        api.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                                "/api/clusters/" + clusterId + "/ha"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$.policy.strategy")
+                                .value("BEST_EFFORT"))
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$.policy.enabled")
+                                .value(false))
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                        "$.policy.version")
+                                .value(1));
     }
 
     @Test

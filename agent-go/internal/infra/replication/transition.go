@@ -30,42 +30,54 @@ type recoveryApproval struct {
 	ApprovalExpiresAt   time.Time `json:"approvalExpiresAt"`
 }
 
+type transitionCandidate struct {
+	Reference  port.InstanceRef `json:"reference"`
+	ServerUUID string           `json:"serverUuid"`
+}
+
 type transitionRequest struct {
-	Recovery        *recoveryApproval `json:"recovery"`
-	TransitionID    string            `json:"transitionId"`
-	Intent          string            `json:"intent"`
-	ClusterID       string            `json:"clusterId"`
-	TopologyVersion int64             `json:"topologyVersion"`
-	SourceUUID      string            `json:"sourceUuid"`
-	TargetUUID      string            `json:"targetUuid"`
-	Source          port.InstanceRef  `json:"source"`
-	Target          port.InstanceRef  `json:"target"`
-	ProxyRuntimeID  string            `json:"proxyRuntimeId"`
-	DatabaseName    string            `json:"databaseName"`
-	Username        string            `json:"username"`
-	Password        string            `json:"password"`
-	ServiceUsername string            `json:"serviceUsername"`
-	ReadUsername    string            `json:"readUsername"`
-	ServicePassword string            `json:"servicePassword"`
+	Strategy         string                `json:"strategy"`
+	DataLossAccepted bool                  `json:"dataLossAccepted"`
+	Candidates       []transitionCandidate `json:"candidates"`
+	Recovery         *recoveryApproval     `json:"recovery"`
+	TransitionID     string                `json:"transitionId"`
+	Intent           string                `json:"intent"`
+	ClusterID        string                `json:"clusterId"`
+	TopologyVersion  int64                 `json:"topologyVersion"`
+	SourceUUID       string                `json:"sourceUuid"`
+	TargetUUID       string                `json:"targetUuid"`
+	Source           port.InstanceRef      `json:"source"`
+	Target           port.InstanceRef      `json:"target"`
+	ProxyRuntimeID   string                `json:"proxyRuntimeId"`
+	DatabaseName     string                `json:"databaseName"`
+	Username         string                `json:"username"`
+	Password         string                `json:"password"`
+	ServiceUsername  string                `json:"serviceUsername"`
+	ReadUsername     string                `json:"readUsername"`
+	ServicePassword  string                `json:"servicePassword"`
 }
 
 type TransitionResult struct {
-	TargetRuntimeID   string               `json:"targetRuntimeId"`
-	SourceRuntimeID   string               `json:"sourceRuntimeId"`
-	PitrVerified      bool                 `json:"pitrVerified"`
-	TransitionID      string               `json:"transitionId"`
-	SourceUUID        string               `json:"sourceUuid"`
-	TargetUUID        string               `json:"targetUuid"`
-	Verified          bool                 `json:"verified"`
-	MutationStarted   bool                 `json:"mutationStarted"`
-	Fenced            bool                 `json:"fenced"`
-	FinalGTID         string               `json:"finalGtid"`
-	WholeSeedVerified bool                 `json:"wholeSeedVerified"`
-	FinalGTIDIncluded bool                 `json:"finalGtidIncluded"`
-	ErrantFree        bool                 `json:"errantFree"`
-	ServiceRestored   bool                 `json:"serviceRestored"`
-	Reason            string               `json:"reason"`
-	Stages            map[string]time.Time `json:"stages"`
+	Strategy             string               `json:"strategy"`
+	DataLossPossible     bool                 `json:"dataLossPossible"`
+	CandidateSetVerified bool                 `json:"candidateSetVerified"`
+	RelayLogApplied      bool                 `json:"relayLogApplied"`
+	TargetRuntimeID      string               `json:"targetRuntimeId"`
+	SourceRuntimeID      string               `json:"sourceRuntimeId"`
+	PitrVerified         bool                 `json:"pitrVerified"`
+	TransitionID         string               `json:"transitionId"`
+	SourceUUID           string               `json:"sourceUuid"`
+	TargetUUID           string               `json:"targetUuid"`
+	Verified             bool                 `json:"verified"`
+	MutationStarted      bool                 `json:"mutationStarted"`
+	Fenced               bool                 `json:"fenced"`
+	FinalGTID            string               `json:"finalGtid"`
+	WholeSeedVerified    bool                 `json:"wholeSeedVerified"`
+	FinalGTIDIncluded    bool                 `json:"finalGtidIncluded"`
+	ErrantFree           bool                 `json:"errantFree"`
+	ServiceRestored      bool                 `json:"serviceRestored"`
+	Reason               string               `json:"reason"`
+	Stages               map[string]time.Time `json:"stages"`
 }
 
 func (h *TransitionHandler) Supports(kind string) bool { return kind == "MYSQL_TRANSITION" }
@@ -87,18 +99,27 @@ func (h *TransitionHandler) Handle(ctx context.Context, task port.Task) (string,
 }
 
 func (h *TransitionHandler) transition(ctx context.Context, task port.Task, r transitionRequest, result *TransitionResult) error {
+	strategy, err := transitionStrategy(r)
+	if err != nil {
+		return err
+	}
+	r.Strategy = strategy
+	result.Strategy = strategy
 	if h.Runtime == nil || h.Router == nil || h.Authorize == nil || h.Directory == "" || h.HostID == "" || r.Source.HostID != h.HostID || r.Target.HostID != h.HostID ||
 		!serverUUIDPattern.MatchString(r.TransitionID) || !serverUUIDPattern.MatchString(r.ClusterID) || r.Source.InstanceID == r.Target.InstanceID ||
 		!schemaNamePattern.MatchString(r.DatabaseName) || !schemaNamePattern.MatchString(r.ServiceUsername) || r.ServicePassword == "" ||
 		(r.Intent != "HA_FAILOVER" && r.Intent != "PLANNED_SWITCHOVER" && r.Intent != "PITR_CUTOVER") {
 		return fmt.Errorf("전환 소유권·의도·접속 입력 검증 실패")
 	}
+	sourceStopped := false
 	for index, ref := range []port.InstanceRef{r.Source, r.Target} {
 		actual, err := h.Runtime.Inspect(ctx, ref)
-		if err != nil || actual.State != "running" {
+		stopped := index == 0 && actual.State == "exited" && strategy == "BEST_EFFORT" && r.Intent == "HA_FAILOVER" && r.DataLossAccepted
+		if err != nil || (actual.State != "running" && !stopped) || (stopped && (actual.RuntimeID != ref.RuntimeID || ref.CommandID == "" || ref.VolumeID == "")) {
 			return fmt.Errorf("원본 또는 후보 실행 상태 미확인")
 		}
 		if index == 0 {
+			sourceStopped = stopped
 			r.Source.RuntimeID = actual.RuntimeID
 			result.SourceRuntimeID = actual.RuntimeID
 		} else {
@@ -114,6 +135,9 @@ func (h *TransitionHandler) transition(ctx context.Context, task port.Task, r tr
 	if err != nil || json.Unmarshal(raw, &manifest) != nil || manifest.Validate(r.SourceUUID, manifest.Schemas) != nil ||
 		manifest.SourceInstanceID != r.Source.InstanceID || !sha256Pattern.MatchString(manifest.SchemaFingerprint) {
 		return fmt.Errorf("전체 seed와 스키마 출처 근거 없음 · 재구축 필요")
+	}
+	if sourceStopped {
+		return h.stoppedSourceFailover(ctx, task, r, manifest, result)
 	}
 	sourceState, err := transitionState(ctx, r.Source.RuntimeID)
 	if err != nil || sourceState.UUID != r.SourceUUID || sourceState.ReadOnly || sourceState.SuperReadOnly {

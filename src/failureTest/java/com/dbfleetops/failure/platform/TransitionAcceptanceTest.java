@@ -411,7 +411,10 @@ class TransitionAcceptanceTest {
                         .path("transitions")) {
             if ("HA_FAILOVER".equals(transition.path("intent").asText())
                     && promoted.equals(transition.path("targetInstanceId").asText())
-                    && transition.path("serviceRestored").asBoolean()) completedAutomaticJobs++;
+                    && transition.path("serviceRestored").asBoolean()) {
+                completedAutomaticJobs++;
+                assertRecordedTransitionTimeline(transition.path("id").asText());
+            }
         }
         assertThat(completedAutomaticJobs).as("실제 관측에 의한 성공 전환 Job은 한 개").isEqualTo(1);
         var haAfter = snapshot(writePort);
@@ -419,6 +422,25 @@ class TransitionAcceptanceTest {
         haProof.put("targetUuid", haAfter.get("uuid"));
         haProof.put("quiesced", true);
         saveEvidence("ha", haProof);
+    }
+
+    private void assertRecordedTransitionTimeline(String transitionId) throws Exception {
+        var timeline =
+                platform.request(
+                        "GET",
+                        "/api/clusters/" + clusterId + "/transitions/" + transitionId + "/timeline",
+                        null,
+                        200);
+        assertThat(timeline.path("coverage").asText()).isEqualTo("RECORDED");
+        var phases = new java.util.HashSet<String>();
+        for (var event : timeline.path("events")) {
+            phases.add(event.path("phase").asText());
+            assertThat(event.path("occurredAt").asText()).isNotBlank();
+        }
+        assertThat(phases)
+                .as("실제 전환의 제어 이력과 Agent 차단 근거")
+                .contains("REQUESTED", "SERVICE_RESTORED", "SOURCE_FENCED", "TARGET_PROMOTED");
+        saveEvidence("ha-timeline", Map.of("timeline", timeline));
     }
 
     @Test
@@ -720,8 +742,10 @@ class TransitionAcceptanceTest {
         while (java.time.Instant.now().isBefore(deadline)) {
             try (var connection = connect(readPort, "ha_reader", "ha-read-test-password");
                     var sql = connection.createStatement();
-                    var rows = sql.executeQuery(
-                            "SELECT COUNT(*) FROM orders.ha_commits WHERE request_id IN (1,4)")) {
+                    var rows =
+                            sql.executeQuery(
+                                    "SELECT COUNT(*) FROM orders.ha_commits WHERE request_id IN"
+                                        + " (1,4)")) {
                 assertThat(rows.next()).isTrue();
                 assertThat(rows.getInt(1)).as("복구본에서 새로 만든 사본의 실제 읽기").isEqualTo(2);
                 return;

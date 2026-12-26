@@ -22,7 +22,18 @@ public class ObservationWindow {
     public record Sample(
             String probeId, Instant requestedAt, Instant receivedAt, boolean healthy) {}
 
-    public record PathState(boolean known, int failures, int successes, List<String> probeIds) {}
+    /** observedAt은 표본 수신 시각이며 validUntil은 기존 관측·미보고 기한 중 먼저 도달하는 만료 시각입니다. */
+    public record PathState(
+            boolean known,
+            int failures,
+            int successes,
+            List<String> probeIds,
+            Instant observedAt,
+            Instant validUntil) {
+        public PathState(boolean known, int failures, int successes, List<String> probeIds) {
+            this(known, failures, successes, probeIds, null, null);
+        }
+    }
 
     private static class Track {
         private Probe pending;
@@ -119,7 +130,16 @@ public class ObservationWindow {
             count++;
             newer = sample.requestedAt();
         }
+        Instant validUntil = last.requestedAt().plus(freshness);
+        if (track.pending != null && track.pending.deadline().isBefore(validUntil)) {
+            validUntil = track.pending.deadline();
+        }
         return new PathState(
-                true, last.healthy() ? 0 : count, last.healthy() ? count : 0, List.copyOf(ids));
+                true,
+                last.healthy() ? 0 : count,
+                last.healthy() ? count : 0,
+                List.copyOf(ids),
+                last.receivedAt(),
+                validUntil);
     }
 }

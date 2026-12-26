@@ -55,7 +55,11 @@ public class ReplicaService {
             Instant observedAt,
             String routingState,
             JsonNode evidence,
-            JsonNode observation) {}
+            JsonNode observation,
+            String sourceInstanceId,
+            boolean observationFresh,
+            Instant sampledAt,
+            Instant validUntil) {}
 
     public View create(String clusterId, Create request) {
         return create(clusterId, request, true, "operator");
@@ -249,6 +253,13 @@ public class ReplicaService {
             state = "OPERATION_BLOCKED".equals(job.getResultCode()) ? "BLOCKED" : "QUARANTINED";
             reason = job.getResultMessage();
         }
+        var sources =
+                em.createQuery(
+                                "select i.id from DatabaseInstance i where i.serverUuid=:uuid",
+                                String.class)
+                        .setParameter("uuid", replica.getSourceUuid())
+                        .getResultList();
+        var sampledAt = Instant.now();
         return new View(
                 replica.getId(),
                 replica.getClusterId(),
@@ -262,11 +273,15 @@ public class ReplicaService {
                 replica.getRuntimeId(),
                 replica.getPublishedPort(),
                 reason,
-                followsCurrentPrimary(replica) && replica.isEligibleAt(Instant.now()),
+                followsCurrentPrimary(replica) && replica.isEligibleAt(sampledAt),
                 replica.getObservedAt(),
-                replica.routingState(Instant.now()),
+                replica.routingState(sampledAt),
                 parse(replica.getEvidenceJson()),
-                parse(replica.getObservationJson()));
+                parse(replica.getObservationJson()),
+                sources.size() == 1 ? sources.getFirst() : null,
+                replica.isObservationFreshAt(sampledAt),
+                sampledAt,
+                replica.eligibilityValidUntil());
     }
 
     private JsonNode parse(String value) {

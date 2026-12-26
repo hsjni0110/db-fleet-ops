@@ -19,8 +19,6 @@ public class ClusterController {
         this.replicas = replicas;
     }
 
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
     public ClusterService.View create(@RequestBody ClusterService.Create request) {
         return clusters.create(request);
     }

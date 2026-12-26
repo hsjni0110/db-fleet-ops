@@ -369,6 +369,85 @@ flowchart LR
 
 PITR 서비스 전환은 검증 후 운영자가 명시적으로 요청합니다. 승인은 10분 동안 유효하고 대상·검증 근거가 바뀌면 무효화됩니다. 쓰기 중지는 최대 30초이며 초과 시 전환을 중단합니다. 이번 실습에서는 이 전환을 요청하지 않았습니다.
 
+## 노드 연결도와 전환 타임라인 읽기
+
+클러스터 화면(`/clusters`)은 **지금 연결된 노드**와 **선택한 전환의 실행 기록**을 나누어 보여줍니다. 전환 후 현재 Primary만 보면 이전 Primary를 실제로 차단했는지 알 수 없기 때문에 두 정보를 분리했습니다.
+
+새 서버와 콘솔을 함께 실행한 뒤 클러스터를 선택합니다. 등록된 클러스터가 없다면 빈 상태가 표시됩니다. 위 PITR 실습만 수행한 환경에는 클러스터가 없을 수 있습니다. 화면을 채우기 위해 가짜 노드나 전환을 생성하지 않습니다.
+
+| 화면에서 할 일 | 확인할 내용 | 그 내용의 의미 |
+|---|---|---|
+| 토폴로지에서 DB 선택 | 역할, 마지막 헬스 체크, 복제 지연, 연결 관계, 판단 근거 | Primary라는 역할과 실제 헬스 체크 결과 성공은 별개입니다. |
+| 실선과 점선 확인 | Proxy의 읽기·쓰기 경로와 Source→Replica 복제 관계 | 승격 후에도 모든 사본이 새 Primary에서 복제한다고 추정하지 않고, 보고된 원본을 표시합니다. |
+| 전환 이력 선택 | 당시 원본·후보, Controller 사건과 Agent 실행 단계 | 현재 연결도를 과거 장애 당시 구조로 오해하지 않도록 원본·후보를 따로 보여줍니다. |
+| 사건 클릭 | 발생 시각, 서버 기록 시각, 대상, 사유 | 차단·승격·라우팅 반영을 어떤 근거로 확인했는지 알 수 있습니다. |
+| 서비스 복원과 백업·Replica 복구 비교 | 서비스 재개 후 백업·Replica 보호가 아직 대기 중인지 | 쓰기가 재개돼도 후속 보호까지 완료됐다는 뜻은 아닙니다. |
+
+조회는 5초 주기로 갱신됩니다. 서버가 제공한 관측 만료 시각과 요청에 걸린 시간을 함께 확인합니다. 응답이 늦게 도착해 이미 만료된 관측은 정상으로 표시하지 않습니다. 조회 실패 시 기존 관계가 남아 있어도 현재 상태는 미확인으로 표시합니다.
+
+타임라인의 막대는 **같은 출처에서 기록된 두 사건 사이의 구간**입니다. 작업 실행 시간, 전체 노드 가동 시간, Application RTO를 뜻하지 않습니다. Controller와 Agent의 시계가 다를 수 있으므로 두 출처를 가로지르는 소요 시간을 계산하지 않습니다. 이전 전환에는 실제 남아 있는 이정표만 표시하고 누락된 중간 시각은 만들지 않습니다.
+
+### 실제 클러스터 화면에서 확인하기
+
+<http://localhost:5173/clusters>에서 등록된 클러스터를 선택합니다. 화면에는 API가 수집한 실제 헬스 체크 결과만 표시됩니다. 클러스터 등록과 Replica 생성은 실제 Docker 자원을 만드는 작업입니다.
+
+1. Primary와 Replica를 클릭하고 오른쪽에서 식별자·복제 지연·마지막 헬스 체크 시각을 확인합니다.
+2. HAProxy에서 Primary로 향하는 쓰기 경로와 Replica로 향하는 읽기 경로를 확인합니다. 점선은 Source→Replica 복제 관계입니다.
+3. 관측이 만료되면 정상 표시가 사라지고 미확인으로 바뀝니다. 화면 확인을 위해 운영 DB를 임의로 중지할 필요는 없습니다.
+4. 실제 전환을 수행한 클러스터에서 전환 이력을 선택합니다. 아직 전환한 적이 없다면 타임라인은 비어 있는 것이 정상입니다.
+
+2026년 12월 24일 로컬 실습 환경에서는 기존 DB #8을 Primary로 등록하고 실제 Replica 1개와 HAProxy를 구성했습니다. Safari의 이 화면에서 모든 헬스 체크 경로 정상, Replica Ready, 복제 지연 0초를 확인했습니다. 자동 Failover는 비활성입니다. 전환은 실행하지 않았으므로 타임라인은 비어 있습니다. 이 값은 당시 관측 결과이며 이후 상태는 화면에서 다시 확인해야 합니다.
+
+### 자동 Failover와 전환 전략 설정
+
+클러스터를 등록할 때 **HA 정책**에서 자동 Failover와 전략을 선택합니다. 기존 클러스터는 토폴로지 위 **HA 설정**에서 같은 항목을 수정합니다. 전략만 선택하고 자동 Failover를 끄면 장애 감지만 수행합니다.
+
+| 전략 | Primary 실행 중 | Primary 컨테이너 종료 | 데이터 유실 판정 |
+|---|---|---|---|
+| 무손실 우선 | 최종 GTID·데이터·Fencing 검증 후 전환 | 최종 GTID를 확인할 수 없어 중단 | 최종 기준점 검증 필수 |
+| 가용성 우선 | 기존 무손실 검증 경로 사용 | Fencing·Relay Log 적용·후보 GTID 검증 후 승격 | 최종 GTID·유실량 미확인 |
+
+가용성 우선은 성공 응답을 받은 트랜잭션도 유실될 수 있습니다. 체크박스로 동의해야 저장할 수 있습니다. Fencing 실패, 후보 접근 불가, GTID 분기, Relay Log 적용 실패에는 승격하지 않습니다. 이 전략이 모든 장애에서 무조건 승격한다는 뜻은 아닙니다.
+
+1. 클러스터를 선택하고 **HA 설정**을 엽니다.
+2. **자동 Failover**와 **전환 전략**을 선택합니다. 가용성 우선이면 데이터 유실 가능성에 동의합니다.
+3. 필요하면 **헬스 체크 설정**을 펼쳐 주기·타임아웃·임계값을 조정합니다.
+4. **저장**을 누릅니다. 이미 장애가 감지된 상태에서 활성화하면 바로 전환 작업이 시작될 수 있습니다.
+5. 설정 요약의 전략·활성 상태·정책 버전을 확인합니다. 다른 운영자가 먼저 변경했다면 닫고 다시 열어 최신 설정을 확인합니다.
+6. **전환 로그**에는 최신 전환 기록이 바로 표시됩니다. **중단·점검**으로 실패한 행을 찾고, 행을 선택해 오른쪽의 메시지·시각·대상 ID를 확인합니다. **앞뒤 로그**는 검색에 숨겨진 전후 단계도 보여줍니다. **이 이벤트로 필터**는 같은 이벤트만 남깁니다. **전환 결과 근거**의 `fenced`, `finalGtid`, `dataLossPossible` 등은 저장된 결과입니다. 빈 GTID는 `""`, 미기록 필드는 `—`로 구분합니다. `dataLossPossible=true`는 유실 가능성이 있다는 뜻이며 실제 유실량을 뜻하지 않습니다. 이전 전환은 상단 목록에서 선택하고 전체 작업은 작업 번호 링크로 확인합니다.
+
+무손실 우선에서 변경 없이 중단된 작업은 정책 수정 후 새 전환으로 재시도할 수 있습니다. 이미 변경을 시작했거나 실행 결과가 미확정이면 정책 변경만으로 재실행하지 않습니다. 기존 중단 이력은 보존합니다. Switchover·PITR의 검증 조건과 최대 30초 전환 실행 제한은 유지합니다.
+
+설정 폼은 [ha-policy](../db-fleetops-console/src/features/ha-policy), 서버 정책은 [HAPolicy](../src/main/java/com/dbfleetops/ha/domain/HAPolicy.java), 종료된 원본의 실행 경로는 [transition_best_effort.go](../agent-go/internal/infra/replication/transition_best_effort.go)에서 확인합니다. 기존 설치는 [008 스키마 변경](migrations/008-configurable-failover-strategy.sql)을 현재 스키마와 비교하고 API·Worker·Agent를 함께 갱신합니다. 기본 `ddl-auto=update` 설정에서 이미 추가된 컬럼에는 SQL을 중복 실행하지 않습니다. 업그레이드는 기존 클러스터의 자동 Failover 활성 여부를 바꾸지 않습니다.
+
+### 코드에서 따라갈 경로
+
+```text
+ClusterDetailPage.vue — 클러스터 선택과 기존 운영 요청
+  → useClusterObservation.ts — 공유 조회, 취소, 갱신, 오류 처리
+  → observationViewModel.ts — 응답을 노드·연결·시간 구간으로 변환
+  → ClusterObservation.vue — 화면 구성과 노드 선택
+      → TopologyGraph / NodeDetails — 연결과 헬스 체크 결과
+      → TransitionEvents / StateTimeline — 전환 기록과 구간
+```
+
+위 화면 코드는 [cluster-observation](../db-fleetops-console/src/features/cluster-observation)에 있습니다. 화면 컴포넌트는 승격을 판단하거나 DB 제어 명령을 보내지 않습니다. 이 분리 덕분에 배치를 바꿔도 HA 정책을 바꿀 필요가 없습니다.
+
+서버는 [TransitionRun](../src/main/java/com/dbfleetops/ha/domain/TransitionRun.java)의 상태 변경과 같은 트랜잭션에 사건을 저장합니다. [TransitionTimelineService](../src/main/java/com/dbfleetops/ha/application/TransitionTimelineService.java)는 저장된 사건과 전환 ID·원본 UUID·대상 UUID가 일치하는 Agent 단계만 읽어서 `GET /api/clusters/{clusterId}/transitions/{transitionId}/timeline`으로 제공합니다. 잘못된 Agent 근거가 다른 전환의 사건처럼 나타나지 않도록 하기 위해서입니다.
+
+기존 Metadata를 업그레이드할 때는 [007 스키마 변경](migrations/007-transition-timeline.sql)을 현재 스키마와 비교합니다. 추가 대상은 `transition_timeline_event`와 `transition_run.evidence_recorded_at`입니다. 현재 기본 설정은 Hibernate `ddl-auto=update`이므로 이미 생성됐다면 같은 SQL을 다시 실행하지 않습니다. 수동 스키마 관리 환경은 제어부 백업 후 서버 기동 전에 누락된 변경을 적용합니다. 기존 사건의 시각은 소급 생성하지 않습니다.
+
+구현 결정과 한계는 [ADR-0019](adr/0019-ha-observation-visualization.md)에 있습니다. 검증 명령은 다음과 같습니다. 콘솔 테스트는 Node 22.12 이상을 사용합니다.
+
+```bash
+./gradlew test
+node --experimental-strip-types --test db-fleetops-console/tests/*.test.mjs
+npm --prefix db-fleetops-console run build
+./gradlew platformAcceptanceTest --tests '*TransitionAcceptanceTest'
+```
+
+마지막 테스트는 별도 Docker 자원에서 실제 전환을 수행하고 타임라인의 차단·승격 근거를 확인합니다. 결과는 `build/reports/tests/platformAcceptanceTest/index.html`, API 근거는 `build/reports/platform/step08/<실행 ID>/ha-timeline.json`에서 확인합니다. 이 테스트 자원은 종료 시 정리되므로 운영 콘솔에 지속적으로 남는 데모 클러스터가 아닙니다.
+
 ## 기존 환경에서 막혔을 때
 
 촬영 중 실제로 만난 두 문제와 해결 범위입니다.

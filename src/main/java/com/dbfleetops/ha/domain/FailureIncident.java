@@ -23,6 +23,17 @@ public class FailureIncident {
     private long policyVersion;
     private long jobPolicyVersion;
 
+    @Column(length = 2000)
+    private String jobDecisionReason;
+
+    private Instant jobDecisionAt;
+
+    @Enumerated(EnumType.STRING)
+    private FailoverStrategy jobStrategy = FailoverStrategy.LOSSLESS;
+
+    @jakarta.persistence.Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean jobDataLossAccepted;
+
     @Column(unique = true)
     private Long jobId;
 
@@ -46,14 +57,28 @@ public class FailureIncident {
         observe(reason);
     }
 
+    public FailoverStrategy getJobStrategy() {
+        return jobStrategy == null ? FailoverStrategy.LOSSLESS : jobStrategy;
+    }
+
     public void evidence(java.util.List<String> ids) {
         probeIds.clear();
         probeIds.addAll(ids);
     }
 
     public void attachJob(Long jobId, long policyVersion) {
+        if (this.jobId == null) {
+            jobDecisionReason = reason;
+            jobDecisionAt = Instant.now();
+        }
         this.jobId = jobId;
         this.jobPolicyVersion = policyVersion;
+    }
+
+    public void attachJob(Long jobId, HAPolicy policy) {
+        attachJob(jobId, policy.version());
+        jobStrategy = policy.strategy();
+        jobDataLossAccepted = policy.dataLossAccepted();
     }
 
     public void observe(String reason) {

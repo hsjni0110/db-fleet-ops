@@ -149,7 +149,7 @@ public class TransitionService {
             }
             run = em.find(TransitionRun.class, job.getRequestPayload());
         }
-        if (run.getTargetInstanceId() == null) {
+        if (run.getTargetInstanceId() == null || "BLOCKED".equals(run.getState())) {
             return run.getReason();
         }
         if (hasTask(job.getId())) {
@@ -163,6 +163,7 @@ public class TransitionService {
         if (incident == null || !Objects.equals(incident.getJobId(), job.getId()))
             return "전환 요청 근거가 없습니다.";
         var cluster = cluster(incident.getClusterId());
+        var policy = coordinator.policy(cluster.getId());
         var source = em.find(DatabaseInstance.class, cluster.getPrimaryInstanceId());
         var candidates =
                 em.createQuery(
@@ -171,7 +172,9 @@ public class TransitionService {
                                 ReplicaDeployment.class)
                         .setParameter("id", cluster.getId())
                         .getResultList();
-        if (source == null || candidates.isEmpty()) {
+        if (source == null
+                || candidates.isEmpty()
+                || policy.version() != incident.getJobPolicyVersion()) {
             var blocked =
                     new TransitionRun(
                             incident.getId(),
@@ -184,11 +187,26 @@ public class TransitionService {
                             null,
                             incident.getTopologyVersion(),
                             incident.getJobPolicyVersion());
-            blocked.blocked("검증할 원본 신원 또는 전체 seed 후보가 없습니다.", null);
+            blocked.snapshotStrategy(incident.getJobStrategy(), incident.isJobDataLossAccepted());
+            blocked.recordDecision(incident.getJobDecisionReason(), incident.getJobDecisionAt());
+            blocked.blocked(
+                    policy.version() != incident.getJobPolicyVersion()
+                            ? "자동 전환 정책 변경"
+                            : "검증할 원본 신원 또는 전체 seed 후보가 없습니다.",
+                    null);
+            incident.transitionStopped(true, blocked.getReason());
             em.persist(blocked);
             return blocked.getReason();
         }
+        String selectionFailure = null;
         var candidate = candidates.getFirst();
+        if (policy.strategy() == FailoverStrategy.BEST_EFFORT) {
+            try {
+                candidate = selectBestEffortCandidate(cluster, source);
+            } catch (IllegalArgumentException invalid) {
+                selectionFailure = invalid.getMessage();
+            }
+        }
         var run =
                 new TransitionRun(
                         incident.getId(),
@@ -201,8 +219,55 @@ public class TransitionService {
                         candidate.getServerUuid(),
                         incident.getTopologyVersion(),
                         incident.getJobPolicyVersion());
+        run.snapshotPolicy(policy);
+        run.recordDecision(incident.getJobDecisionReason(), incident.getJobDecisionAt());
         em.persist(run);
+        if (selectionFailure != null) return block(run, selectionFailure);
         return null;
+    }
+
+    /** 현재 원본의 모든 사본을 포함합니다. 확인할 수 없는 사본을 후보 집합에서 숨기지 않습니다. */
+    private List<ReplicaDeployment> currentCandidates(String clusterId, String sourceUuid) {
+        return em.createQuery(
+                        "select r from ReplicaDeployment r where r.clusterId=:id and"
+                                + " r.sourceUuid=:source and r.state not in"
+                                + " ('STOPPED','RETIRED','PRIMARY') order by r.id",
+                        ReplicaDeployment.class)
+                .setParameter("id", clusterId)
+                .setParameter("source", sourceUuid)
+                .getResultList();
+    }
+
+    private ReplicaDeployment selectBestEffortCandidate(
+            DatabaseCluster cluster, DatabaseInstance source) {
+        var candidates = currentCandidates(cluster.getId(), source.getServerUuid());
+        var sets = new LinkedHashMap<ReplicaDeployment, GtidSet>();
+        Instant now = Instant.now();
+        for (var candidate : candidates) {
+            var observation = parse(candidate.getObservationJson());
+            if (!Set.of("READY", "CATCHING_UP").contains(candidate.getState())
+                    || !candidate.isObservationFreshAt(now)
+                    || candidate.getObservedAt().isAfter(now.plusSeconds(2))
+                    || !Objects.equals(
+                            source.getServerUuid(), observation.path("sourceUuid").asText())
+                    || !Objects.equals(
+                            candidate.getServerUuid(), observation.path("serverUuid").asText())
+                    || !observation.path("executedGtid").isTextual()
+                    || observation.path("executedGtid").asText().isBlank()
+                    || !observation.path("receivedGtid").isTextual())
+                throw new IllegalArgumentException("모든 현재 후보의 신선한 GTID·신원 관측이 필요합니다.");
+            String executed = observation.path("executedGtid").asText();
+            String received = observation.path("receivedGtid").asText();
+            sets.put(
+                    candidate,
+                    GtidSet.parse(executed + (received.isBlank() ? "" : "," + received)));
+        }
+        return sets.entrySet().stream()
+                .filter(entry -> sets.values().stream().allMatch(entry.getValue()::contains))
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElseThrow(
+                        () -> new IllegalArgumentException("후보 GTID가 분기되었거나 전체 후보를 확인할 수 없습니다."));
     }
 
     private boolean hasTask(Long jobId) {
@@ -253,6 +318,26 @@ public class TransitionService {
         var parameters = new LinkedHashMap<String, Object>();
         parameters.put("transitionId", run.getId());
         parameters.put("intent", run.getIntent().name());
+        parameters.put("strategy", run.getStrategy().name());
+        parameters.put("dataLossAccepted", run.isDataLossAccepted());
+        if (run.getIntent() == TransitionGate.Intent.HA_FAILOVER
+                && run.getStrategy() == FailoverStrategy.BEST_EFFORT) {
+            parameters.put(
+                    "candidates",
+                    currentCandidates(cluster.getId(), run.getSourceUuid()).stream()
+                            .map(
+                                    replica ->
+                                            Map.of(
+                                                    "reference",
+                                                    reference(
+                                                            replica.getHostId(),
+                                                            replica.getId(),
+                                                            replica.getRuntimeId(),
+                                                            replica.getJobId().toString()),
+                                                    "serverUuid",
+                                                    replica.getServerUuid()))
+                            .toList());
+        }
         parameters.put("clusterId", cluster.getId());
         parameters.put("topologyVersion", run.getTopologyVersion());
         parameters.put("sourceUuid", run.getSourceUuid());
@@ -457,8 +542,14 @@ public class TransitionService {
             DatabaseCluster cluster,
             JsonNode result,
             boolean taskReportedSuccess) {
+        String reportedStrategy = result.path("strategy").asText();
+        boolean strategyMatches =
+                run.getStrategy().name().equals(reportedStrategy)
+                        || run.getStrategy() == FailoverStrategy.LOSSLESS
+                                && reportedStrategy.isEmpty();
         boolean matching =
-                run.getId().equals(result.path("transitionId").asText())
+                strategyMatches
+                        && run.getId().equals(result.path("transitionId").asText())
                         && run.getSourceUuid().equals(result.path("sourceUuid").asText())
                         && run.getTargetUuid().equals(result.path("targetUuid").asText());
         String rejection =
@@ -476,6 +567,23 @@ public class TransitionService {
                         pitr.completionTime(result) == null
                                 ? Instant.now()
                                 : pitr.completionTime(result));
+        if (result.path("dataLossPossible").asBoolean()) {
+            // 최종 GTID를 모르는 성공은 고정된 자동 전환 동의와 별도 근거를 모두 요구합니다.
+            boolean accepted =
+                    run.getIntent() == TransitionGate.Intent.HA_FAILOVER
+                            && run.getStrategy() == FailoverStrategy.BEST_EFFORT
+                            && run.isDataLossAccepted()
+                            && "BEST_EFFORT".equals(result.path("strategy").asText())
+                            && result.path("finalGtid").isTextual()
+                            && result.path("finalGtid").asText().isEmpty()
+                            && !result.path("finalGtidIncluded").asBoolean()
+                            && !result.path("errantFree").asBoolean()
+                            && result.path("fenced").asBoolean()
+                            && result.path("wholeSeedVerified").asBoolean()
+                            && result.path("candidateSetVerified").asBoolean()
+                            && result.path("relayLogApplied").asBoolean();
+            rejection = accepted ? null : "가용성 우선 전환 근거 미충족";
+        }
         if (!taskReportedSuccess
                 || !matching
                 || !result.path("verified").asBoolean()
@@ -530,6 +638,7 @@ public class TransitionService {
             DatabaseCluster cluster,
             JsonNode result) {
         rebind(cluster, run, result);
+        run.recordDataLossPossible(result.path("dataLossPossible").asBoolean());
         run.restored(result.toString());
         var incident = em.find(FailureIncident.class, run.getId());
         if (incident != null) {
@@ -584,12 +693,32 @@ public class TransitionService {
 
     private String block(TransitionRun run, String reason) {
         run.blocked(reason, null);
+        var incident = em.find(FailureIncident.class, run.getId());
+        if (incident != null && !run.isMutationStarted()) incident.transitionStopped(true, reason);
         return reason;
     }
 
     private boolean taskBindingMatches(
             OperationTask task, OperationJob job, TransitionRun run, DatabaseCluster cluster) {
         var database = em.find(ManagedDatabase.class, cluster.getPrimaryDatabaseId());
+        if (run.getStrategy() == FailoverStrategy.BEST_EFFORT && !run.isMutationStarted()) {
+            var expected =
+                    json.valueToTree(
+                            currentCandidates(cluster.getId(), run.getSourceUuid()).stream()
+                                    .map(
+                                            replica ->
+                                                    Map.of(
+                                                            "reference",
+                                                            reference(
+                                                                    replica.getHostId(),
+                                                                    replica.getId(),
+                                                                    replica.getRuntimeId(),
+                                                                    replica.getJobId().toString()),
+                                                            "serverUuid",
+                                                            replica.getServerUuid()))
+                                    .toList());
+            if (!expected.equals(parse(task.getParametersJson()).path("candidates"))) return false;
+        }
         return database != null
                 && task.getTaskType() == OperationTaskType.MYSQL_TRANSITION
                 && Objects.equals(job.getId(), run.getJobId())

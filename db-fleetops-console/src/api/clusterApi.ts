@@ -1,4 +1,4 @@
-import { http } from './http';
+import { http } from "./http";
 
 export interface Cluster {
   primaryDatabaseId: number;
@@ -16,6 +16,11 @@ export interface Cluster {
 }
 
 export interface Replica {
+  sourceInstanceId: string | null;
+  observationFresh: boolean;
+  sampledAt: string;
+  /** 복제·라우팅 관측 중 먼저 만료되는 서버 시각입니다. */
+  validUntil: string | null;
   instanceId: string;
   jobId: number;
   retireJobId: number | null;
@@ -31,6 +36,7 @@ export interface Replica {
 }
 
 export interface CreateCluster {
+  haPolicy?: HAConfiguration;
   requestId: string;
   primaryInstanceId: string;
   readCredentialRef: string;
@@ -38,37 +44,61 @@ export interface CreateCluster {
   maximumReplicas: number;
 }
 
-export async function listClusters() {
-  return (await http.get<Cluster[]>('/api/clusters')).data;
+/** 생성 요청 전에 서버의 전략 저장 지원 여부를 확인합니다. */
+export async function getHACapabilities(): Promise<{
+  strategies: FailoverStrategy[];
+  atomicClusterPolicy: boolean;
+}> {
+  return (await http.get("/api/ha-capabilities")).data;
+}
+
+export async function listClusters(signal?: AbortSignal) {
+  return (await http.get<Cluster[]>("/api/clusters", { signal })).data;
 }
 
 export async function createCluster(request: CreateCluster) {
-  return (await http.post<Cluster>('/api/clusters', request)).data;
+  return (await http.post<Cluster>("/api/clusters", request)).data;
 }
 
-export async function listReplicas(clusterId: string) {
-  return (await http.get<Replica[]>(`/api/clusters/${clusterId}/replicas`)).data;
+export async function listReplicas(clusterId: string, signal?: AbortSignal) {
+  return (
+    await http.get<Replica[]>(`/api/clusters/${clusterId}/replicas`, { signal })
+  ).data;
 }
 
 export async function createReplica(cluster: Cluster, requestId: string) {
-  return (await http.post<Replica>(`/api/clusters/${cluster.clusterId}/replicas`, {
-    requestId,
-    targetHostId: cluster.hostId,
-    sourceInstanceId: cluster.primaryInstanceId,
-    seedScope: 'INSTANCE_USER_DATA',
-  })).data;
+  return (
+    await http.post<Replica>(`/api/clusters/${cluster.clusterId}/replicas`, {
+      requestId,
+      targetHostId: cluster.hostId,
+      sourceInstanceId: cluster.primaryInstanceId,
+      seedScope: "INSTANCE_USER_DATA",
+    })
+  ).data;
 }
 
-export async function retireReplica(clusterId: string, instanceId: string, requestId: string) {
-  return (await http.post<Replica>(`/api/clusters/${clusterId}/replicas/${instanceId}/retire`, {
-    requestId, drainTimeoutSeconds: 10,
-  })).data;
+export async function retireReplica(
+  clusterId: string,
+  instanceId: string,
+  requestId: string,
+) {
+  return (
+    await http.post<Replica>(
+      `/api/clusters/${clusterId}/replicas/${instanceId}/retire`,
+      {
+        requestId,
+        drainTimeoutSeconds: 10,
+      },
+    )
+  ).data;
 }
 
 export interface TransitionRun {
   id: string;
   jobId: number;
   intent: string;
+  strategy?: FailoverStrategy;
+  dataLossPossible?: boolean;
   state: string;
   sourceInstanceId: string;
   targetInstanceId: string;
@@ -94,27 +124,83 @@ export interface HATiming {
   recoveryThreshold: number;
 }
 
+export type FailoverStrategy = "LOSSLESS" | "BEST_EFFORT";
+
+/** 자동 Failover와 전환 전략을 하나의 요청으로 저장하는 설정입니다. */
+export interface HAConfiguration extends HATiming {
+  enabled: boolean;
+  strategy: FailoverStrategy;
+  dataLossAccepted: boolean;
+  expectedPolicyVersion?: number;
+}
+
 export interface HAStatus {
-  policy: HATiming & { enabled: boolean; version: number };
+  clusterId: string;
+  primaryInstanceId: string;
+  topologyVersion: number;
+  sampledAt: string;
+  policy: HATiming & {
+    enabled: boolean;
+    version: number;
+    strategy?: FailoverStrategy;
+    dataLossAccepted?: boolean;
+  };
   assessment: { state: string; reason: string };
-  paths: Record<string, { known: boolean; failures: number; successes: number; probeIds: string[] }>;
-  statistics: { attempts: number; serviceRestored: number; blocked: number; requiresInspection: number; inProgress: number };
-  incidents: { id: string; state: string; reason: string; jobId: number | null }[];
+  paths: Record<
+    string,
+    {
+      known: boolean;
+      failures: number;
+      successes: number;
+      probeIds: string[];
+      observedAt: string | null;
+      validUntil: string | null;
+    }
+  >;
+  statistics: {
+    attempts: number;
+    serviceRestored: number;
+    blocked: number;
+    requiresInspection: number;
+    inProgress: number;
+  };
+  incidents: {
+    id: string;
+    state: string;
+    reason: string;
+    jobId: number | null;
+  }[];
   transitions: TransitionRun[];
 }
 
-export async function getHAStatus(clusterId: string) {
-  return (await http.get<HAStatus>(`/api/clusters/${clusterId}/ha`)).data;
+export async function getHAStatus(clusterId: string, signal?: AbortSignal) {
+  return (await http.get<HAStatus>(`/api/clusters/${clusterId}/ha`, { signal }))
+    .data;
 }
 
-export async function configureHA(clusterId: string, enabled: boolean, timing?: HATiming) {
-  return (await http.put(`/api/clusters/${clusterId}/ha-policy`, { enabled, ...timing })).data;
+/** 정책 버전과 데이터 유실 동의를 함께 전달합니다. */
+export async function configureHA(clusterId: string, policy: HAConfiguration) {
+  return (
+    await http.put<HAStatus["policy"]>(
+      `/api/clusters/${clusterId}/ha-policy`,
+      policy,
+    )
+  ).data;
 }
 
-export async function requestSwitchover(clusterId: string, requestId: string, targetInstanceId: string, topologyVersion: number) {
-  return (await http.post<TransitionRun>(`/api/clusters/${clusterId}/switchover`, {
-    requestId, targetInstanceId, topologyVersion,
-  })).data;
+export async function requestSwitchover(
+  clusterId: string,
+  requestId: string,
+  targetInstanceId: string,
+  topologyVersion: number,
+) {
+  return (
+    await http.post<TransitionRun>(`/api/clusters/${clusterId}/switchover`, {
+      requestId,
+      targetInstanceId,
+      topologyVersion,
+    })
+  ).data;
 }
 
 export interface ReadScaling {
@@ -132,7 +218,15 @@ export interface ReadScaling {
   target: number;
   ready: number;
   allocated: number;
-  sample: { start: string; end: string; offered: number; completed: number; errors: number; inFlight: number; p95Millis: number | null } | null;
+  sample: {
+    start: string;
+    end: string;
+    offered: number;
+    completed: number;
+    errors: number;
+    inFlight: number;
+    p95Millis: number | null;
+  } | null;
 }
 
 export interface ReadScalingConfiguration {
@@ -146,10 +240,17 @@ export interface ReadScalingConfiguration {
   cooldownSeconds: number;
 }
 
-export async function getReadScaling(id: string) {
-  return (await http.get<ReadScaling>(`/api/clusters/${id}/read-scaling`)).data;
+export async function getReadScaling(id: string, signal?: AbortSignal) {
+  return (
+    await http.get<ReadScaling>(`/api/clusters/${id}/read-scaling`, { signal })
+  ).data;
 }
 
-export async function configureReadScaling(id: string, request: ReadScalingConfiguration) {
-  return (await http.put<ReadScaling>(`/api/clusters/${id}/read-scaling`, request)).data;
+export async function configureReadScaling(
+  id: string,
+  request: ReadScalingConfiguration,
+) {
+  return (
+    await http.put<ReadScaling>(`/api/clusters/${id}/read-scaling`, request)
+  ).data;
 }

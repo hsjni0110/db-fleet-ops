@@ -44,9 +44,10 @@ func (h *TransitionHandler) Reconcile(ctx context.Context, task port.Task) (stri
 		state, stateErr := transitionState(checkCtx, r.Target.RuntimeID)
 		started, committed := result.Stages["WRITE_PAUSE_STARTED"], result.Stages["SERVICE_COMMITTED"]
 		completeProof := !started.IsZero() && !committed.Before(started) && committed.Sub(started) <= MaximumWritePause && !committed.After(time.Now())
-		dataProof := result.WholeSeedVerified && result.FinalGTIDIncluded && result.ErrantFree
+		dataProof := transitionDataProof(r, result)
 		if r.Intent == "PITR_CUTOVER" {
-			dataProof = result.PitrVerified && r.Recovery != nil && committed.Before(r.Recovery.ApprovalExpiresAt)
+			strategy, strategyErr := transitionStrategy(r)
+			dataProof = strategyErr == nil && strategy == "LOSSLESS" && (result.Strategy == "" || result.Strategy == "LOSSLESS") && !result.DataLossPossible && result.PitrVerified && r.Recovery != nil && committed.Before(r.Recovery.ApprovalExpiresAt)
 		}
 		if fenced && stateErr == nil && state.UUID == r.TargetUUID && !state.ReadOnly && !state.SuperReadOnly && completeProof && dataProof && existingServiceCommit(checkCtx, r) == nil {
 			result.Verified = true

@@ -29,7 +29,61 @@ public class HAController {
             Long sqlTimeoutMillis,
             Long freshnessMillis,
             Integer failureThreshold,
-            Integer recoveryThreshold) {}
+            Integer recoveryThreshold,
+            FailoverStrategy strategy,
+            Boolean dataLossAccepted,
+            Long expectedPolicyVersion) {
+        public Configure(
+                boolean enabled,
+                Long intervalMillis,
+                Long sqlTimeoutMillis,
+                Long freshnessMillis,
+                Integer failureThreshold,
+                Integer recoveryThreshold) {
+            this(
+                    enabled,
+                    intervalMillis,
+                    sqlTimeoutMillis,
+                    freshnessMillis,
+                    failureThreshold,
+                    recoveryThreshold,
+                    null,
+                    null,
+                    null);
+        }
+
+        public HAPolicy apply(HAPolicy current) {
+            var updated =
+                    new HAPolicy(
+                            enabled,
+                            java.time.Duration.ofMillis(
+                                    intervalMillis == null
+                                            ? current.getIntervalMillis()
+                                            : intervalMillis),
+                            java.time.Duration.ofMillis(
+                                    sqlTimeoutMillis == null
+                                            ? current.getSqlTimeoutMillis()
+                                            : sqlTimeoutMillis),
+                            java.time.Duration.ofMillis(
+                                    freshnessMillis == null
+                                            ? current.getFreshnessMillis()
+                                            : freshnessMillis),
+                            failureThreshold == null
+                                    ? current.failureThreshold()
+                                    : failureThreshold,
+                            recoveryThreshold == null
+                                    ? current.recoveryThreshold()
+                                    : recoveryThreshold,
+                            current.version(),
+                            strategy == null ? current.strategy() : strategy,
+                            dataLossAccepted == null
+                                    ? current.dataLossAccepted()
+                                    : dataLossAccepted);
+            if (updated.getIntervalMillis() < 1000 || updated.getSqlTimeoutMillis() > 10000)
+                throw new IllegalArgumentException("관측 주기는 1초 이상, SQL 제한 시간은 10초 이하여야 합니다.");
+            return updated;
+        }
+    }
 
     public record Status(
             HAPolicy policy,
@@ -37,43 +91,21 @@ public class HAController {
             FailureAssessment assessment,
             java.util.Map<?, ?> paths,
             List<TransitionRun> transitions,
-            com.dbfleetops.ha.application.TransitionService.Statistics statistics) {}
+            com.dbfleetops.ha.application.TransitionService.Statistics statistics,
+            String clusterId,
+            String primaryInstanceId,
+            long topologyVersion,
+            java.time.Instant sampledAt) {}
 
     @PutMapping("/ha-policy")
     public HAPolicy configure(@PathVariable String clusterId, @RequestBody Configure request) {
-        var current = coordinator.policy(clusterId);
         try {
-            var updated =
-                    new HAPolicy(
-                            request.enabled(),
-                            java.time.Duration.ofMillis(
-                                    request.intervalMillis() == null
-                                            ? current.interval().toMillis()
-                                            : request.intervalMillis()),
-                            java.time.Duration.ofMillis(
-                                    request.sqlTimeoutMillis() == null
-                                            ? current.sqlTimeout().toMillis()
-                                            : request.sqlTimeoutMillis()),
-                            java.time.Duration.ofMillis(
-                                    request.freshnessMillis() == null
-                                            ? current.freshness().toMillis()
-                                            : request.freshnessMillis()),
-                            request.failureThreshold() == null
-                                    ? current.failureThreshold()
-                                    : request.failureThreshold(),
-                            request.recoveryThreshold() == null
-                                    ? current.recoveryThreshold()
-                                    : request.recoveryThreshold(),
-                            current.version());
-            if (updated.interval().toMillis() < 1000 || updated.sqlTimeout().toMillis() > 10000) {
-                throw new IllegalArgumentException("관측 주기는 1초 이상, SQL 제한 시간은 10초 이하여야 합니다.");
-            }
-            coordinator.configure(clusterId, updated);
+            return coordinator.configure(
+                    clusterId, request.expectedPolicyVersion(), request::apply);
         } catch (IllegalArgumentException invalid) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, invalid.getMessage());
         }
-        return coordinator.policy(clusterId);
     }
 
     @PostMapping("/switchover")
@@ -96,6 +128,10 @@ public class HAController {
                 snapshot.assessment(),
                 snapshot.paths(),
                 transitions.history(clusterId),
-                transitions.statistics(clusterId));
+                transitions.statistics(clusterId),
+                snapshot.clusterId(),
+                snapshot.primaryInstanceId(),
+                snapshot.topologyVersion(),
+                snapshot.sampledAt());
     }
 }

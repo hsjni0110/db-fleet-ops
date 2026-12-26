@@ -19,6 +19,8 @@
 | [0016](0016-data-protection-and-retention.md) | 채택·검증 완료 | 백업·확정 Binlog·PITR 참조·명시적 보존 정리 |
 | [0017](0017-replica-seed-and-read-routing.md) | 채택·검증 완료 | 전체 seed·30초 쓰기 제한·읽기 편입·배출 |
 | [0018](0018-code-boundaries-and-contracts.md) | 채택·검증 완료 | 코드의 책임·의존성 방향·한글 계약 |
+| [0019](0019-ha-observation-visualization.md) | 채택·구현 | 현재 노드 연결과 전환 이력 분리, 관측 만료 및 근거 표시 |
+| [0020](0020-configurable-failover-strategy.md) | 채택·구현 | 클러스터별 Failover 전략·명시적 유실 동의·정책 버전 |
 
 ## 변경과 성공 기준
 

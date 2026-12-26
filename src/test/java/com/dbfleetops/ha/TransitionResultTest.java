@@ -37,8 +37,21 @@ class TransitionResultTest {
     @Autowired ObjectMapper json;
 
     @ParameterizedTest
-    @CsvSource({"true,true", "false,true", "true,false"})
-    void successfulTransitionRequiresExistingTarget(boolean targetExists, boolean bindingMatches)
+    @CsvSource({
+        "true,true,false,none",
+        "false,true,false,none",
+        "true,false,false,none",
+        "true,true,true,none",
+        "true,true,true,candidateSetVerified",
+        "true,true,true,relayLogApplied",
+        "true,true,true,fenced",
+        "true,true,true,wholeSeedVerified",
+        "true,true,true,strategy",
+        "true,true,true,consent",
+        "true,true,false,wrongStrategy"
+    })
+    void successfulTransitionRequiresExistingTarget(
+            boolean targetExists, boolean bindingMatches, boolean bestEffort, String missing)
             throws Exception {
         var database =
                 com.dbfleetops.database.domain.ManagedDatabase.register(
@@ -102,6 +115,20 @@ class TransitionResultTest {
                         "target-uuid",
                         1,
                         1);
+        if (bestEffort && !missing.equals("consent")) {
+            var policy = com.dbfleetops.ha.domain.HAPolicy.defaults(true);
+            run.snapshotPolicy(
+                    new com.dbfleetops.ha.domain.HAPolicy(
+                            true,
+                            policy.interval(),
+                            policy.sqlTimeout(),
+                            policy.freshness(),
+                            3,
+                            2,
+                            1,
+                            com.dbfleetops.ha.domain.FailoverStrategy.BEST_EFFORT,
+                            true));
+        }
         run.beginMutation();
         incident.beginMutation();
         em.persist(run);
@@ -124,6 +151,17 @@ class TransitionResultTest {
         result.put("wholeSeedVerified", true);
         result.put("finalGtidIncluded", true);
         result.put("errantFree", true);
+        if (missing.equals("wrongStrategy")) result.put("strategy", "BEST_EFFORT");
+        if (bestEffort) {
+            result.put("strategy", "BEST_EFFORT");
+            result.put("dataLossPossible", true);
+            result.put("finalGtid", "");
+            result.put("finalGtidIncluded", false);
+            result.put("errantFree", false);
+            result.put("candidateSetVerified", true);
+            result.put("relayLogApplied", true);
+            if (!missing.equals("none")) result.remove(missing);
+        }
         task.acceptSuccessReport(
                 1,
                 UUID.randomUUID().toString(),
@@ -136,7 +174,7 @@ class TransitionResultTest {
         if (!bindingMatches)
             database.changeConnection("changed-host", 3307, "orders", database.getEngine());
         transitions.applyTaskResult(task, true);
-        if (!targetExists || !bindingMatches) {
+        if (!targetExists || !bindingMatches || !missing.equals("none")) {
             assertThat(run.getState()).isEqualTo("REQUIRES_INSPECTION");
             assertThat(cluster.getPrimaryInstanceId()).isEqualTo(sourceId);
             return;

@@ -82,7 +82,11 @@ public class HAObservationService {
 
     public record Snapshot(
             FailureAssessment assessment,
-            Map<ObservationWindow.Path, ObservationWindow.PathState> paths) {}
+            Map<ObservationWindow.Path, ObservationWindow.PathState> paths,
+            String clusterId,
+            String primaryInstanceId,
+            long topologyVersion,
+            Instant sampledAt) {}
 
     private static class Window {
         private final Target target;
@@ -232,21 +236,38 @@ public class HAObservationService {
                 evaluator.evaluate(window.samples, target.policy(), clock.instant()));
     }
 
+    /** 현재 Primary·토폴로지와 일치하는 관측만 제공하며 sampledAt은 평가 시각입니다. */
+    @Transactional(readOnly = true)
     public Snapshot snapshot(String clusterId, HAPolicy policy) {
+        var cluster = em.find(DatabaseCluster.class, clusterId);
+        if (cluster == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var sampledAt = clock.instant();
         var window = windows.get(clusterId);
-        if (window == null || window.target.policy().version() != policy.version()) {
+        if (window == null
+                || window.target.policy().version() != policy.version()
+                || window.target.topologyVersion() != cluster.getTopologyVersion()
+                || !window.target.instanceId().equals(cluster.getPrimaryInstanceId())) {
             return new Snapshot(
                     new FailureAssessment(
                             FailureAssessment.State.UNKNOWN, "신규 관측 대기", List.of(), 0, false),
-                    Map.of());
+                    Map.of(),
+                    clusterId,
+                    cluster.getPrimaryInstanceId(),
+                    cluster.getTopologyVersion(),
+                    sampledAt);
         }
         var paths =
                 new EnumMap<ObservationWindow.Path, ObservationWindow.PathState>(
                         ObservationWindow.Path.class);
         for (var path : ObservationWindow.Path.values())
-            paths.put(path, window.samples.state(path, clock.instant(), policy.freshness()));
+            paths.put(path, window.samples.state(path, sampledAt, policy.freshness()));
         return new Snapshot(
-                evaluator.evaluate(window.samples, policy, clock.instant()), Map.copyOf(paths));
+                evaluator.evaluate(window.samples, policy, sampledAt),
+                Map.copyOf(paths),
+                clusterId,
+                cluster.getPrimaryInstanceId(),
+                cluster.getTopologyVersion(),
+                sampledAt);
     }
 
     private void authenticate(Long agentId, String token) {
