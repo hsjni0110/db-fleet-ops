@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch, nextTick } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getDatabaseInstance } from '../api/databaseApi';
 import { getApiErrorMessage } from '../api/http';
@@ -105,7 +105,10 @@ const lockStatus = computed(() => {
 });
 function sourceLabel(name: string) { return ({connection:'DB 연결',consumers:'수집 설정',instruments:'측정 설정',current:'현재 실행',history:'최근 실행',history_long:'저장 이력',clock:'시각 기준'} as Record<string,string>)[name] ?? name; }
 function status(e?: Evidence) { return ({ OK:'조회 완료', EMPTY:'조회 결과 없음', PARTIAL:'일부 수집. 설정 확인 필요', DISABLED:'수집 비활성', PERMISSION_DENIED:'조회 권한 부족', ENDED:'실행 종료', UNAVAILABLE:'추가 정보 필요', UNSUPPORTED:'지원하지 않는 조회', ERROR:'조회 실패' } as Record<string,string>)[e?.status ?? ''] ?? '당시 수집하지 않음'; }
+let disposed = false;
+onUnmounted(() => { disposed = true; });
 function sync() {
+  if (disposed) return;
   const applied=appliedQuery.value;
   void router.replace({ query: { mode:applied?.mode ?? mode.value, from:applied?.from ?? from.value, to:applied?.to ?? to.value, q:filter.value || undefined, request:applied?.request || undefined, observation:observation.value?.id, execution:executionKey.value || undefined, panel:panel.value, baselineObservation:baseline.value?.observationId, baselineExecution:baseline.value ? key(baseline.value.row) : undefined } });
 }

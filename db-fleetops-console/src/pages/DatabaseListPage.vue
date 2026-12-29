@@ -2,7 +2,7 @@
 import InstanceProvisionPanel from "../components/InstanceProvisionPanel.vue";
 import FieldHelp from "../components/FieldHelp.vue";
 import { operationalLabel } from "../labels";
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
@@ -36,6 +36,12 @@ import type {
 const router = useRouter();
 
 const databases = ref<DatabaseInstanceSummary[]>([]);
+const includeInactive = ref(false);
+const visibleDatabases = computed(() =>
+  databases.value.filter(
+    (database) => includeInactive.value || database.status === "ACTIVE",
+  ),
+);
 const loading = ref(false);
 const errorMessage = ref<string | null>(null);
 const healthCheckLoadingId = ref<number | null>(null);
@@ -138,7 +144,8 @@ function buildCreateRequest(): CreateDatabaseInstanceRequest {
     description: registerForm.description?.trim() || undefined,
     username: registerForm.username.trim(),
     password: registerForm.password,
-    businessVerificationProfileKey: registerForm.businessVerificationProfileKey || null,
+    businessVerificationProfileKey:
+      registerForm.businessVerificationProfileKey || null,
   };
 }
 
@@ -243,9 +250,7 @@ async function handleHealthCheck(database: DatabaseInstanceSummary) {
       [database.id]: result,
     };
 
-    ElMessage.success(
-      `${database.name} 연결 점검 완료 · ${result.status}`,
-    );
+    ElMessage.success(`${database.name} 연결 점검 완료 · ${result.status}`);
   } catch (error) {
     ElMessage.error(
       `${database.name} 연결 점검 실패. ${getApiErrorMessage(error)}`,
@@ -290,8 +295,12 @@ async function handleDeactivate(database: DatabaseInstanceSummary) {
 onMounted(() => {
   loadDatabases();
   getBusinessVerificationProfiles()
-    .then((profiles) => { businessProfiles.value = profiles; })
-    .catch(() => { ElMessage.warning("업무 검증 기준 목록을 불러오지 못했습니다."); });
+    .then((profiles) => {
+      businessProfiles.value = profiles;
+    })
+    .catch(() => {
+      ElMessage.warning("업무 검증 기준 목록을 불러오지 못했습니다.");
+    });
 });
 </script>
 
@@ -306,7 +315,12 @@ onMounted(() => {
           </div>
 
           <div class="card-actions">
-            <el-button :icon="Refresh" :loading="loading" @click="loadDatabases">
+            <el-checkbox v-model="includeInactive">비활성 DB 포함</el-checkbox>
+            <el-button
+              :icon="Refresh"
+              :loading="loading"
+              @click="loadDatabases"
+            >
               새로고침
             </el-button>
 
@@ -328,9 +342,10 @@ onMounted(() => {
         <p>{{ errorMessage }}</p>
       </el-alert>
 
-      <el-table scrollbar-tabindex="0"
+      <el-table
+        scrollbar-tabindex="0"
         v-loading="loading"
-        :data="databases"
+        :data="visibleDatabases"
         border
         stripe
         class="console-table"
@@ -342,7 +357,6 @@ onMounted(() => {
           <template #default="{ row }">
             <div class="table-primary-cell">
               <strong>{{ row.name }}</strong>
-
             </div>
           </template>
         </el-table-column>
@@ -365,10 +379,7 @@ onMounted(() => {
 
         <el-table-column label="최근 연결 점검" min-width="220">
           <template #default="{ row }">
-            <div
-              v-if="lastHealthResults[row.id]"
-              class="health-result-cell"
-            >
+            <div v-if="lastHealthResults[row.id]" class="health-result-cell">
               <el-tag
                 :type="getHealthTagType(lastHealthResults[row.id].status)"
                 effect="dark"
@@ -376,9 +387,7 @@ onMounted(() => {
                 {{ operationalLabel(lastHealthResults[row.id].status) }}
               </el-tag>
 
-              <span>
-                {{ lastHealthResults[row.id].responseTimeMs }}ms
-              </span>
+              <span> {{ lastHealthResults[row.id].responseTimeMs }}ms </span>
             </div>
 
             <span v-else class="muted-text">미점검</span>
@@ -391,9 +400,7 @@ onMounted(() => {
               {{ lastHealthResults[row.id].message }}
             </span>
 
-            <span v-else class="muted-text">
-              연결 점검 필요
-            </span>
+            <span v-else class="muted-text"> 연결 점검 필요 </span>
           </template>
         </el-table-column>
 
@@ -431,7 +438,6 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
-
     </el-card>
 
     <el-dialog
@@ -442,15 +448,13 @@ onMounted(() => {
     >
       <template #header="{ titleId, titleClass }">
         <span :id="titleId" :class="titleClass">기존 데이터베이스 등록</span>
-        <FieldHelp label="기존 데이터베이스 등록" text="이미 실행 중인 데이터베이스의 접속 정보 등록. 새 데이터베이스 생성 없음." />
+        <FieldHelp
+          label="기존 데이터베이스 등록"
+          text="이미 실행 중인 데이터베이스의 접속 정보 등록. 새 데이터베이스 생성 없음."
+        />
       </template>
       <div class="dialog-scroll-body">
-
-        <el-form
-          label-position="top"
-          class="register-form"
-          @submit.prevent
-        >
+        <el-form label-position="top" class="register-form" @submit.prevent>
           <div class="form-grid">
             <el-form-item label="이름" required>
               <el-input
@@ -497,13 +501,23 @@ onMounted(() => {
               <el-select v-model="registerForm.environment" class="full-width">
                 <el-option :label="operationalLabel('LOCAL')" value="LOCAL" />
                 <el-option :label="operationalLabel('DEV')" value="DEV" />
-                <el-option :label="operationalLabel('STAGING')" value="STAGING" />
-                <el-option :label="operationalLabel('PRODUCTION')" value="PRODUCTION" />
+                <el-option
+                  :label="operationalLabel('STAGING')"
+                  value="STAGING"
+                />
+                <el-option
+                  :label="operationalLabel('PRODUCTION')"
+                  value="PRODUCTION"
+                />
               </el-select>
             </el-form-item>
 
             <el-form-item label="업무 검증 기준">
-              <el-select v-model="registerForm.businessVerificationProfileKey" :empty-values="[null, undefined]" class="full-width">
+              <el-select
+                v-model="registerForm.businessVerificationProfileKey"
+                :empty-values="[null, undefined]"
+                class="full-width"
+              >
                 <el-option label="백업 복원 검사만 적용" value="" />
                 <el-option
                   v-for="profile in businessProfiles"
@@ -561,9 +575,7 @@ onMounted(() => {
 
       <template #footer>
         <div class="dialog-footer">
-          <el-button @click="registerDialogVisible = false">
-            취소
-          </el-button>
+          <el-button @click="registerDialogVisible = false"> 취소 </el-button>
 
           <el-button
             type="primary"

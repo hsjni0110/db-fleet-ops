@@ -14,7 +14,6 @@ const fields = [
   { key: "memory", label: "메모리", unit: "%" },
   { key: "read", label: "Disk Read", unit: "MiB/s" },
   { key: "write", label: "Disk Write", unit: "MiB/s" },
-  { key: "select", label: "SELECT/s", unit: "회/초" },
 ] as const;
 const valid = computed(() => Object.values(draft.value).every(thresholdValid));
 const storageKey = () => `fleetops:load-colors:${props.clusterId}`;

@@ -12,7 +12,7 @@ import type { TopologyNode, TopologyEdge } from "../types";
 import LoadColorSettings from "./LoadColorSettings.vue";
 import { defaultLoadThresholds } from "../loadIntensity";
 import NodeLoad from "./NodeLoad.vue";
-import { selectShare, type NodeTelemetry } from "../nodeTelemetry";
+import { type NodeTelemetry } from "../nodeTelemetry";
 const props = defineProps<{
   clusterId?: string;
   nodes: TopologyNode[];
@@ -179,13 +179,6 @@ const paths = computed(() =>
             v-if="node.id !== 'proxy'"
             :metrics="telemetry?.[node.id]"
             :thresholds="thresholds"
-            :share="
-              selectShare(
-                node.id,
-                nodes.filter((n) => n.id !== 'proxy').map((n) => n.id),
-                telemetry ?? {},
-              )
-            "
           />
           <span v-else class="proxy-routing">{{ node.routing }}</span>
         </button>

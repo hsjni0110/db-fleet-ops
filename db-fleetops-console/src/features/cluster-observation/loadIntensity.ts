@@ -8,7 +8,6 @@ export interface LoadThresholds {
   memory: LoadThreshold;
   read: LoadThreshold;
   write: LoadThreshold;
-  select: LoadThreshold;
 }
 export function defaultLoadThresholds(): LoadThresholds {
   return {
@@ -16,7 +15,6 @@ export function defaultLoadThresholds(): LoadThresholds {
     memory: { warning: 75, critical: 90 },
     read: { warning: null, critical: null },
     write: { warning: null, critical: null },
-    select: { warning: null, critical: null },
   };
 }
 export function thresholdValid(t: LoadThreshold) {

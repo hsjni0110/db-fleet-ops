@@ -109,20 +109,3 @@ export function metricBytes(value: number | null | undefined) {
   }
   return `${metricNumber(value)} ${units[index]}`;
 }
-/** 모든 표시 노드가 관측된 경우에만 SELECT 처리 비율을 계산한다. */
-export function selectShare(
-  id: string,
-  ids: string[],
-  metrics: Record<string, NodeTelemetry>,
-): number | null {
-  if (
-    !ids.includes(id) ||
-    ids.some((key) => metrics[key]?.selectPerSecond == null)
-  )
-    return null;
-  const total = ids.reduce(
-    (sum, key) => sum + metrics[key]!.selectPerSecond!,
-    0,
-  );
-  return total > 0 ? (metrics[id]!.selectPerSecond! / total) * 100 : null;
-}

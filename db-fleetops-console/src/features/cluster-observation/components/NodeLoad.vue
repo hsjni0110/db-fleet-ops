@@ -10,7 +10,6 @@ import {
 } from "../loadIntensity";
 const props = defineProps<{
   metrics?: NodeTelemetry;
-  share?: number | null;
   thresholds?: LoadThresholds;
 }>();
 const limits = computed(() => props.thresholds ?? defaultLoadThresholds());
@@ -95,18 +94,6 @@ const bar = (value: number | null | undefined) =>
         </div>
       </div>
     </section>
-    <section
-      class="metric queries"
-      :style="loadStyle(metrics?.selectPerSecond, limits.select)"
-      title="MySQL Com_select 증가량. 직접 접속·모니터링 SQL을 포함합니다. 비율은 표시 노드 간 SELECT 처리 비율입니다."
-    >
-      <h4>SELECT/s</h4>
-      <strong>{{ metricNumber(metrics?.selectPerSecond) }}</strong
-      ><span v-if="share != null" class="share"
-        >{{ metricNumber(share, 0) }}%</span
-      >
-      <span class="meter"><span :style="{ width: bar(share) }" /></span>
-    </section>
   </div>
 </template>
 <style scoped>
@@ -184,21 +171,6 @@ small {
 }
 .io-section strong {
   font-size: 12px;
-}
-.queries {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 0 8px;
-  align-items: baseline;
-}
-.queries h4 {
-  margin: 0;
-}
-.queries .meter {
-  grid-column: 1/-1;
-}
-.share {
-  font-size: 10px;
 }
 @media (prefers-reduced-motion: reduce) {
   .metric,

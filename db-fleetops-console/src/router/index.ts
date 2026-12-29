@@ -17,7 +17,7 @@ import RestoreVerificationsPage from "../pages/RestoreVerificationsPage.vue";
 import RecoveryVerificationsPage from "../pages/RecoveryVerificationsPage.vue";
 import RecoveryVerificationDetailPage from "../pages/RecoveryVerificationDetailPage.vue";
 import RecoveryPage from "../pages/RecoveryPage.vue";
-import InvestigationPage from "../pages/InvestigationPage.vue";
+import QueryAnalysisPage from "../pages/QueryAnalysisPage.vue";
 import ClusterDetailPage from "../pages/ClusterDetailPage.vue";
 import SqlEditorPage from "../features/sql-editor/SqlEditorPage.vue";
 import WorkloadPage from "../features/workload/WorkloadPage.vue";
@@ -89,8 +89,15 @@ export const router = createRouter({
         {
           path: "databases/:databaseId/investigate",
           name: "Investigation",
-          component: InvestigationPage,
-          meta: { title: "Slow Query 분석" },
+          redirect: (to) => ({
+            path: `/analysis/queries/${to.params.databaseId}`,
+            query: to.query,
+          }),
+        },
+        {
+          path: "analysis/queries/:databaseId?",
+          component: QueryAnalysisPage,
+          meta: { title: "쿼리 분석", navigation: "/analysis/queries" },
         },
         {
           path: "jobs",

@@ -34,6 +34,12 @@ const menus = [
   { path: "/sql-editor", icon: Files },
   { path: "/workloads", icon: DataAnalysis },
   {
+    path: "/analysis",
+    title: "분석",
+    icon: DataAnalysis,
+    children: [{ path: "/analysis/queries", title: "쿼리 분석" }],
+  },
+  {
     path: "/jobs",
     title: "운영 작업",
     icon: Operation,

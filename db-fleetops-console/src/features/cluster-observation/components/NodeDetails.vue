@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HelpLabel from "../../../components/HelpLabel.vue";
 import type { TopologyNode, TopologyEdge } from "../types";
 import {
   metricNumber,
@@ -38,6 +39,13 @@ defineProps<{
       <template v-if="node.id !== 'proxy'">
         <h3>부하 관측</h3>
         <dl>
+          <dt>
+            <HelpLabel
+              label="전체 SELECT/s"
+              help="MySQL 전체 SELECT 실행 횟수의 초당 증가량입니다. 모니터링 쿼리도 포함하므로 모의 부하가 없어도 0이 아닐 수 있습니다. 사용률이 아닙니다."
+            />
+          </dt>
+          <dd>{{ metricNumber(metrics?.selectPerSecond) }}</dd>
           <dt>연결 수</dt>
           <dd>{{ metricNumber(metrics?.connections, 0) }}</dd>
           <dt>메모리 제한</dt>
@@ -51,10 +59,7 @@ defineProps<{
             }}
           </dd>
         </dl>
-        <p class="metric-source">
-          CPU: 코어당 100% · Disk: 컨테이너 블록 I/O<br />SELECT/s: 직접
-          접속·모니터링 SQL 포함
-        </p>
+        <p class="metric-source">CPU: 코어당 100% · Disk: 컨테이너 블록 I/O</p>
         <pre v-if="metrics?.error || telemetryError" class="metric-error">{{
           metrics?.error || telemetryError
         }}</pre>

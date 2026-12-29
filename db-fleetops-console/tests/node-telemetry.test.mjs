@@ -11,25 +11,12 @@ test("부하 카드는 실측값·미수집을 구분하고 노드 UUID를 반�
     appType: "custom",
   });
   try {
-    const { metricBytes, metricNumber, selectShare } =
-      await server.ssrLoadModule(
-        "/src/features/cluster-observation/nodeTelemetry.ts",
-      );
+    const { metricBytes, metricNumber } = await server.ssrLoadModule(
+      "/src/features/cluster-observation/nodeTelemetry.ts",
+    );
     assert.equal(metricNumber(null), "—");
     assert.equal(metricNumber(0), "0");
     assert.equal(metricBytes(1048576), "1 MiB");
-    assert.equal(
-      selectShare("a", ["a", "b"], {
-        a: { selectPerSecond: 60 },
-        b: { selectPerSecond: 40 },
-      }),
-      60,
-    );
-    assert.equal(
-      selectShare("a", ["a", "b"], { a: { selectPerSecond: 60 } }),
-      null,
-    );
-    assert.equal(selectShare("a", ["a"], { a: { selectPerSecond: 0 } }), null);
     const { default: Graph } = await server.ssrLoadModule(
       "/src/features/cluster-observation/components/TopologyGraph.vue",
     );
@@ -54,7 +41,8 @@ test("부하 카드는 실측값·미수집을 구분하고 노드 UUID를 반�
     );
     assert.doesNotMatch(html, /secret-instance-uuid/);
     assert.match(html, /82\.3/);
-    assert.match(html, /SELECT\/s/);
+    assert.doesNotMatch(html, /SELECT\/s/);
+    assert.doesNotMatch(html, /class="share"/);
     assert.match(html, /Disk Read/);
     assert.match(html, /1 KiB/);
     assert.match(html, /—/);

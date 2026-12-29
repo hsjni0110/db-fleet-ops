@@ -42,6 +42,7 @@ export interface DatabaseInstanceResponse {
 }
 
 export interface DatabaseInstanceSummary {
+  assignedAgentId?: Nullable<number>;
   id: number;
   name: string;
   engine: DatabaseEngine;
