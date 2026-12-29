@@ -154,15 +154,7 @@ func (r *MySQLDumpRunner) Run(
 	defer outputFile.Close()
 	backupFile := outputFile.Name()
 
-	args := []string{
-		"--defaults-extra-file=" + defaultsFile,
-		"--single-transaction",
-		"--quick",
-		"--routines",
-		"--triggers",
-		"--events",
-		"--set-gtid-purged=OFF",
-	}
+	args := logicalDumpArguments(defaultsFile)
 	if request.Protection {
 		if request.ExpectedServerUUID == "" {
 			return MySQLDumpResult{}, fmt.Errorf("보호 백업에는 관측된 출처 UUID가 필요합니다")
@@ -363,4 +355,20 @@ func sanitizeFileName(
 	}
 
 	return result
+}
+
+// logicalDumpArguments는 원본의 일관된 읽기를 유지하고 복원 대상의 불필요한 잠금을 제거한다.
+func logicalDumpArguments(defaultsFile string) []string {
+	return []string{
+		"--defaults-extra-file=" + defaultsFile,
+		"--single-transaction",
+		"--quick",
+		// 임시 DB 복원에 불필요한 잠금과 MyISAM 인덱스 제어 구문을 생성하지 않는다.
+		"--skip-add-locks",
+		"--skip-disable-keys",
+		"--routines",
+		"--triggers",
+		"--events",
+		"--set-gtid-purged=OFF",
+	}
 }

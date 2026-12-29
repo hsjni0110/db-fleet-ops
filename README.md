@@ -116,6 +116,7 @@ python3 scripts/mysql-pitr-rehearsal.py
 | 주제 | 문서 |
 |---|---|
 | 처음 시작하는 구조 이해와 실습 | [화면·코드·실제 데이터로 따라가는 복구 실습](docs/13-처음-배우는-DB-FleetOps와-실습.md) |
+| SQL Editor와 DB 권한 관리 | [DB 선택·SQL 실행·TRIGGER 권한 확인](docs/14-sql-editor.md) |
 | 전체 수명 최종 결과 | [Step 08 변경 이유와 실제 검증](docs/plans/replication-ha/08-result.md) |
 | 복구 실행 기록 | [MySQL 복구와 SQL 검증](docs/10-MySQL-복구와-SQL-검증.md) |
 | Step 01~06 구현 목적과 결과 | [육하원칙으로 설명한 운영 흐름과 검증 의미](docs/12-DB-운영지원-플랫폼-구현-결과.md) |

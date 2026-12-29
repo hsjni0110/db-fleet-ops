@@ -107,3 +107,42 @@ func TestPromotedServiceGrantDoesNotExpandSchemaUnderscore(t *testing.T) {
 		t.Fatal("승격 시 스키마 밑줄이 와일드카드로 해석되어 다른 스키마 읽기 허용")
 	}
 }
+
+func TestSavedTriggerGrantRestorationPolicy(t *testing.T) {
+	r := transitionRequest{DatabaseName: "orders", ServiceUsername: "orders_app", ServiceGrants: []string{"GRANT USAGE ON *.* TO `orders_app`@`%`", "GRANT SELECT, INSERT, UPDATE, DELETE ON `orders`.* TO `orders_app`@`%`", "GRANT TRIGGER ON `orders`.`pause_probe` TO `orders_app`@`%`"}}
+	sql, err := serviceGrantSQL(r)
+	if err != nil || !strings.Contains(sql, "GRANT TRIGGER ON `orders`.`pause_probe`") {
+		t.Fatalf("저장된 TRIGGER 복원 실패: %v", err)
+	}
+	r.ServiceGrants = append(r.ServiceGrants, "GRANT CREATE ON `orders`.* TO `orders_app`@`%`")
+	if _, err = serviceGrantSQL(r); err == nil {
+		t.Fatal("과도한 저장 권한 허용")
+	}
+}
+
+func TestSavedTriggerGrantRestoresWithoutSource(t *testing.T) {
+	_, target, _ := sourceFixture(t)
+	r := transitionRequest{Target: target, DatabaseName: "orders", ServiceUsername: "orders_app", ServicePassword: "replica-service-test", ServiceGrants: []string{"GRANT USAGE ON *.* TO `orders_app`@`%`", "GRANT SELECT, INSERT, UPDATE, DELETE ON `orders`.* TO `orders_app`@`%`", "GRANT TRIGGER ON `orders`.`pause_probe` TO `orders_app`@`%`"}}
+	if err := prepareServiceAccount(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	actual, err := accountRows(context.Background(), target.RuntimeID, "SHOW GRANTS FOR 'orders_app'@'%'")
+	if err != nil || !sameGrants(actual, r.ServiceGrants) {
+		t.Fatalf("원본 없이 TRIGGER 복원 실패: %v %v", actual, err)
+	}
+	r.Source = target
+	if err := validateServiceAccounts(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStoppedSourceCandidateMayLackSavedTriggerOnly(t *testing.T) {
+	base := []string{"GRANT USAGE ON *.* TO `orders_app`@`%`", "GRANT SELECT, INSERT, UPDATE, DELETE ON `orders`.* TO `orders_app`@`%`"}
+	expected := append(append([]string{}, base...), "GRANT TRIGGER ON `orders`.`pause_probe` TO `orders_app`@`%`")
+	if !restorableServiceGrants(base, expected, "orders", "orders_app") {
+		t.Fatal("복원 가능한 후보 기본 권한 거부")
+	}
+	if restorableServiceGrants(expected, base, "orders", "orders_app") {
+		t.Fatal("등록되지 않은 후보 TRIGGER 허용")
+	}
+}

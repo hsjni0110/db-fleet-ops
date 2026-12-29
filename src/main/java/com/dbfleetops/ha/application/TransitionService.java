@@ -194,18 +194,23 @@ public class TransitionService {
                             ? "자동 전환 정책 변경"
                             : "검증할 원본 신원 또는 전체 seed 후보가 없습니다.",
                     null);
+            recordExcludedCandidates(blocked, candidates, Instant.now());
+            blocked.recordCandidateDecision(
+                    "ELECTION_BLOCKED", "BLOCKED", null, blocked.getReason(), Instant.now());
             incident.transitionStopped(true, blocked.getReason());
             em.persist(blocked);
             return blocked.getReason();
         }
-        String selectionFailure = null;
+        Instant electedAt = Instant.now();
+        FailoverCandidateSelector.Selection selection = null;
         var candidate = candidates.getFirst();
+        var evaluated = candidates;
         if (policy.strategy() == FailoverStrategy.BEST_EFFORT) {
-            try {
-                candidate = selectBestEffortCandidate(cluster, source);
-            } catch (IllegalArgumentException invalid) {
-                selectionFailure = invalid.getMessage();
-            }
+            evaluated = currentCandidates(cluster.getId(), source.getServerUuid());
+            selection =
+                    new FailoverCandidateSelector(json)
+                            .bestEffort(evaluated, source.getServerUuid(), electedAt);
+            candidate = selection.selected();
         }
         var run =
                 new TransitionRun(
@@ -215,15 +220,71 @@ public class TransitionService {
                         TransitionGate.Intent.HA_FAILOVER,
                         source.getId(),
                         source.getServerUuid(),
-                        candidate.getId(),
-                        candidate.getServerUuid(),
+                        candidate == null ? null : candidate.getId(),
+                        candidate == null ? null : candidate.getServerUuid(),
                         incident.getTopologyVersion(),
                         incident.getJobPolicyVersion());
         run.snapshotPolicy(policy);
         run.recordDecision(incident.getJobDecisionReason(), incident.getJobDecisionAt());
         em.persist(run);
-        if (selectionFailure != null) return block(run, selectionFailure);
+        recordExcludedCandidates(run, evaluated, electedAt);
+        if (selection != null) {
+            for (var decision : selection.decisions()) {
+                run.recordCandidateDecision(
+                        decision.phase(),
+                        decision.status(),
+                        decision.instanceId(),
+                        decision.reason(),
+                        electedAt);
+            }
+            if (selection.rejection() != null) return block(run, selection.rejection());
+        } else {
+            for (var item : candidates) {
+                run.recordCandidateDecision(
+                        "CANDIDATE_CHECK",
+                        "PASSED",
+                        item.getId(),
+                        "state=" + item.getState() + "; LOSSLESS 실행 후보; GTID 최신성 순위 비교 없음",
+                        electedAt);
+            }
+            run.recordCandidateDecision(
+                    "CANDIDATE_SELECTED",
+                    "SELECTED",
+                    candidate.getId(),
+                    "LOSSLESS: READY/CATCHING_UP 후보 중 instanceId 오름차순 첫 후보; Agent에서 원본 최종 GTID"
+                            + " 포함·Fencing 검증 후 승격",
+                    electedAt);
+        }
         return null;
+    }
+
+    private void recordExcludedCandidates(
+            TransitionRun run, List<ReplicaDeployment> evaluated, Instant at) {
+        var included =
+                evaluated.stream()
+                        .map(ReplicaDeployment::getId)
+                        .collect(java.util.stream.Collectors.toSet());
+        var all =
+                em.createQuery(
+                                "select r from ReplicaDeployment r where r.clusterId=:id order by"
+                                        + " r.id",
+                                ReplicaDeployment.class)
+                        .setParameter("id", run.getClusterId())
+                        .getResultList();
+        for (var replica : all) {
+            if (included.contains(replica.getId())) continue;
+            String reason =
+                    "state="
+                            + replica.getState()
+                            + " sourceUuid="
+                            + replica.getSourceUuid()
+                            + "; "
+                            + (Objects.equals(run.getSourceUuid(), replica.getSourceUuid())
+                                    ? "후보 상태 조건 미충족"
+                                    : "현재 Primary의 Replica 아님");
+            run.recordCandidateDecision(
+                    "CANDIDATE_EXCLUDED", "EXCLUDED", replica.getId(), reason, at);
+        }
     }
 
     /** 현재 원본의 모든 사본을 포함합니다. 확인할 수 없는 사본을 후보 집합에서 숨기지 않습니다. */
@@ -236,38 +297,6 @@ public class TransitionService {
                 .setParameter("id", clusterId)
                 .setParameter("source", sourceUuid)
                 .getResultList();
-    }
-
-    private ReplicaDeployment selectBestEffortCandidate(
-            DatabaseCluster cluster, DatabaseInstance source) {
-        var candidates = currentCandidates(cluster.getId(), source.getServerUuid());
-        var sets = new LinkedHashMap<ReplicaDeployment, GtidSet>();
-        Instant now = Instant.now();
-        for (var candidate : candidates) {
-            var observation = parse(candidate.getObservationJson());
-            if (!Set.of("READY", "CATCHING_UP").contains(candidate.getState())
-                    || !candidate.isObservationFreshAt(now)
-                    || candidate.getObservedAt().isAfter(now.plusSeconds(2))
-                    || !Objects.equals(
-                            source.getServerUuid(), observation.path("sourceUuid").asText())
-                    || !Objects.equals(
-                            candidate.getServerUuid(), observation.path("serverUuid").asText())
-                    || !observation.path("executedGtid").isTextual()
-                    || observation.path("executedGtid").asText().isBlank()
-                    || !observation.path("receivedGtid").isTextual())
-                throw new IllegalArgumentException("모든 현재 후보의 신선한 GTID·신원 관측이 필요합니다.");
-            String executed = observation.path("executedGtid").asText();
-            String received = observation.path("receivedGtid").asText();
-            sets.put(
-                    candidate,
-                    GtidSet.parse(executed + (received.isBlank() ? "" : "," + received)));
-        }
-        return sets.entrySet().stream()
-                .filter(entry -> sets.values().stream().allMatch(entry.getValue()::contains))
-                .map(Map.Entry::getKey)
-                .findFirst()
-                .orElseThrow(
-                        () -> new IllegalArgumentException("후보 GTID가 분기되었거나 전체 후보를 확인할 수 없습니다."));
     }
 
     private boolean hasTask(Long jobId) {
@@ -370,6 +399,19 @@ public class TransitionService {
         }
         parameters.put("proxyRuntimeId", cluster.getProxyRuntimeId());
         parameters.put("databaseName", database.getDatabaseName());
+        var accountPolicy = em.find(ServiceAccountPolicy.class, database.getId());
+        if (accountPolicy != null) {
+            if (!accountPolicy.isCompatible())
+                throw new IllegalStateException(
+                        "서비스 계정 권한 변경을 확인해야 합니다. SQL Editor에서 SHOW GRANTS를 실행해 확인하세요.");
+            try {
+                parameters.put(
+                        "serviceGrants",
+                        json.readValue(accountPolicy.getGrantsJson(), java.util.List.class));
+            } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+                throw new IllegalStateException("저장된 서비스 권한 형식이 올바르지 않습니다.");
+            }
+        }
         var readCredential = em.find(ProvisioningCredential.class, cluster.getReadCredentialRef());
         if (readCredential == null) {
             throw new IllegalStateException("등록된 읽기 계정 참조가 없습니다.");

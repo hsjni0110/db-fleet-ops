@@ -128,7 +128,8 @@ class TransitionTimelineTest {
                                                         """
 {"stages":{"SOURCE_FENCED":"2026-01-02T03:04:05Z", "TARGET_PROMOTED":"bad",
 "SECRET":"2026-01-02T03:04:06Z", "SERVICE_COMMITTED":{},
-"WRITE_DRAIN_STARTED":"2026-01-02T03:04:01Z"}}
+"WRITE_DRAIN_STARTED":"2026-01-02T03:04:01Z"},
+"stageDetails":{"SOURCE_FENCED":"sourceUuid=source-uuid fenced=true"}}
 """)));
         var events = timeline("cluster", id).path("events");
         assertThat(events.findValuesAsText("phase"))
@@ -138,6 +139,8 @@ class TransitionTimelineTest {
             if (event.path("phase").asText().equals("SOURCE_FENCED")) {
                 assertThat(event.path("occurredAt").asText()).isEqualTo("2026-01-02T03:04:05Z");
                 assertThat(event.path("evidenceSource").asText()).isEqualTo("AGENT");
+                assertThat(event.path("reason").asText())
+                        .isEqualTo("sourceUuid=source-uuid fenced=true");
             }
         }
         new TransactionTemplate(transactions)
@@ -381,6 +384,33 @@ class TransitionTimelineTest {
                                                 "다른 서버",
                                                 payload.replace("source-uuid", "foreign")));
         assertThat(timeline("cluster", id).path("evidence").size()).isZero();
+    }
+
+    @Test
+    void candidateDecisionRemainsAvailableAfterReload() throws Exception {
+        String id = create();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(
+                        tx -> {
+                            var run = em.find(TransitionRun.class, id);
+                            run.recordCandidateDecision(
+                                    "CANDIDATE_CHECK",
+                                    "REJECTED",
+                                    "replica-a",
+                                    "관측 만료",
+                                    java.time.Instant.now());
+                            run.recordCandidateDecision(
+                                    "ELECTION_BLOCKED",
+                                    "BLOCKED",
+                                    null,
+                                    "전체 후보 확인 불가",
+                                    java.time.Instant.now());
+                        });
+        var events = timeline("cluster", id).path("events");
+        assertThat(events.findValuesAsText("phase"))
+                .contains("CANDIDATE_CHECK", "ELECTION_BLOCKED");
+        assertThat(events.findValuesAsText("reason")).contains("관측 만료", "전체 후보 확인 불가");
+        assertThat(events.findValuesAsText("targetInstanceId")).contains("replica-a");
     }
 
     private String evidence(String id, String payload) {

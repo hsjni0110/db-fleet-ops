@@ -1,44 +1,106 @@
 <script setup lang="ts">
-import { computed, useId } from "vue";
+import {
+  computed,
+  ref,
+  useId,
+  onMounted,
+  onUpdated,
+  onBeforeUnmount,
+} from "vue";
+import type { ComponentPublicInstance } from "vue";
 import type { TopologyNode, TopologyEdge } from "../types";
+import LoadColorSettings from "./LoadColorSettings.vue";
+import { defaultLoadThresholds } from "../loadIntensity";
+import NodeLoad from "./NodeLoad.vue";
+import { selectShare, type NodeTelemetry } from "../nodeTelemetry";
 const props = defineProps<{
+  clusterId?: string;
   nodes: TopologyNode[];
   edges: TopologyEdge[];
   selectedId: string;
-  hostId: string;
+  telemetry?: Record<string, NodeTelemetry>;
 }>();
 const emit = defineEmits<{ select: [id: string] }>();
 const marker = useId();
+const thresholds = ref(defaultLoadThresholds());
 const WIDTH = 920;
-const ROW_HEIGHT = 116;
 const CARD_WIDTH = 264;
-const height = computed(() =>
-  Math.max(300, (props.nodes.length - 1) * ROW_HEIGHT + 50),
-);
-const positioned = computed(() =>
-  props.nodes.map((node, index) => ({
+const graph = ref<HTMLElement>();
+const height = ref(300);
+const bounds = ref<
+  Record<string, { x: number; y: number; width: number; height: number }>
+>({});
+const elements = new Map<string, HTMLElement>();
+let observer: ResizeObserver | undefined;
+
+function measureNodes() {
+  if (!graph.value) return;
+  height.value = graph.value.offsetHeight;
+  const next = Object.fromEntries(
+    [...elements].map(([id, element]) => [
+      id,
+      {
+        x: element.offsetLeft,
+        y: element.offsetTop,
+        width: element.offsetWidth,
+        height: element.offsetHeight,
+      },
+    ]),
+  );
+  if (JSON.stringify(next) !== JSON.stringify(bounds.value))
+    bounds.value = next;
+}
+
+function registerNode(
+  id: string,
+  element: Element | ComponentPublicInstance | null,
+) {
+  const previous = elements.get(id);
+  if (previous === element) return;
+  if (previous) observer?.unobserve(previous);
+  if (element instanceof HTMLElement) {
+    elements.set(id, element);
+    observer?.observe(element);
+  } else {
+    elements.delete(id);
+  }
+}
+
+onMounted(() => {
+  observer = new ResizeObserver(measureNodes);
+  if (graph.value) observer.observe(graph.value);
+  elements.forEach((element) => observer?.observe(element));
+  measureNodes();
+});
+onUpdated(measureNodes);
+onBeforeUnmount(() => observer?.disconnect());
+
+const positioned = computed(() => {
+  let replica = 0;
+  let row = 0;
+  return props.nodes.map((node) => ({
     ...node,
-    x: index === 0 ? 34 : 450,
-    y: index === 0 ? height.value / 2 - 45 : 26 + (index - 1) * ROW_HEIGHT,
-  })),
-);
+    label: node.role === "Replica" ? `Replica ${++replica}` : node.role,
+    row: node.id === "proxy" ? undefined : ++row,
+  }));
+});
 const paths = computed(() =>
   props.edges.flatMap((edge) => {
-    const from = positioned.value.find((node) => node.id === edge.source);
-    const to = positioned.value.find((node) => node.id === edge.target);
+    const from = bounds.value[edge.source];
+    const to = bounds.value[edge.target];
     if (!from || !to) return [];
     if (edge.kind === "replication") {
       return [
         {
           ...edge,
-          d: `M ${from.x + CARD_WIDTH} ${from.y + 48} C 850 ${from.y + 48},850 ${to.y + 48},${to.x + CARD_WIDTH + 5} ${to.y + 48}`,
+          d: `M ${from.x + from.width} ${from.y + from.height / 2} C 850 ${from.y + from.height / 2},850 ${to.y + to.height / 2},${to.x + to.width + 5} ${to.y + to.height / 2}`,
         },
       ];
     }
     return [
       {
         ...edge,
-        d: `M ${from.x + CARD_WIDTH} ${from.y + 48} C 370 ${from.y + 48},370 ${to.y + 48},${to.x - 5} ${to.y + 48}`,
+        d: `M ${from.x + from.width} ${from.y + from.height / 2} C 370 ${from.y + from.height / 2},370 ${to.y + to.height / 2},${to.x - 5} ${to.y + to.height / 2}`,
       },
     ];
   }),
@@ -49,10 +111,14 @@ const paths = computed(() =>
     <div class="topology-title">
       <div>
         <h2 id="topology-heading">토폴로지</h2>
-        <p>동일 Docker 호스트 · {{ hostId }}</p>
       </div>
       <span class="live-label">현재 구성</span>
     </div>
+    <LoadColorSettings
+      v-if="clusterId"
+      :cluster-id="clusterId"
+      @change="thresholds = $event"
+    />
     <div class="legend">
       <span>━━ 라우팅</span><span>┄┄ Replication</span
       ><span>흐린 선: 상태 확인 불가</span>
@@ -62,10 +128,7 @@ const paths = computed(() =>
       tabindex="0"
       aria-label="노드 연결도, 가로로 스크롤할 수 있습니다"
     >
-      <div
-        class="graph"
-        :style="{ width: `${WIDTH}px`, height: `${height}px` }"
-      >
+      <div ref="graph" class="graph" :style="{ width: `${WIDTH}px` }">
         <svg :viewBox="`0 0 ${WIDTH} ${height}`" aria-hidden="true">
           <defs>
             <marker
@@ -96,32 +159,43 @@ const paths = computed(() =>
         <button
           v-for="node in positioned"
           :key="node.id"
+          :ref="(element) => registerNode(node.id, element)"
           type="button"
           :class="['node', node.tone, { selected: selectedId === node.id }]"
           :style="{
-            left: `${node.x}px`,
-            top: `${node.y}px`,
+            gridColumn: node.id === 'proxy' ? 1 : 2,
+            gridRow:
+              node.id === 'proxy'
+                ? `1 / span ${Math.max(1, nodes.filter((n) => n.id !== 'proxy').length)}`
+                : node.row,
             width: `${CARD_WIDTH}px`,
           }"
           :aria-pressed="selectedId === node.id"
           @click="emit('select', node.id)"
         >
-          <span class="node-role">{{ node.role }}</span
-          ><span class="node-id" :title="node.id">{{
-            node.id === "proxy" ? "서비스 엔드포인트" : node.id
-          }}</span>
+          <span class="node-role">{{ node.label }}</span>
           <span class="node-status"><span class="dot" />{{ node.status }}</span>
+          <NodeLoad
+            v-if="node.id !== 'proxy'"
+            :metrics="telemetry?.[node.id]"
+            :thresholds="thresholds"
+            :share="
+              selectShare(
+                node.id,
+                nodes.filter((n) => n.id !== 'proxy').map((n) => n.id),
+                telemetry ?? {},
+              )
+            "
+          />
+          <span v-else class="proxy-routing">{{ node.routing }}</span>
         </button>
       </div>
     </div>
-    <p class="caption">
-      단일 Docker 호스트 구성 · 호스트 장애에 대한 HA 미지원
-    </p>
   </section>
 </template>
 <style scoped>
 .topology {
-  border: 1px solid #d9e1ea;
+  border: 1px solid #dedede;
   border-radius: 12px;
   background: #fff;
   overflow: hidden;
@@ -139,15 +213,15 @@ h2 {
 p {
   margin: 0;
   font-size: 13px;
-  color: #526174;
+  color: #666666;
   overflow-wrap: anywhere;
 }
 .live-label {
   align-self: start;
   padding: 5px 9px;
   border-radius: 5px;
-  color: #214b8d;
-  background: #edf4ff;
+  color: #404040;
+  background: #f5f5f5;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -157,64 +231,76 @@ p {
   gap: 18px;
   padding: 0 24px 14px;
   font-size: 12px;
-  color: #526174;
+  color: #666666;
 }
 .graph-scroll {
   overflow: auto;
-  background: #f7f9fc;
-  border-block: 1px solid #e4eaf1;
+  background: #fafafa;
+  border-block: 1px solid #e5e5e5;
 }
 .graph {
   position: relative;
   margin: auto;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 264px 264px;
+  column-gap: 152px;
+  row-gap: 32px;
+  align-items: center;
+  padding: 40px 34px 32px;
+  min-height: 300px;
 }
 svg {
   width: 100%;
   height: 100%;
   position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 .edge {
-  stroke: #3971ad;
+  stroke: #555555;
   stroke-width: 2;
 }
 .replication {
-  stroke: #6f57a5;
+  stroke: #555555;
   stroke-dasharray: 5 4;
 }
 .inactive {
-  stroke: #aab4c1;
+  stroke: #aaaaaa;
   opacity: 0.6;
 }
 .edge-label {
-  fill: #64748b;
+  fill: #737373;
   font-size: 12px;
 }
 .node {
-  position: absolute;
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
   display: grid;
   gap: 5px;
   text-align: left;
   padding: 12px 16px;
   background: white;
-  border: 1px solid #cbd5e1;
-  border-left: 4px solid #8795a6;
+  border: 1px solid #d4d4d4;
+  border-left: 4px solid #999999;
   border-radius: 8px;
   cursor: pointer;
-  color: #253348;
+  color: #333333;
 }
 .node:hover,
 .node:focus-visible {
-  outline: 2px solid #3b73bc;
+  outline: 2px solid #444444;
   outline-offset: 3px;
 }
 .node.selected {
-  box-shadow: 0 0 0 2px #2b64ad;
+  box-shadow: 0 0 0 2px #444444;
 }
 .node-role {
   font-weight: 700;
   font-size: 13px;
 }
-.node-id {
+.proxy-routing {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -231,13 +317,13 @@ svg {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #8795a6;
+  background: #999999;
 }
 .healthy {
-  border-left-color: #24805d;
+  border-left-color: #555555;
 }
 .healthy .dot {
-  background: #24805d;
+  background: #34805c;
 }
 .failed {
   border-left-color: #b84141;
@@ -246,10 +332,10 @@ svg {
   background: #b84141;
 }
 .warning {
-  border-left-color: #a96b12;
+  border-left-color: #777777;
 }
 .warning .dot {
-  background: #a96b12;
+  background: #777777;
 }
 .caption {
   padding: 14px 24px;

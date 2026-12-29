@@ -33,13 +33,6 @@ defineProps<{
       </p>
     </article>
     <article>
-      <span>현재 Primary</span
-      ><strong class="identity" :title="cluster.primaryInstanceId">{{
-        cluster.primaryInstanceId
-      }}</strong>
-      <p>토폴로지 버전 {{ cluster.topologyVersion }}</p>
-    </article>
-    <article>
       <span>마지막 갱신</span
       ><strong>{{
         receivedAt ? new Date(receivedAt).toLocaleTimeString() : "조회 전"
@@ -51,24 +44,24 @@ defineProps<{
 <style scoped>
 .summary {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 article {
   background: #fff;
-  border: 1px solid #d9e1ea;
+  border: 1px solid #dedede;
   border-radius: 10px;
   padding: 18px;
 }
 span {
-  color: #526174;
+  color: #666666;
   font-size: 12px;
 }
 strong {
   display: block;
   margin: 10px 0;
   font-size: 19px;
-  color: #1e293b;
+  color: #262626;
 }
 .identity {
   font: 14px monospace;
@@ -80,7 +73,7 @@ strong {
 p {
   font-size: 12px;
   line-height: 1.6;
-  color: #64748b;
+  color: #737373;
   margin: 0;
 }
 @media (max-width: 1100px) {

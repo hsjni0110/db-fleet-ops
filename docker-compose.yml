@@ -68,6 +68,7 @@ services:
       DB_FLEETOPS_HIBERNATE_DIALECT: org.hibernate.dialect.MySQLDialect
       DB_FLEETOPS_JPA_DDL_AUTO: update
       DB_FLEETOPS_CREDENTIAL_ENCRYPTION_KEY: ${DB_FLEETOPS_CREDENTIAL_ENCRYPTION_KEY}
+      SQL_EDITOR_ACCESS_TOKEN: ${SQL_EDITOR_ACCESS_TOKEN:-}
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,metrics,prometheus"
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
       MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "always"
@@ -148,6 +149,7 @@ services:
     restart: on-failure
     environment:
       MANAGED_DOCKER_NETWORK: fleetops-managed
+      WORKLOAD_RUNNER_IMAGE: db-fleet-agent:local
       CONTROL_PLANE_URL: http://db-fleetops-api:8080
       AGENT_NAME: ${AGENT_NAME:-compose-agent-1}
       AGENT_VERSION: ${AGENT_VERSION:-0.1.0}

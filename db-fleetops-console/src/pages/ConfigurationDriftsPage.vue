@@ -40,7 +40,11 @@ const activeDatabases = computed(() => {
 });
 
 const selectedDatabase = computed(() => {
-  return databases.value.find((database) => database.id === selectedDatabaseId.value) ?? null;
+  return (
+    databases.value.find(
+      (database) => database.id === selectedDatabaseId.value,
+    ) ?? null
+  );
 });
 
 function getComplianceTagType(status: ComplianceStatus) {
@@ -91,7 +95,9 @@ async function loadLatestDrift() {
   latestDriftError.value = null;
 
   try {
-    latestDrift.value = await getLatestConfigurationDrift(selectedDatabaseId.value);
+    latestDrift.value = await getLatestConfigurationDrift(
+      selectedDatabaseId.value,
+    );
     selectedDrift.value = latestDrift.value;
   } catch (error) {
     latestDrift.value = null;
@@ -111,7 +117,9 @@ async function loadDriftHistory() {
   historyError.value = null;
 
   try {
-    driftHistory.value = await getConfigurationDriftsByDatabase(selectedDatabaseId.value);
+    driftHistory.value = await getConfigurationDriftsByDatabase(
+      selectedDatabaseId.value,
+    );
   } catch (error) {
     driftHistory.value = [];
     historyError.value = getApiErrorMessage(error);
@@ -135,35 +143,29 @@ async function loadDriftDetail(driftId: number) {
 }
 
 async function refreshSelectedDatabaseDrifts() {
-  await Promise.all([
-    loadLatestDrift(),
-    loadDriftHistory(),
-  ]);
+  await Promise.all([loadLatestDrift(), loadDriftHistory()]);
 }
 
 function openOperationJobs() {
-  router.push({ name: "OperationJobs" });
+  router.push("/verifications/configuration/request");
 }
 
 function selectDrift(row: ConfigurationDriftResponse) {
   loadDriftDetail(row.driftId);
 }
 
-watch(
-  selectedDatabaseId,
-  () => {
-    latestDrift.value = null;
-    driftHistory.value = [];
-    selectedDrift.value = null;
-    latestDriftError.value = null;
-    historyError.value = null;
-    driftDetailError.value = null;
+watch(selectedDatabaseId, () => {
+  latestDrift.value = null;
+  driftHistory.value = [];
+  selectedDrift.value = null;
+  latestDriftError.value = null;
+  historyError.value = null;
+  driftDetailError.value = null;
 
-    if (selectedDatabaseId.value) {
-      refreshSelectedDatabaseDrifts();
-    }
-  },
-);
+  if (selectedDatabaseId.value) {
+    refreshSelectedDatabaseDrifts();
+  }
+});
 
 onMounted(async () => {
   await loadDatabases();
@@ -176,7 +178,7 @@ onMounted(async () => {
       <template #header>
         <div class="card-header">
           <div>
-            <span>설정 차이</span>
+            <span>설정 점검</span>
           </div>
 
           <div class="card-actions">
@@ -249,10 +251,17 @@ onMounted(async () => {
         :closable="false"
       />
 
-      <div v-if="latestDrift" v-loading="loadingLatestDrift" class="metric-grid">
+      <div
+        v-if="latestDrift"
+        v-loading="loadingLatestDrift"
+        class="metric-grid"
+      >
         <div class="metric-card">
           <span class="metric-label">상태</span>
-          <el-tag :type="getComplianceTagType(latestDrift.status)" effect="dark">
+          <el-tag
+            :type="getComplianceTagType(latestDrift.status)"
+            effect="dark"
+          >
             {{ operationalLabel(latestDrift.status) }}
           </el-tag>
           <small>점검 #{{ latestDrift.driftId }}</small>
@@ -265,11 +274,13 @@ onMounted(async () => {
         <div class="metric-card">
           <span class="metric-label">기준 일치</span>
           <strong>{{ latestDrift.compliantCount }}</strong>
-
         </div>
         <div class="metric-card">
           <span class="metric-label">불일치 / 누락</span>
-          <strong>{{ latestDrift.nonCompliantCount }} / {{ latestDrift.missingCount }}</strong>
+          <strong
+            >{{ latestDrift.nonCompliantCount }} /
+            {{ latestDrift.missingCount }}</strong
+          >
           <small>{{ latestDrift.checkedAt }}</small>
         </div>
       </div>
@@ -319,7 +330,9 @@ onMounted(async () => {
         :closable="false"
       />
 
-      <el-table border scrollbar-tabindex="0"
+      <el-table
+        border
+        scrollbar-tabindex="0"
         v-loading="loadingHistory"
         class="console-table"
         :data="driftHistory"
@@ -380,21 +393,34 @@ onMounted(async () => {
         :closable="false"
       />
 
-      <el-table border scrollbar-tabindex="0"
+      <el-table
+        border
+        scrollbar-tabindex="0"
         v-loading="loadingDriftDetail"
         class="console-table"
         :data="selectedDrift.items"
         empty-text="항목별 점검 결과 없음"
       >
-        <el-table-column prop="parameterName" label="설정 항목" min-width="190" />
-        <el-table-column prop="expectedValue" label="기준값" min-width="150" show-overflow-tooltip />
+        <el-table-column
+          prop="parameterName"
+          label="설정 항목"
+          min-width="190"
+        />
+        <el-table-column
+          prop="expectedValue"
+          label="기준값"
+          min-width="150"
+          show-overflow-tooltip
+        />
         <el-table-column label="현재값" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">
             {{ formatNullable(row.actualValue) }}
           </template>
         </el-table-column>
         <el-table-column prop="valueType" label="유형" width="110">
-          <template #default="{ row }">{{ operationalLabel(row.valueType) }}</template>
+          <template #default="{ row }">{{
+            operationalLabel(row.valueType)
+          }}</template>
         </el-table-column>
         <el-table-column label="재시작 없이 변경" width="110">
           <template #default="{ row }">
@@ -405,19 +431,30 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="변경 허용" width="140">
           <template #default="{ row }">
-            <el-tag :type="row.applyAllowed ? 'success' : 'danger'" effect="light">
+            <el-tag
+              :type="row.applyAllowed ? 'success' : 'danger'"
+              effect="light"
+            >
               {{ row.applyAllowed ? "허용" : "제한" }}
             </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="상태" width="150">
           <template #default="{ row }">
-            <el-tag :type="getComplianceTagType(row.complianceStatus)" effect="light">
+            <el-tag
+              :type="getComplianceTagType(row.complianceStatus)"
+              effect="light"
+            >
               {{ operationalLabel(row.complianceStatus) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="message" label="메시지" min-width="300" show-overflow-tooltip />
+        <el-table-column
+          prop="message"
+          label="메시지"
+          min-width="300"
+          show-overflow-tooltip
+        />
         <el-table-column prop="createdAt" label="등록 시각" min-width="190" />
       </el-table>
     </el-card>

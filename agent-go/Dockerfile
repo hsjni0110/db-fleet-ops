@@ -12,6 +12,9 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     -o /out/db-fleet-agent \
     ./cmd/db-fleet-agent
 
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/sql-editor-executor-amd64 ./cmd/sql-editor-executor \
+    && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /out/sql-editor-executor-arm64 ./cmd/sql-editor-executor
+
 FROM docker:27-cli AS docker-cli
 
 # 8.0 원본의 기존 백업은 해당 버전의 SHOW MASTER STATUS 규약을 유지한다.
@@ -38,6 +41,8 @@ COPY --from=mysql-legacy-tools /usr/bin/mysqldump /usr/local/bin/mysqldump80
 WORKDIR /app
 
 COPY --from=builder /out/db-fleet-agent /app/db-fleet-agent
+COPY --from=builder /out/sql-editor-executor-amd64 /app/sql-editor-executor-amd64
+COPY --from=builder /out/sql-editor-executor-arm64 /app/sql-editor-executor-arm64
 
 RUN mkdir -p /var/lib/db-fleet-agent/backups
 

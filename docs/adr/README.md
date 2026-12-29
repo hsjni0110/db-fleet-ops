@@ -22,6 +22,9 @@
 | [0019](0019-ha-observation-visualization.md) | 채택·구현 | 현재 노드 연결과 전환 이력 분리, 관측 만료 및 근거 표시 |
 | [0020](0020-configurable-failover-strategy.md) | 채택·구현 | 클러스터별 Failover 전략·명시적 유실 동의·정책 버전 |
 
+| [0021](0021-schema-based-workload-testing.md) | 채택·구현 | INSERT·SELECT 모의 부하와 비재시도 실행 |
+| [0022](0022-integrated-sql-editor.md) | 채택·구현 | 관리형 DB 내부 root SQL Editor와 HA 권한 복원 |
+
 ## 변경과 성공 기준
 
 핵심 저장 의미·제어 책임·외부 실행 경계 변경은 대안/선택 이유/영향/검증 기준을 기록한다. 대체 시 이전 기록과 새 결정을 연결한다. 현재 Step에서 사용할 수 없는 이전 결정을 현재 기준으로 표시하지 않는다. 구현 완료 후 실제 테스트/실험 결과를 연결해 상태를 갱신한다.

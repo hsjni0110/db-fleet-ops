@@ -4,10 +4,7 @@ import { Refresh, View } from "@element-plus/icons-vue";
 
 import OperationJobStatusTag from "./OperationJobStatusTag.vue";
 
-import type {
-  DatabaseInstanceSummary,
-  OperationJobResponse,
-} from "../types";
+import type { DatabaseInstanceSummary, OperationJobResponse } from "../types";
 
 const props = defineProps<{
   jobs: OperationJobResponse[];
@@ -34,17 +31,18 @@ function formatDateTime(value?: string | null) {
     return "-";
   }
 
-  return value.replace("T", " ");
+  return value.replace("T", " ").slice(0, 19);
 }
 </script>
 
 <template>
-  <el-table scrollbar-tabindex="0"
+  <el-table
+    scrollbar-tabindex="0"
     :data="jobs"
     border
     stripe
     class="console-table"
-    empty-text="현재 화면에서 요청·조회한 작업 없음"
+    empty-text="검색 조건에 맞는 작업이 없습니다"
   >
     <el-table-column prop="jobId" label="작업" width="100">
       <template #default="{ row }">
@@ -53,7 +51,9 @@ function formatDateTime(value?: string | null) {
     </el-table-column>
 
     <el-table-column prop="jobType" label="유형" width="150">
-      <template #default="{ row }">{{ operationalLabel(row.jobType) }}</template>
+      <template #default="{ row }">{{
+        operationalLabel(row.jobType)
+      }}</template>
     </el-table-column>
 
     <el-table-column prop="status" label="상태" width="140">

@@ -14,6 +14,21 @@ test("연결도와 전환 근거를 실제 Vue 템플릿으로 렌더링한다",
     const { default: component } = await server.ssrLoadModule(
       "/src/features/cluster-observation/ClusterObservation.vue",
     );
+    const { default: events } = await server.ssrLoadModule(
+      "/src/features/cluster-observation/components/TransitionEvents.vue",
+    );
+    function renderEvents(input) {
+      return renderToString(
+        createSSRApp(events, {
+          available: input.ha !== null,
+          transitions: input.ha?.transitions ?? [],
+          selectedId: input.selectedTransitionId,
+          timeline: input.timeline,
+          loading: input.timelineLoading,
+          error: input.timelineError,
+        }),
+      );
+    }
     const fixture = await server.ssrLoadModule(
       "/tests/observation-fixtures.ts",
     );
@@ -26,8 +41,23 @@ test("연결도와 전환 근거를 실제 Vue 템플릿으로 렌더링한다",
       timelineLoading: false,
       timelineError: "",
     };
-    const html = await renderToString(createSSRApp(component, props));
+    const topology = await renderToString(createSSRApp(component, props));
+    const logs = await renderEvents(props);
+    assert.doesNotMatch(topology, /전환 로그 검색/);
+    assert.doesNotMatch(logs, /id="topology-heading"/);
+    assert.match(logs, /aria-label="Agent 설명"/);
+    assert.match(logs, /aria-label="Controller 설명"/);
+    assert.match(logs, /기존 Primary 쓰기 차단/);
+    assert.match(logs, /서비스 경유 쓰기 검증/);
+    const html = topology + logs;
     assert.match(html, /토폴로지/);
+    assert.doesNotMatch(
+      html,
+      /동일 Docker 호스트|단일 Docker 호스트|Primary 직접 접속|Agent 내부 접속|성공 \d+회/,
+    );
+    assert.match(html, /aria-label="전환 단계"/);
+    assert.match(html, /승격 대상/);
+    assert.doesNotMatch(html, /aria-label="GTID 복제 진행"/);
     assert.match(html, /aria-pressed="true"/);
     assert.match(html, /SOURCE_FENCED|Primary Fencing 완료/);
     assert.match(html, /전환 로그 검색/);
@@ -39,26 +69,24 @@ test("연결도와 전환 근거를 실제 Vue 템플릿으로 렌더링한다",
     );
     assert.match(html, /연결/);
     assert.doesNotMatch(html, /자동 HA 켜기|Primary 전환<\/button>/);
-    const blocked = await renderToString(
-      createSSRApp(component, {
-        ...props,
-        ha: {
-          ...fixture.ha,
-          transitions: [
-            {
-              ...fixture.ha.transitions[0],
-              state: "BLOCKED",
-              mutationStarted: false,
-              serviceRestored: false,
-              strategy: "LOSSLESS",
-              reason: "원본 또는 후보 실행 상태 미확인",
-            },
-          ],
-        },
-        timeline: { ...fixture.timeline, events: [] },
-      }),
-    );
-    assert.match(blocked, /원본 또는 후보 실행 상태 미확인/);
+    const blocked = await renderEvents({
+      ...props,
+      ha: {
+        ...fixture.ha,
+        transitions: [
+          {
+            ...fixture.ha.transitions[0],
+            state: "BLOCKED",
+            mutationStarted: false,
+            serviceRestored: false,
+            strategy: "LOSSLESS",
+            reason: "원본 또는 후보 실행 상태 미확인",
+          },
+        ],
+      },
+      timeline: { ...fixture.timeline, events: [] },
+    });
+    assert.doesNotMatch(blocked, /class="run-summary"|class="run-message"/);
     assert.match(blocked, /mutationStarted/);
     assert.match(blocked, /기록된 이벤트가 없습니다/);
     assert.doesNotMatch(blocked, /<pre|생성·GTID 검증 로그|원본 종료 때문에/);
@@ -67,18 +95,18 @@ test("연결도와 전환 근거를 실제 Vue 템플릿으로 렌더링한다",
     );
     assert.doesNotMatch(expired, /class="node healthy/);
     assert.match(expired, /상태 확인 불가/);
-    const failed = await renderToString(
-      createSSRApp(component, {
-        ...props,
-        timeline: null,
-        timelineError: "접속 실패",
-      }),
-    );
+    const failed = await renderEvents({
+      ...props,
+      timeline: null,
+      timelineError: "접속 실패",
+    });
     assert.match(failed, /전환 기록 조회 실패/);
     assert.doesNotMatch(failed, /class="point"/);
-    const unavailable = await renderToString(
-      createSSRApp(component, { ...props, ha: null, timeline: null }),
-    );
+    const unavailable = await renderEvents({
+      ...props,
+      ha: null,
+      timeline: null,
+    });
     assert.match(unavailable, /전환 이력을 조회할 수 없습니다/);
     assert.doesNotMatch(unavailable, /전환 이력이 없습니다/);
     const disabled = await renderToString(

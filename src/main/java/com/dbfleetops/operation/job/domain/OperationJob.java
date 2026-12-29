@@ -106,6 +106,12 @@ public class OperationJob {
                                 requestPayload, 3, createdAt);
         }
 
+        /** 미확정 외부 실행을 재시도하지 않는 작업을 생성합니다. */
+        public static OperationJob createNonRetryable(JobType type, Long databaseId, String requestedBy,
+                        String requestId, String payload, LocalDateTime now) {
+                return new OperationJob(type, databaseId, requestedBy, requestId, payload, 0, now);
+        }
+
         public void start(String workerId, LocalDateTime startedAt, LocalDateTime leaseUntil) {
                 state(status == JobStatus.QUEUED,
                                 "대기 중인 작업만 시작할 수 있습니다. 현재 상태=" + status);
@@ -185,6 +191,22 @@ public class OperationJob {
                 this.resultMessage = resultMessage;
                 this.finishedAt = timedOutAt;
                 this.updatedAt = timedOutAt;
+        }
+
+        /** 자동 재시도가 금지된 외부 실행의 지연 결과를 반영하며 작업을 다시 대기시키지 않습니다. */
+        public void reconcileNonRetryableResult(JobStatus outcome, LocalDateTime completedAt,
+                        String code, String message) {
+                state(maxRetryCount == 0, "재시도 가능한 작업은 외부 결과로 재판정할 수 없습니다.");
+                state(status == JobStatus.RUNNING || status == JobStatus.TIMED_OUT,
+                                "실행 중이거나 보고 기한이 지난 작업만 결과를 확인할 수 있습니다.");
+                state(outcome == JobStatus.SUCCEEDED || outcome == JobStatus.FAILED
+                                || outcome == JobStatus.CANCELLED, "최종 결과 상태가 필요합니다.");
+                notNull(completedAt, "결과 확인 시각은 필수입니다.");
+                status = outcome;
+                resultCode = code;
+                resultMessage = message;
+                finishedAt = completedAt;
+                updatedAt = completedAt;
         }
 
         public void extendLease(LocalDateTime now, LocalDateTime newLeaseUntil) {

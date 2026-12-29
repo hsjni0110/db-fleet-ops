@@ -70,3 +70,35 @@ test("시간순 정렬에서 미기록 시각은 끝에 두고 보호 복구 로
     ["1", "2", "3", "4", "6"],
   );
 });
+test("후보 선정 필터는 평가·비교·선정·중단 기록만 남긴다", () => {
+  const election = [
+    event("1", "CANDIDATE_CHECK"),
+    event("2", "CANDIDATE_GTID_COMPARE"),
+    event("3", "ELECTION_BLOCKED", { status: "BLOCKED" }),
+    event("4", "SOURCE_FENCED"),
+  ];
+  assert.deepEqual(
+    filterLogs(election, {
+      query: "",
+      source: "",
+      problemsOnly: false,
+      electionOnly: true,
+    }).map((e) => e.id),
+    ["1", "2", "3"],
+  );
+});
+
+test("한글 단계 설명으로 검색하고 원본 오류 메시지는 보존한다", () => {
+  const found = filterLogs(logs, {
+    query: "쓰기 차단",
+    source: "",
+    problemsOnly: false,
+  });
+  assert.equal(found[0].phase, "SOURCE_FENCED");
+  const problem = filterLogs(logs, {
+    query: "결과 미확정",
+    source: "",
+    problemsOnly: true,
+  });
+  assert.equal(problem[0].reason, "Proxy 응답 유실");
+});

@@ -39,6 +39,7 @@ export function useClusterObservation(
       : Math.max(0, monotonicNow.value - requestStartedAt.value),
   );
   const selectedTransitionId = ref("");
+  const followLatestTransition = ref(true);
   const timeline = ref<TransitionTimeline | null>(null);
   const timelineError = ref("");
   const timelineLoading = ref(false);
@@ -98,6 +99,7 @@ export function useClusterObservation(
   }
 
   function selectTransition(id: string) {
+    followLatestTransition.value = id === ha.value?.transitions[0]?.id;
     timelineRequest.cancel();
     selectedTransitionId.value = id;
     timeline.value = null;
@@ -114,6 +116,7 @@ export function useClusterObservation(
     scaling.value = null;
     receivedAt.value = null;
     selectedTransitionId.value = "";
+    followLatestTransition.value = true;
     timeline.value = null;
     timelineError.value = "";
     timelineLoading.value = false;
@@ -176,11 +179,15 @@ export function useClusterObservation(
         error.value = "";
         loading.value = false;
         if (
+          followLatestTransition.value ||
           !result.ha?.transitions.some(
             (run) => run.id === selectedTransitionId.value,
           )
-        )
-          selectTransition(result.ha?.transitions[0]?.id ?? "");
+        ) {
+          const latestId = result.ha?.transitions[0]?.id ?? "";
+          if (latestId !== selectedTransitionId.value)
+            selectTransition(latestId);
+        }
       },
       (failure) => {
         ha.value = null;

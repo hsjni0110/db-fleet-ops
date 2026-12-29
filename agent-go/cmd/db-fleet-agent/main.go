@@ -7,6 +7,8 @@ import (
 	"db-fleetops-agent/internal/infra/replication"
 	"db-fleetops-agent/internal/infra/routing"
 	runtimeadapter "db-fleetops-agent/internal/infra/runtime"
+	"db-fleetops-agent/internal/infra/sqleditor"
+	"db-fleetops-agent/internal/infra/workload"
 	"log"
 	"os"
 	"os/signal"
@@ -18,6 +20,7 @@ import (
 	agenthttp "db-fleetops-agent/internal/infra/http"
 	agentlinux "db-fleetops-agent/internal/infra/linux"
 	agentstate "db-fleetops-agent/internal/infra/state"
+	"db-fleetops-agent/internal/infra/telemetry"
 	"db-fleetops-agent/internal/port"
 	"db-fleetops-agent/internal/task"
 )
@@ -32,6 +35,26 @@ func main() {
 
 	defer stop()
 
+	if len(os.Args) > 1 && os.Args[1] == "workload-config" {
+		if len(os.Args) != 3 || workload.WriteConfig(os.Args[2], os.Stdin) != nil {
+			os.Exit(2)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "workload-runner" {
+		if len(os.Args) != 3 {
+			os.Exit(2)
+		}
+		if workload.RunFile(ctx, os.Args[2]) != nil {
+			os.Exit(1)
+		}
+		// tmpfs 최종 결과를 Agent가 회수할 제한 시간을 둔다.
+		select {
+		case <-ctx.Done():
+		case <-time.After(30 * time.Second):
+		}
+		return
+	}
 	cfg := config.Load()
 
 	controlPlaneClient :=
@@ -133,6 +156,9 @@ func main() {
 		return retirementHandler.Reconcile(ctx, t)
 	}
 	log.Printf("managed_host_ready hostId=%s", hostID)
+	telemetryCollector := telemetry.New(hostID)
+	telemetryMonitor := &application.TelemetryMonitor{Targets: controlPlaneClient.TelemetryTargets, Probe: telemetryCollector.Probe, Report: controlPlaneClient.ReportTelemetry}
+	go telemetryMonitor.Run(ctx)
 	service.Monitor = &application.InstanceMonitor{Source: controlPlaneClient, Probe: agentmysql.InstanceProbe{}, Interval: 5 * time.Second, Timeout: 3 * time.Second}
 	service.HAMonitor = &application.HAMonitor{
 		Targets: controlPlaneClient.HATargets,
@@ -153,6 +179,14 @@ func main() {
 	service.ProtectionLoop = func(ctx context.Context) {
 		collector := recovery.Runner{BackupDirectory: cfg.BackupDirectory, Runtime: runtime, HostID: hostID}
 		collector.CollectLoop(ctx, controlPlaneClient.ProtectionTargets, controlPlaneClient.ReportProtection)
+	}
+	if dockerAvailable {
+		sqlMonitor := &sqleditor.Monitor{Client: controlPlaneClient, Runtime: &sqleditor.Docker{HostID: hostID}, Directory: cfg.AgentStateFile + ".sql-editor"}
+		go sqlMonitor.Run(ctx)
+		workloadDirectory := cfg.AgentStateFile + ".workloads"
+		workloadRuntime := &workload.Docker{HostID: hostID, Image: os.Getenv("WORKLOAD_RUNNER_IMAGE"), Network: replicaHandler.Builder.Network, Directory: workloadDirectory}
+		workloadMonitor := &workload.Monitor{Client: controlPlaneClient, Runtime: workloadRuntime, Directory: workloadDirectory}
+		go workloadMonitor.Run(ctx)
 	}
 	log.Print("agent_runtime_started")
 

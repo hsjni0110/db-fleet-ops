@@ -2,6 +2,7 @@ package replication
 
 import (
 	"context"
+	agentmysql "db-fleetops-agent/internal/infra/mysql"
 	"fmt"
 	"regexp"
 	"strings"
@@ -62,8 +63,19 @@ func validateAccounts(ctx context.Context, r transitionRequest, requireService b
 		default:
 			return fmt.Errorf("미관리 서비스 계정 발견 · 자동 전환 범위 확인 필요")
 		}
+		if user == r.ServiceUsername && len(r.ServiceGrants) > 0 {
+			if !agentmysql.ServiceGrantsCompatible(r.ServiceGrants, r.DatabaseName, r.ServiceUsername) {
+				return fmt.Errorf("저장된 서비스 권한이 HA 호환 범위를 벗어남")
+			}
+			expected = r.ServiceGrants
+		}
 		actual, err := accountRows(ctx, r.Source.RuntimeID, "SHOW GRANTS FOR "+sqlLiteral(user)+"@'%';")
-		if err != nil || !sameGrants(actual, expected) {
+		matches := sameGrants(actual, expected)
+		// 중지된 원본의 후보는 아직 복제되지 않은 TRIGGER만 부족할 수 있다. 저장된 권한 밖 확장은 거부한다.
+		if !requireService && user == r.ServiceUsername && len(r.ServiceGrants) > 0 {
+			matches = restorableServiceGrants(actual, expected, r.DatabaseName, r.ServiceUsername)
+		}
+		if err != nil || !matches {
 			return fmt.Errorf("관리 프로필과 다른 서비스·읽기·복제 권한 발견 · 전환 중단")
 		}
 	}
@@ -108,4 +120,31 @@ func accountRows(ctx context.Context, container, query string) ([]string, error)
 		return nil, nil
 	}
 	return strings.Split(value, "\n"), nil
+}
+
+// 저장된 실제 SHOW GRANTS만 재현하며 원본이 중지된 승격에서도 동일한 정책을 적용한다.
+func serviceGrantSQL(r transitionRequest) (string, error) {
+	if len(r.ServiceGrants) == 0 {
+		return "", nil
+	}
+	if !agentmysql.ServiceGrantsCompatible(r.ServiceGrants, r.DatabaseName, r.ServiceUsername) {
+		return "", fmt.Errorf("저장된 서비스 권한이 HA 호환 범위를 벗어남")
+	}
+	return strings.Join(r.ServiceGrants, "; ") + ";", nil
+}
+
+func restorableServiceGrants(actual, expected []string, schema, user string) bool {
+	if !agentmysql.ServiceGrantsCompatible(actual, schema, user) || !agentmysql.ServiceGrantsCompatible(expected, schema, user) {
+		return false
+	}
+	allowed := map[string]bool{}
+	for _, grant := range expected {
+		allowed[grant] = true
+	}
+	for _, grant := range actual {
+		if !allowed[grant] {
+			return false
+		}
+	}
+	return true
 }

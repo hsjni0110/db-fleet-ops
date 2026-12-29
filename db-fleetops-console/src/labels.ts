@@ -15,6 +15,9 @@ const operationalLabels: Record<string, string> = {
   PENDING: "대기",
   QUEUED: "대기",
   RUNNING: "실행 중",
+  BLOCKED: "실행 차단",
+  RECONCILING: "실행 결과 확인 중",
+  TRANSITION: "Primary 전환",
   SUCCEEDED: "성공",
   SUCCESS: "성공",
   PARTIALLY_SUCCEEDED: "일부 성공",
@@ -44,6 +47,7 @@ const operationalLabels: Record<string, string> = {
   INSTANCE_RETIRE: "DB 컨테이너 정리",
   MYSQL_INSTANCE_PROVISION: "MySQL 구축·검증",
   MYSQL_INSTANCE_RETIRE: "MySQL 컨테이너 정리",
+  WORKLOAD: "모의 테스트",
   BACKUP: "백업",
   RECOVERY: "복구",
   MYSQL_RECOVERY_CATALOG: "복구 아카이브 조회",
@@ -70,5 +74,7 @@ const operationalLabels: Record<string, string> = {
 
 export function operationalLabel(value?: string | null): string {
   if (!value) return "—";
-  return Object.hasOwn(operationalLabels, value) ? operationalLabels[value]! : value;
+  return Object.hasOwn(operationalLabels, value)
+    ? operationalLabels[value]!
+    : value;
 }

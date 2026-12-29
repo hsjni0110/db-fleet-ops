@@ -1,9 +1,15 @@
+import {
+  eventTitle,
+  eventDescription,
+  statusLabel,
+} from "./transitionDescriptions.ts";
 import type { TransitionEvent } from "./types";
 
 export interface LogFilter {
   query: string;
   source: string;
   problemsOnly: boolean;
+  electionOnly?: boolean;
 }
 const PROBLEM_STATUSES = new Set([
   "BLOCKED",
@@ -11,6 +17,7 @@ const PROBLEM_STATUSES = new Set([
   "ABORTED",
   "EXCEEDED",
   "FAILED",
+  "REJECTED",
 ]);
 
 export function isProblem(event: TransitionEvent): boolean {
@@ -43,6 +50,9 @@ export function filterLogs(
     .filter(Boolean);
   return events.filter((event) => {
     const text = [
+      eventTitle(event.phase),
+      eventDescription(event),
+      statusLabel(event.status),
       event.phase,
       event.status,
       event.reason,
@@ -53,6 +63,7 @@ export function filterLogs(
       .join(" ")
       .toLocaleLowerCase();
     return (
+      (!filter.electionOnly || /^(CANDIDATE_|ELECTION_)/.test(event.phase)) &&
       (!filter.source || event.evidenceSource === filter.source) &&
       (!filter.problemsOnly || isProblem(event)) &&
       terms.every((term) => text.includes(term))

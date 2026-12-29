@@ -87,11 +87,7 @@ async function save() {
     <div class="heading">
       <div>
         <strong>HA 정책</strong>
-        <p v-if="ha">
-          자동 Failover {{ ha.policy.enabled ? "활성" : "비활성" }} ·
-          {{ strategyLabel(ha.policy.strategy) }} · 버전 {{ ha.policy.version }}
-        </p>
-        <p v-else>정책 조회 실패</p>
+        <p v-if="!ha">정책 조회 실패</p>
       </div>
       <el-button
         :disabled="!ha || !ha.policy.strategy || stale || saving"
@@ -99,19 +95,41 @@ async function save() {
         >HA 설정</el-button
       >
     </div>
-    <p v-if="ha && !ha.policy.strategy" role="status" class="notice">
-      서버 업데이트 후 전환 전략을 설정할 수 있습니다.
-    </p>
-    <p v-if="ha && !ha.policy.enabled" class="notice">
-      자동 Failover가 비활성입니다. 장애를 감지해도 전환 작업을 생성하지
-      않습니다.
-    </p>
-    <p v-if="ha?.policy.strategy === 'BEST_EFFORT'" class="notice">
-      가용성 우선: Primary 종료 시 미복제 트랜잭션이 유실될 수 있습니다.
-    </p>
-    <p v-else-if="ha" class="hint">
-      무손실 우선: Primary의 최종 GTID를 확인할 수 없으면 전환을 중단합니다.
-    </p>
+    <div v-if="ha" class="policy-sections">
+      <section>
+        <h3>자동 전환</h3>
+        <dl>
+          <dt>자동 Failover</dt>
+          <dd>{{ ha.policy.enabled ? "활성" : "비활성" }}</dd>
+          <dt>전환 전략</dt>
+          <dd>{{ strategyLabel(ha.policy.strategy) }}</dd>
+          <dt>최종 GTID 확인 불가</dt>
+          <dd>
+            {{
+              ha.policy.strategy === "BEST_EFFORT"
+                ? "데이터 유실 가능성 허용"
+                : "전환 중단"
+            }}
+          </dd>
+        </dl>
+      </section>
+      <section>
+        <h3>헬스 체크</h3>
+        <dl>
+          <dt>주기 / 타임아웃</dt>
+          <dd>
+            {{ ha.policy.intervalMillis / 1000 }}초 /
+            {{ ha.policy.sqlTimeoutMillis / 1000 }}초
+          </dd>
+          <dt>관측 유효시간</dt>
+          <dd>{{ ha.policy.freshnessMillis / 1000 }}초</dd>
+          <dt>장애 판정</dt>
+          <dd>연속 {{ ha.policy.failureThreshold }}회 실패</dd>
+          <dt>정상 판정</dt>
+          <dd>연속 {{ ha.policy.recoveryThreshold }}회 성공</dd>
+        </dl>
+      </section>
+    </div>
     <p v-if="stale" role="status" class="notice">
       최신 상태를 조회한 뒤 설정을 변경하세요.
     </p>
@@ -137,7 +155,7 @@ async function save() {
         />
         <p v-if="validation" role="status" class="notice">{{ validation }}</p>
         <p v-if="error" role="alert" class="notice">
-          {{ error }} 설정이 변경된 경우 닫고 다시 열어 최신 정책을 확인하세요.
+          {{ error }}
         </p>
         <div class="actions">
           <el-button :disabled="saving" @click="editing = false">취소</el-button
@@ -156,7 +174,7 @@ async function save() {
 <style scoped>
 .policy-panel {
   padding: 20px;
-  border: 1px solid #d9e1ea;
+  border: 1px solid #dedede;
   border-radius: 10px;
   background: white;
   margin: 16px 0;
@@ -174,15 +192,46 @@ p {
 }
 .hint,
 .heading p {
-  color: #64748b;
+  color: #737373;
 }
 .notice {
-  color: #92400e;
+  color: #a12622;
 }
 .actions {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 20px;
+}
+.policy-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 30px;
+  margin-top: 16px;
+  border-top: 1px solid #e5e5e5;
+}
+h3 {
+  font-size: 12px;
+  color: #737373;
+  margin: 18px 0 12px;
+}
+dl {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 12px;
+  margin: 0;
+  font-size: 13px;
+}
+dt {
+  color: #737373;
+}
+dd {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .policy-sections {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
 }
 </style>

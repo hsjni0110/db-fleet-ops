@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import type { TopologyNode, TopologyEdge } from "../types";
-defineProps<{ node: TopologyNode | undefined; connections: TopologyEdge[] }>();
+import {
+  metricNumber,
+  metricBytes,
+  type NodeTelemetry,
+} from "../nodeTelemetry";
+defineProps<{
+  node: TopologyNode | undefined;
+  connections: TopologyEdge[];
+  metrics?: NodeTelemetry;
+  telemetryError?: string;
+}>();
 </script>
 <template>
   <aside class="details" aria-label="선택한 노드 상세">
@@ -25,6 +35,30 @@ defineProps<{ node: TopologyNode | undefined; connections: TopologyEdge[] }>();
           }}
         </dd>
       </dl>
+      <template v-if="node.id !== 'proxy'">
+        <h3>부하 관측</h3>
+        <dl>
+          <dt>연결 수</dt>
+          <dd>{{ metricNumber(metrics?.connections, 0) }}</dd>
+          <dt>메모리 제한</dt>
+          <dd>{{ metricBytes(metrics?.memoryLimitBytes) }}</dd>
+          <dt>수집 시각</dt>
+          <dd>
+            {{
+              metrics?.observedAt
+                ? new Date(metrics.observedAt).toLocaleTimeString()
+                : "미수집 / 만료"
+            }}
+          </dd>
+        </dl>
+        <p class="metric-source">
+          CPU: 코어당 100% · Disk: 컨테이너 블록 I/O<br />SELECT/s: 직접
+          접속·모니터링 SQL 포함
+        </p>
+        <pre v-if="metrics?.error || telemetryError" class="metric-error">{{
+          metrics?.error || telemetryError
+        }}</pre>
+      </template>
       <h3>연결</h3>
       <ul>
         <li v-for="edge in connections" :key="edge.id">
@@ -43,7 +77,7 @@ defineProps<{ node: TopologyNode | undefined; connections: TopologyEdge[] }>();
 <style scoped>
 .details {
   padding: 22px;
-  border: 1px solid #d9e1ea;
+  border: 1px solid #dedede;
   border-radius: 12px;
   background: white;
   min-width: 0;
@@ -61,7 +95,7 @@ code {
   font-size: 12px;
   margin-top: 6px;
   overflow-wrap: anywhere;
-  color: #526174;
+  color: #666666;
 }
 dl {
   display: grid;
@@ -71,7 +105,7 @@ dl {
   margin-top: 24px;
 }
 dt {
-  color: #64748b;
+  color: #737373;
 }
 dd {
   margin: 0;
@@ -81,12 +115,23 @@ p {
   font-size: 13px;
   line-height: 1.8;
   margin: 0;
-  color: #334155;
+  color: #404040;
 }
 ul {
   padding-left: 16px;
   font-size: 12px;
   line-height: 1.8;
   overflow-wrap: anywhere;
+}
+.metric-source {
+  font-size: 11px;
+  color: #777;
+  margin-top: 12px;
+}
+.metric-error {
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #b42318;
 }
 </style>

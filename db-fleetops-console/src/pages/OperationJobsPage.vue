@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { Refresh } from "@element-plus/icons-vue";
 import { operationalLabel } from "../labels";
@@ -13,11 +13,9 @@ import {
   getApiErrorMessage,
   getConfigurationProfiles,
   getDatabaseInstances,
-  getOperationJob,
 } from "../api";
 import OperationJobControls from "../components/OperationJobControls.vue";
 import OperationJobPageAlerts from "../components/OperationJobPageAlerts.vue";
-import OperationJobTable from "../components/OperationJobTable.vue";
 
 import type {
   BackupJobRequest,
@@ -30,32 +28,20 @@ import type {
 } from "../types";
 
 const router = useRouter();
-const recoverySelected = ref(false);
+const route = useRoute();
+const verificationOnly = computed(() => route.meta.configurationCheck === true);
 
 const databases = ref<DatabaseInstanceSummary[]>([]);
 const profiles = ref<ConfigurationProfileResponse[]>([]);
-const jobs = ref<OperationJobResponse[]>([]);
 const loadingDatabases = ref(false);
 const loadingProfiles = ref(false);
 const creatingJob = ref(false);
-const lookingUpJob = ref(false);
 const databasesError = ref<string | null>(null);
 const profilesError = ref<string | null>(null);
 
 const activeDatabases = computed(() => {
   return databases.value.filter((database) => database.status === "ACTIVE");
 });
-
-function upsertJob(job: OperationJobResponse) {
-  const existingIndex = jobs.value.findIndex((item) => item.jobId === job.jobId);
-
-  if (existingIndex >= 0) {
-    jobs.value.splice(existingIndex, 1, job);
-    return;
-  }
-
-  jobs.value = [job, ...jobs.value];
-}
 
 function validateBackupRequest(
   databaseId: number | null,
@@ -76,7 +62,11 @@ function validateBackupRequest(
   return null;
 }
 
-function validateConfigurationRequest(databaseId: number | null, profileId: number | null, requestedBy: string) {
+function validateConfigurationRequest(
+  databaseId: number | null,
+  profileId: number | null,
+  requestedBy: string,
+) {
   if (!databaseId) {
     return "작업 대상 DB를 선택하세요.";
   }
@@ -123,7 +113,10 @@ async function loadProfiles() {
 async function submitOperationJob(
   jobType: OperationJobType,
   databaseId: number | null,
-  request: BackupJobRequest | CreateConfigurationCheckJobRequest | CreateConfigurationApplyJobRequest,
+  request:
+    | BackupJobRequest
+    | CreateConfigurationCheckJobRequest
+    | CreateConfigurationApplyJobRequest,
 ) {
   if (jobType === "RESTART") {
     ElMessage.warning("재시작 요청 미지원");
@@ -167,7 +160,8 @@ async function submitOperationJob(
         createIdempotencyKey("backup"),
       );
     } else if (jobType === "CONFIGURATION_CHECK") {
-      const configurationRequest = request as CreateConfigurationCheckJobRequest;
+      const configurationRequest =
+        request as CreateConfigurationCheckJobRequest;
 
       createdJob = await createConfigurationCheckJob(
         Number(databaseId),
@@ -179,7 +173,8 @@ async function submitOperationJob(
         createIdempotencyKey("config-check"),
       );
     } else {
-      const configurationRequest = request as CreateConfigurationApplyJobRequest;
+      const configurationRequest =
+        request as CreateConfigurationApplyJobRequest;
 
       createdJob = await createConfigurationApplyJob(
         Number(databaseId),
@@ -193,50 +188,17 @@ async function submitOperationJob(
       );
     }
 
-    upsertJob(createdJob);
-    ElMessage.success(`${operationalLabel(createdJob.jobType)} 요청 완료 · 작업 #${createdJob.jobId}`);
+    void router.push(`/jobs/${createdJob.jobId}`);
+    ElMessage.success(
+      `${operationalLabel(createdJob.jobType)} 요청 완료 · 작업 #${createdJob.jobId}`,
+    );
   } catch (error) {
-    ElMessage.error(`운영 작업 생성에 실패했습니다. ${getApiErrorMessage(error)}`);
+    ElMessage.error(
+      `운영 작업 생성에 실패했습니다. ${getApiErrorMessage(error)}`,
+    );
   } finally {
     creatingJob.value = false;
   }
-}
-
-async function lookupJob(jobId: string) {
-  const normalizedJobId = jobId.trim();
-
-  if (!normalizedJobId) {
-    ElMessage.warning("조회할 작업 번호를 입력하세요.");
-    return;
-  }
-
-  lookingUpJob.value = true;
-
-  try {
-    const job = await getOperationJob(normalizedJobId);
-
-    upsertJob(job);
-    ElMessage.success(`작업 #${job.jobId} 상태를 조회했습니다.`);
-  } catch (error) {
-    ElMessage.error(`작업 조회에 실패했습니다. ${getApiErrorMessage(error)}`);
-  } finally {
-    lookingUpJob.value = false;
-  }
-}
-
-async function refreshJob(job: OperationJobResponse) {
-  try {
-    const refreshedJob = await getOperationJob(job.jobId);
-
-    upsertJob(refreshedJob);
-    ElMessage.success(`작업 #${job.jobId} 상태를 갱신했습니다.`);
-  } catch (error) {
-    ElMessage.error(`작업 새로고침에 실패했습니다. ${getApiErrorMessage(error)}`);
-  }
-}
-
-function viewJobDetail(job: OperationJobResponse) {
-  router.push(`/jobs/${job.jobId}`);
 }
 
 onMounted(() => {
@@ -251,7 +213,7 @@ onMounted(() => {
       <template #header>
         <div class="card-header">
           <div>
-            <span>작업 요청 및 조회</span>
+            <span>{{ verificationOnly ? "설정 점검 요청" : "작업 요청" }}</span>
           </div>
 
           <div class="card-actions">
@@ -277,20 +239,10 @@ onMounted(() => {
         :loading-databases="loadingDatabases"
         :loading-profiles="loadingProfiles"
         :creating-job="creatingJob"
-        :looking-up-job="lookingUpJob"
+        :verification-only="verificationOnly"
         @create-operation-job="submitOperationJob"
-        @lookup-job="lookupJob"
         @refresh-profiles="loadProfiles"
         @start-recovery="router.push(`/jobs/recovery/${$event}`)"
-        @recovery-selected="recoverySelected = $event"
-      />
-
-      <OperationJobTable
-        v-if="!recoverySelected"
-        :jobs="jobs"
-        :databases="databases"
-        @refresh-job="refreshJob"
-        @view-job-detail="viewJobDetail"
       />
     </el-card>
   </section>

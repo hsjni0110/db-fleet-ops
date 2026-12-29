@@ -4,7 +4,6 @@ import { Plus, Refresh } from "@element-plus/icons-vue";
 
 import { operationalLabel } from "../labels";
 import FieldHelp from "./FieldHelp.vue";
-import OperationJobLookup from "./OperationJobLookup.vue";
 
 import type {
   BackupJobRequest,
@@ -30,7 +29,7 @@ const props = defineProps<{
   loadingDatabases: boolean;
   loadingProfiles: boolean;
   creatingJob: boolean;
-  lookingUpJob: boolean;
+  verificationOnly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -42,15 +41,38 @@ const emit = defineEmits<{
       | CreateConfigurationCheckJobRequest
       | CreateConfigurationApplyJobRequest,
   ];
-  lookupJob: [jobId: string];
   refreshProfiles: [];
   startRecovery: [databaseId: number];
-  recoverySelected: [selected: boolean];
 }>();
 
-const jobTypes = ["BACKUP", "RECOVERY", "CONFIGURATION_CHECK", "CONFIGURATION_APPLY"] as const;
-const jobTypeOptions = jobTypes.map((value) => ({ label: value === "RECOVERY" ? "복구" : operationalLabel(value), value }));
-const selectedJobType = ref<(typeof jobTypes)[number]>("BACKUP");
+const descriptions = {
+  BACKUP:
+    "선택한 DB 접속점에서 논리 백업을 생성하고 임시 DB에 복원해 검사합니다. Replica를 자동 선택하지 않습니다.",
+  RECOVERY:
+    "백업과 Binlog로 별도 복구본을 만듭니다. 복구 계획과 검증을 거치며 서비스 전환은 별도로 요청합니다.",
+  CONFIGURATION_CHECK:
+    "실제 MySQL 설정을 설정 기준과 비교합니다. DB 설정값은 변경하지 않습니다.",
+  CONFIGURATION_APPLY:
+    "설정 기준에서 적용을 허용한 동적 파라미터를 실제 DB에 변경합니다.",
+};
+const jobTypeOptions = computed(() =>
+  (props.verificationOnly
+    ? ["CONFIGURATION_CHECK"]
+    : ["BACKUP", "RECOVERY", "CONFIGURATION_APPLY"]
+  ).map((value) => ({
+    value: value as keyof typeof descriptions,
+    label: value === "RECOVERY" ? "복구" : operationalLabel(value),
+  })),
+);
+const selectedJobType = ref<keyof typeof descriptions>(
+  props.verificationOnly ? "CONFIGURATION_CHECK" : "BACKUP",
+);
+watch(
+  () => props.verificationOnly,
+  (value) => {
+    selectedJobType.value = value ? "CONFIGURATION_CHECK" : "BACKUP";
+  },
+);
 
 const jobForm = reactive<OperationJobFormState>({
   databaseId: null,
@@ -60,24 +82,35 @@ const jobForm = reactive<OperationJobFormState>({
   parametersText: "",
 });
 
-const eligibleDatabases = computed(() => selectedJobType.value === "RECOVERY"
-  ? props.activeDatabases.filter(database => database.engine === "MYSQL") : props.activeDatabases);
-watch(eligibleDatabases, databases => {
-  if (!databases.some(database => database.id === jobForm.databaseId)) jobForm.databaseId = databases[0]?.id ?? null;
-}, { immediate: true });
-watch(selectedJobType, value => emit("recoverySelected", value === "RECOVERY"));
+const eligibleDatabases = computed(() =>
+  selectedJobType.value === "RECOVERY"
+    ? props.activeDatabases.filter((database) => database.engine === "MYSQL")
+    : props.activeDatabases,
+);
+watch(
+  eligibleDatabases,
+  (databases) => {
+    if (!databases.some((database) => database.id === jobForm.databaseId))
+      jobForm.databaseId = databases[0]?.id ?? null;
+  },
+  { immediate: true },
+);
 
 const activeProfiles = computed(() => {
   return props.profiles.filter((profile) => profile.status === "ACTIVE");
 });
 
 const selectedProfile = computed(() => {
-  return activeProfiles.value.find((profile) => profile.profileId === jobForm.profileId);
+  return activeProfiles.value.find(
+    (profile) => profile.profileId === jobForm.profileId,
+  );
 });
 
 const isConfigurationJob = computed(() => {
-  return selectedJobType.value === "CONFIGURATION_CHECK" ||
-    selectedJobType.value === "CONFIGURATION_APPLY";
+  return (
+    selectedJobType.value === "CONFIGURATION_CHECK" ||
+    selectedJobType.value === "CONFIGURATION_APPLY"
+  );
 });
 
 function parseApplyParameters() {
@@ -105,7 +138,9 @@ function parseApplyParameters() {
   return parameters;
 }
 
-function buildApplyParametersText(profile: ConfigurationProfileResponse | undefined) {
+function buildApplyParametersText(
+  profile: ConfigurationProfileResponse | undefined,
+) {
   if (!profile) {
     return "";
   }
@@ -118,7 +153,13 @@ function buildApplyParametersText(profile: ConfigurationProfileResponse | undefi
 
 function submitOperationJob() {
   if (selectedJobType.value === "RECOVERY") {
-    if (jobForm.databaseId && eligibleDatabases.value.some(database => database.id === jobForm.databaseId)) emit("startRecovery", jobForm.databaseId);
+    if (
+      jobForm.databaseId &&
+      eligibleDatabases.value.some(
+        (database) => database.id === jobForm.databaseId,
+      )
+    )
+      emit("startRecovery", jobForm.databaseId);
     return;
   }
   if (selectedJobType.value === "BACKUP") {
@@ -160,14 +201,11 @@ function submitOperationJob() {
   }
 }
 
-watch(
-  activeProfiles,
-  (profiles) => {
-    if (!jobForm.profileId && profiles.length > 0) {
-      jobForm.profileId = profiles[0].profileId;
-    }
-  },
-);
+watch(activeProfiles, (profiles) => {
+  if (!jobForm.profileId && profiles.length > 0) {
+    jobForm.profileId = profiles[0].profileId;
+  }
+});
 
 watch(
   selectedProfile,
@@ -182,10 +220,29 @@ watch(
   <div class="operation-job-controls">
     <el-form label-position="top" class="operation-job-form" @submit.prevent>
       <el-form-item label="작업 유형">
-        <el-segmented
-          v-model="selectedJobType"
-          :options="jobTypeOptions"
-        />
+        <div class="job-type-options" role="radiogroup" aria-label="작업 유형">
+          <div
+            v-for="option in jobTypeOptions"
+            :key="option.value"
+            :class="[
+              'job-type-option',
+              { selected: selectedJobType === option.value },
+            ]"
+          >
+            <label
+              ><input
+                type="radio"
+                v-model="selectedJobType"
+                :value="option.value"
+                name="job-type"
+              />{{ option.label }}</label
+            >
+            <FieldHelp
+              :label="option.label"
+              :text="descriptions[option.value]"
+            />
+          </div>
+        </div>
       </el-form-item>
 
       <div class="operation-job-form-grid">
@@ -193,7 +250,8 @@ watch(
           <el-select
             v-model="jobForm.databaseId"
             class="full-width"
-            placeholder="데이터베이스 선택"
+            placeholder="데이터베이스 검색"
+            filterable
             :loading="loadingDatabases"
             :disabled="eligibleDatabases.length === 0"
           >
@@ -223,22 +281,32 @@ watch(
           </el-select>
         </el-form-item>
 
-        <el-form-item v-if="selectedJobType !== 'RECOVERY'" label="요청자" required>
+        <el-form-item
+          v-if="selectedJobType !== 'RECOVERY'"
+          label="요청자"
+          required
+        >
           <el-input v-model="jobForm.requestedBy" placeholder="local-user" />
         </el-form-item>
 
-        <el-form-item v-if="selectedJobType !== 'RECOVERY'" label="작업 사유" required>
-          <el-input
-            v-model="jobForm.reason"
-            placeholder="예: 정기 백업"
-          />
+        <el-form-item
+          v-if="selectedJobType !== 'RECOVERY'"
+          label="작업 사유"
+          required
+        >
+          <el-input v-model="jobForm.reason" placeholder="예: 정기 백업" />
         </el-form-item>
-
       </div>
 
-      <div v-if="selectedJobType === 'CONFIGURATION_APPLY'" class="setting-values">
+      <div
+        v-if="selectedJobType === 'CONFIGURATION_APPLY'"
+        class="setting-values"
+      >
         <label for="job-setting-values">적용할 설정값</label>
-        <FieldHelp label="적용할 설정값" text="한 줄에 항목=값 한 쌍 입력. 재시작 없이 변경 가능한 허용 항목만 적용." />
+        <FieldHelp
+          label="적용할 설정값"
+          text="한 줄에 항목=값 한 쌍 입력. 재시작 없이 변경 가능한 허용 항목만 적용."
+        />
         <el-input
           id="job-setting-values"
           v-model="jobForm.parametersText"
@@ -264,17 +332,51 @@ watch(
           type="primary"
           :icon="Plus"
           :loading="creatingJob"
-          :disabled="eligibleDatabases.length === 0 || (isConfigurationJob && !activeProfiles.length)"
+          :disabled="
+            eligibleDatabases.length === 0 ||
+            (isConfigurationJob && !activeProfiles.length)
+          "
           @click="submitOperationJob"
         >
-          {{ selectedJobType === "RECOVERY" ? "복구 계획" : `${operationalLabel(selectedJobType)} 요청` }}
+          {{
+            selectedJobType === "RECOVERY"
+              ? "복구 계획"
+              : `${operationalLabel(selectedJobType)} 요청`
+          }}
         </el-button>
       </div>
     </el-form>
-    <OperationJobLookup
-      v-if="selectedJobType !== 'RECOVERY'"
-      :looking-up-job="lookingUpJob"
-      @lookup-job="emit('lookupJob', $event)"
-    />
   </div>
 </template>
+
+<style scoped>
+.job-type-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+}
+.job-type-option {
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+  align-items: center;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 16px;
+  min-width: 160px;
+}
+.job-type-option.selected {
+  border-color: #333;
+  background: #f7f7f7;
+}
+.job-type-option label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+input[type="radio"] {
+  accent-color: #333;
+}
+</style>

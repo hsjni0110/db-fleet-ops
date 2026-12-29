@@ -1,6 +1,7 @@
 package com.dbfleetops.operation.job.domain;
 
 public enum JobType {
+    WORKLOAD,
     TRANSITION,
     REPLICA_CREATE,
     REPLICA_RETIRE,

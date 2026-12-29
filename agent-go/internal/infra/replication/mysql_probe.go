@@ -6,6 +6,7 @@ import (
 	"db-fleetops-agent/internal/port"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -32,18 +33,41 @@ func Probe(ctx context.Context, sourceID, replicaID, username, password string) 
 	if err = probeTarget(ctx, target, &observation); err != nil {
 		observation.Error = "Replica 상태 조회 실패"
 	}
-	// Replica 실행 집합을 먼저 읽어 정상적인 동시 쓰기를 errant GTID로 오판하지 않는다.
-	var actualSource string
-	var readOnly, superReadOnly bool
-	err = source.QueryRowContext(ctx, "SELECT @@server_uuid,@@read_only,@@super_read_only,GTID_SUBTRACT(@@GLOBAL.gtid_executed,?),GTID_SUBTRACT(?,@@GLOBAL.gtid_executed)", observation.ExecutedGTID, observation.ExecutedGTID).Scan(&actualSource, &readOnly, &superReadOnly, &observation.MissingGTID, &observation.ErrantGTID)
 	if err == nil {
-		observation.PrimaryUUID = actualSource
-		observation.PrimaryWritable = !readOnly && !superReadOnly
-	}
-	if err != nil || actualSource != observation.SourceUUID {
-		observation.Error = "Primary 출처 또는 GTID 비교 실패"
+		if err = probeGTIDProgress(ctx, source, &observation); err != nil {
+			observation.Error = "Primary 출처 또는 GTID 비교 실패"
+		}
 	}
 	return observation
+}
+
+// 동일한 Primary 스냅샷을 기준으로 수신·적용 차이를 계산한다. 수신 집합에 없는 seed 이력은 적용 집합으로 보완한다.
+func probeGTIDProgress(ctx context.Context, source *sql.DB, result *Observation) error {
+	var readOnly, superReadOnly bool
+	err := source.QueryRowContext(ctx, "SELECT @@server_uuid,@@read_only,@@super_read_only,@@GLOBAL.gtid_executed").Scan(
+		&result.PrimaryUUID, &readOnly, &superReadOnly, &result.PrimaryExecutedGTID)
+	if err != nil {
+		return err
+	}
+	result.PrimaryWritable = !readOnly && !superReadOnly
+	if result.PrimaryUUID != result.SourceUUID {
+		return fmt.Errorf("복제 Source UUID 불일치")
+	}
+	known := []string{}
+	for _, set := range []string{result.ExecutedGTID, result.ReceivedGTID} {
+		if set != "" {
+			known = append(known, set)
+		}
+	}
+	err = source.QueryRowContext(ctx,
+		"SELECT GTID_SUBTRACT(?,?),GTID_SUBTRACT(?,?),GTID_SUBTRACT(?,?),GTID_SUBTRACT(?,?)",
+		result.PrimaryExecutedGTID, result.ExecutedGTID,
+		result.ExecutedGTID, result.PrimaryExecutedGTID,
+		result.PrimaryExecutedGTID, strings.Join(known, ","),
+		result.ReceivedGTID, result.ExecutedGTID,
+	).Scan(&result.MissingGTID, &result.ErrantGTID, &result.UnreceivedGTID, &result.PendingGTID)
+	result.GTIDComparisonValid = err == nil
+	return err
 }
 
 func probeTarget(ctx context.Context, db *sql.DB, result *Observation) error {

@@ -4,6 +4,7 @@ import AppLayout from "../layouts/AppLayout.vue";
 import DashboardPage from "../pages/DashboardPage.vue";
 import DatabaseListPage from "../pages/DatabaseListPage.vue";
 import DatabaseDetailPage from "../pages/DatabaseDetailPage.vue";
+import OperationJobHistoryPage from "../pages/OperationJobHistoryPage.vue";
 import OperationJobsPage from "../pages/OperationJobsPage.vue";
 import OperationJobDetailPage from "../pages/OperationJobDetailPage.vue";
 import AgentsPage from "../pages/AgentsPage.vue";
@@ -18,6 +19,8 @@ import RecoveryVerificationDetailPage from "../pages/RecoveryVerificationDetailP
 import RecoveryPage from "../pages/RecoveryPage.vue";
 import InvestigationPage from "../pages/InvestigationPage.vue";
 import ClusterDetailPage from "../pages/ClusterDetailPage.vue";
+import SqlEditorPage from "../features/sql-editor/SqlEditorPage.vue";
+import WorkloadPage from "../features/workload/WorkloadPage.vue";
 import NotFoundPage from "../pages/NotFoundPage.vue";
 
 export const router = createRouter({
@@ -28,7 +31,30 @@ export const router = createRouter({
       component: AppLayout,
       redirect: "/dashboard",
       children: [
-        { path: "clusters", component: ClusterDetailPage, meta: { title: "클러스터" } },
+        {
+          path: "sql-editor",
+          component: SqlEditorPage,
+          meta: { title: "SQL Editor" },
+        },
+        {
+          path: "workloads",
+          component: WorkloadPage,
+          meta: { title: "모의 테스트" },
+        },
+        {
+          path: "clusters",
+          redirect: (to) => ({ path: "/clusters/topology", query: to.query }),
+        },
+        ...[
+          { section: "ha", title: "HA 정책" },
+          { section: "scaling", title: "Auto Scaling" },
+          { section: "topology", title: "토폴로지" },
+          { section: "transitions", title: "전환 로그" },
+        ].map(({ section, title }) => ({
+          path: `clusters/${section}`,
+          component: ClusterDetailPage,
+          meta: { title, clusterSection: section },
+        })),
         {
           path: "dashboard",
           name: "Dashboard",
@@ -49,13 +75,16 @@ export const router = createRouter({
         },
         {
           path: "databases/:databaseId/recovery",
-          redirect: to => ({ path: `/jobs/recovery/${to.params.databaseId}`, query: to.query }),
+          redirect: (to) => ({
+            path: `/jobs/recovery/${to.params.databaseId}`,
+            query: to.query,
+          }),
         },
         {
           path: "jobs/recovery/:databaseId",
           name: "Recovery",
           component: RecoveryPage,
-          meta: { title: "복구 작업", navigation: "/jobs" },
+          meta: { title: "복구 작업", navigation: "/jobs/request" },
         },
         {
           path: "databases/:databaseId/investigate",
@@ -66,14 +95,32 @@ export const router = createRouter({
         {
           path: "jobs",
           name: "OperationJobs",
+          redirect: "/jobs/history",
+        },
+        {
+          path: "jobs/request",
           component: OperationJobsPage,
-          meta: { title: "운영 작업" },
+          meta: { title: "작업 요청", navigation: "/jobs/request" },
+        },
+        {
+          path: "jobs/history",
+          component: OperationJobHistoryPage,
+          meta: { title: "작업 이력", navigation: "/jobs/history" },
+        },
+        {
+          path: "verifications/configuration/request",
+          component: OperationJobsPage,
+          meta: {
+            title: "설정 점검 요청",
+            configurationCheck: true,
+            navigation: "/verifications/configuration",
+          },
         },
         {
           path: "jobs/:jobId",
           name: "OperationJobDetail",
           component: OperationJobDetailPage,
-          meta: { title: "운영 작업 상세" },
+          meta: { title: "운영 작업 상세", navigation: "/jobs/history" },
         },
         {
           path: "agents",
@@ -100,16 +147,24 @@ export const router = createRouter({
           meta: { title: "알림 상세" },
         },
         {
-          path: "configuration-profiles",
+          path: "verifications/configuration-profiles",
+          alias: "/configuration-profiles",
           name: "ConfigurationProfiles",
           component: ConfigurationProfilesPage,
-          meta: { title: "설정 기준" },
+          meta: {
+            title: "설정 기준",
+            navigation: "/verifications/configuration-profiles",
+          },
         },
         {
-          path: "configuration-drifts",
+          path: "verifications/configuration",
+          alias: "/configuration-drifts",
           name: "ConfigurationDrifts",
           component: ConfigurationDriftsPage,
-          meta: { title: "설정 차이" },
+          meta: {
+            title: "설정 점검",
+            navigation: "/verifications/configuration",
+          },
         },
         {
           path: "verifications",

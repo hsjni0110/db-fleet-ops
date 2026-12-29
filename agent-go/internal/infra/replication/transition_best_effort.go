@@ -150,7 +150,7 @@ func (h *TransitionHandler) stoppedSourceFailover(ctx context.Context, task port
 			return err
 		}
 		result.Fenced = true
-		if err := h.record(result, "SOURCE_FENCED"); err != nil {
+		if err := h.record(result, "SOURCE_FENCED", fmt.Sprintf("sourceUuid=%s runtimeId=%s fenced=%t", r.SourceUUID, r.Source.RuntimeID, result.Fenced)); err != nil {
 			return err
 		}
 		// 수신 스레드를 고정하고 이미 받은 relay log만 SQL 스레드로 적용한다.
@@ -160,6 +160,9 @@ func (h *TransitionHandler) stoppedSourceFailover(ctx context.Context, task port
 		var before Observation
 		if err := probeTarget(ctx, target, &before); err != nil || !eligibleStoppedCandidate(before, r.TargetUUID, r.SourceUUID) || before.ReceiverRunning {
 			return fmt.Errorf("후보 relay log 적용 준비 미확인")
+		}
+		if err := h.record(result, "CATCHUP_STARTED", fmt.Sprintf("receivedGtid=%s\nexecutedGtid=%s", before.ReceivedGTID, before.ExecutedGTID)); err != nil {
+			return err
 		}
 		if err := waitForReceivedGTIDs(ctx, target, before.ReceivedGTID); err != nil {
 			return err
@@ -192,7 +195,7 @@ func (h *TransitionHandler) stoppedSourceFailover(ctx context.Context, task port
 		}
 		result.WholeSeedVerified, result.CandidateSetVerified, result.RelayLogApplied = true, true, true
 		result.FinalGTID, result.FinalGTIDIncluded, result.ErrantFree = "", false, false
-		if err = h.record(result, "BEST_EFFORT_DATA_VERIFIED"); err != nil {
+		if err = h.record(result, "BEST_EFFORT_DATA_VERIFIED", fmt.Sprintf("executedGtid=%s\nreceivedGtid=%s\nreceivedMissing=%s candidateSetVerified=%t wholeSeedVerified=%t", frozen.ExecutedGTID, frozen.ReceivedGTID, receivedMissing, result.CandidateSetVerified, result.WholeSeedVerified)); err != nil {
 			return err
 		}
 		if err = detachReplication(ctx, r.Target.RuntimeID); err != nil {

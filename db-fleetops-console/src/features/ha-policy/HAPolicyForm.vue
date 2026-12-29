@@ -80,12 +80,23 @@ const timings = [
         {{ option.label }}
       </option>
     </select>
-    <p class="hint">
+    <p v-if="modelValue.strategy === 'LOSSLESS'" class="hint">
       {{
         strategyOptions.find((option) => option.value === modelValue.strategy)
           ?.description
       }}
     </p>
+    <ol class="policy-flow" aria-label="Failover 실행 순서">
+      <li>장애 확인 → 후보 선출</li>
+      <li>
+        {{
+          modelValue.strategy === "BEST_EFFORT"
+            ? "기존 Primary Fencing → 수신 GTID 적용·후보 재검증"
+            : "쓰기 중지 → 최종 GTID·데이터 검증 → 기존 Primary Fencing"
+        }}
+      </li>
+      <li>Replica 승격 → Proxy 전환 → 서비스 COMMIT 검증</li>
+    </ol>
     <div v-if="modelValue.strategy === 'BEST_EFFORT'" class="risk">
       <p>
         성공 응답을 받은 트랜잭션도 유실될 수 있습니다. 원본의 최종 GTID와
@@ -134,12 +145,25 @@ const timings = [
         </label>
       </div>
     </details>
-    <p class="hint">
-      Switchover·PITR 검증 조건과 최대 30초 전환 실행 제한은 유지됩니다.
-    </p>
   </fieldset>
 </template>
 <style scoped>
+.policy-flow {
+  margin: 4px 0;
+  padding: 14px 14px 14px 32px;
+  border-block: 1px solid #e5e5e5;
+  font-size: 12px;
+  line-height: 2;
+  color: #525252;
+}
+input[type="checkbox"] {
+  accent-color: #333;
+}
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid #555;
+  outline-offset: 2px;
+}
 .policy-form {
   display: grid;
   gap: 12px;
@@ -167,21 +191,21 @@ summary {
 select,
 input[type="number"] {
   padding: 9px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #d4d4d4;
   border-radius: 6px;
   font: inherit;
   background: white;
 }
 .hint {
   font-size: 13px;
-  color: #64748b;
+  color: #737373;
   line-height: 1.6;
   margin: 0;
 }
 .risk {
   padding: 12px;
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
+  background: #fafafa;
+  border: 1px solid #dedede;
   border-radius: 6px;
   font-size: 13px;
   line-height: 1.7;

@@ -56,6 +56,8 @@ public class OperationGuard {
             return blocked("외부 등록 자원의 파괴·전환은 허용하지 않습니다.");
         for (OperationKind active : state.activeOperations()) {
             if (active == OperationKind.OBSERVE || active == OperationKind.DIAGNOSE) continue;
+            // 부하 생성은 서비스 트래픽이므로 HA 전환을 막지 않습니다. 자원 회수 작업과는 충돌합니다.
+            if (active == OperationKind.WORKLOAD && intent.kind() != OperationKind.RETIRE) continue;
             if (active == OperationKind.UNKNOWN
                     || active == OperationKind.RETIRE
                     || intent.kind() == OperationKind.RETIRE

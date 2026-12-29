@@ -28,6 +28,7 @@ public class TransitionTimelineService {
                     "WRITE_PAUSE_BUDGET_EXCEEDED",
                     "FINAL_GTID_VERIFIED",
                     "BEST_EFFORT_DATA_VERIFIED",
+                    "CATCHUP_STARTED",
                     "SOURCE_FENCED",
                     "PITR_APPROVAL_VERIFIED",
                     "TARGET_PROMOTED",
@@ -191,7 +192,9 @@ public class TransitionTimelineService {
                                     stageTarget(run, phase),
                                     at,
                                     recordedAt,
-                                    null,
+                                    root.path("stageDetails").path(phase).isTextual()
+                                            ? root.path("stageDetails").path(phase).textValue()
+                                            : null,
                                     "AGENT"));
                 } catch (java.time.format.DateTimeParseException ignored) {
                     // 잘못된 단계 하나가 다른 저장 근거의 조회를 막지 않도록 제외합니다.

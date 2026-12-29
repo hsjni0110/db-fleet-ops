@@ -131,6 +131,12 @@ public class TransitionRun {
                         "FAILOVER_DECISION", "CONFIRMED", sourceInstanceId, decidedAt, reason));
     }
 
+    /** 후보 판단을 실행 시점 그대로 보존합니다. 선택은 승격 완료를 의미하지 않습니다. */
+    public void recordCandidateDecision(
+            String phase, String status, String instanceId, String reason, Instant at) {
+        timelineEvents.add(new TransitionTimelineEvent(phase, status, instanceId, at, reason));
+    }
+
     public void recordDataLossPossible(boolean possible) {
         dataLossPossible = possible;
     }

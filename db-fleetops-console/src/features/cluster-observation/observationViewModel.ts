@@ -43,12 +43,6 @@ export const stateLabels: Record<string, string> = {
   EXCEEDED: "제한 초과",
   COMPLETED: "완료",
 };
-export const pathLabels: Record<string, string> = {
-  SERVICE: "서비스 엔드포인트",
-  DIRECT: "Primary 직접 접속",
-  MANAGEMENT: "Agent 내부 접속",
-};
-
 /** 저장된 코드의 한국어 표시명을 반환합니다. 알려지지 않은 코드는 원문을 유지합니다. */
 export function stateLabel(state: string): string {
   return stateLabels[state] ?? state;
@@ -78,10 +72,8 @@ function pathObservation(
     !isObservationCurrent(sampledAt, path.validUntil, elapsedMillis)
   )
     return { tone: "unknown", status: "상태 확인 불가" };
-  if (path.failures > 0)
-    return { tone: "failed", status: `접속 실패 ${path.failures}회` };
-  if (path.successes > 0)
-    return { tone: "healthy", status: `접속 성공 ${path.successes}회` };
+  if (path.failures > 0) return { tone: "failed", status: "접속 실패" };
+  if (path.successes > 0) return { tone: "healthy", status: "접속 정상" };
   return { tone: "unknown", status: "상태 확인 불가" };
 }
 

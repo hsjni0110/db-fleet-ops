@@ -1,4 +1,6 @@
 export type OperationJobType =
+  | "TRANSITION"
+  | "WORKLOAD"
   | "REPLICA_CREATE"
   | "REPLICA_RETIRE"
   | "INSTANCE_PROVISION"
@@ -11,12 +13,7 @@ export type OperationJobType =
   | "RESTART";
 
 export type OperationJobStatus =
-  | "QUEUED"
-  | "RUNNING"
-  | "SUCCEEDED"
-  | "FAILED"
-  | "CANCELLED"
-  | "TIMED_OUT";
+  "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "TIMED_OUT";
 
 export type OperationTaskType =
   | "MYSQL_REPLICA_CREATE"
@@ -35,11 +32,7 @@ export type OperationTaskType =
   | "CONFIGURATION_CHECK";
 
 export type OperationTaskStatus =
-  | "QUEUED"
-  | "RUNNING"
-  | "SUCCEEDED"
-  | "FAILED"
-  | "CANCELLED";
+  "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
 
 export interface OperationJobResponse {
   jobId: number;

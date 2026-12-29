@@ -1,0 +1,73 @@
+{
+  "id": "a74fe2f4-0563-43a5-9346-3ea4c4ddc76b",
+  "clusterId": "76e0e7a1-1157-48bf-92c0-bb0dee7da15d",
+  "jobId": 102,
+  "kind": "INSPECT",
+  "state": "SUCCEEDED",
+  "createdAt": "2026-12-26T06:12:45.680259Z",
+  "updatedAt": "2026-12-26T06:12:48.207432Z",
+  "deadline": "2026-12-26T06:13:30.680259Z",
+  "stopRequested": false,
+  "runtimeStopped": true,
+  "reason": "",
+  "spec": { "databaseName": "fleetops_learning", "tableName": "lesson_orders" },
+  "result": {
+    "databases": [
+      "fleetops_learning",
+      "information_schema",
+      "performance_schema"
+    ],
+    "schema": {
+      "blockedReasons": [
+        "\uae30\uc874 \uc11c\ube44\uc2a4 \uacc4\uc815\uc5d0 TRIGGER \uba54\ud0c0\ub370\uc774\ud130 \uc870\ud68c \uad8c\ud55c\uc774 \uc5c6\uc5b4 \uc6d0\uc790\uc131\uc744 \ud655\uc778\ud560 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4. \uad8c\ud55c\uc740 \uc790\ub3d9\uc73c\ub85c \ucd94\uac00\ud558\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4."
+      ],
+      "checks": [],
+      "columns": [
+        {
+          "columnType": "int",
+          "dataType": "int",
+          "defaultValue": null,
+          "extra": "",
+          "maxLength": null,
+          "name": "id",
+          "nullable": false,
+          "precision": 10,
+          "scale": 0
+        },
+        {
+          "columnType": "varchar(50)",
+          "dataType": "varchar",
+          "defaultValue": null,
+          "extra": "",
+          "maxLength": 50,
+          "name": "item",
+          "nullable": false,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "columnType": "int",
+          "dataType": "int",
+          "defaultValue": null,
+          "extra": "",
+          "maxLength": null,
+          "name": "amount",
+          "nullable": false,
+          "precision": 10,
+          "scale": 0
+        }
+      ],
+      "databaseName": "fleetops_learning",
+      "engine": "InnoDB",
+      "fingerprint": "819b5c38d3ac189687627ded925bcc75316a94e2fc0112555165aa336c7ed204",
+      "foreignKeys": [],
+      "indexes": [{ "columns": ["id"], "name": "PRIMARY", "unique": true }],
+      "tableName": "lesson_orders",
+      "triggers": []
+    },
+    "tables": [
+      { "engine": "InnoDB", "name": "fleetops_ha_probe" },
+      { "engine": "InnoDB", "name": "lesson_orders" }
+    ]
+  }
+}

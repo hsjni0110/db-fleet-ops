@@ -2,15 +2,12 @@
 import { computed, ref, watch } from "vue";
 import type { Cluster, Replica, HAStatus } from "../../api/clusterApi";
 import type { TransitionTimeline } from "./types";
-import {
-  buildTopology,
-  pathLabels,
-  isObservationCurrent,
-} from "./observationViewModel";
+import { buildTopology } from "./observationViewModel";
+import { useNodeTelemetry } from "./nodeTelemetry";
 import ClusterSummary from "./components/ClusterSummary.vue";
 import TopologyGraph from "./components/TopologyGraph.vue";
 import NodeDetails from "./components/NodeDetails.vue";
-import TransitionEvents from "./components/TransitionEvents.vue";
+import ReplicationProgress from "./components/ReplicationProgress.vue";
 const props = defineProps<{
   cluster: Cluster;
   replicas: Replica[];
@@ -20,11 +17,11 @@ const props = defineProps<{
   elapsedMillis: number;
   selectedTransitionId: string;
   timeline: TransitionTimeline | null;
-  timelineLoading: boolean;
-  timelineError: string;
 }>();
-const emit = defineEmits<{ selectTransition: [id: string] }>();
 const selectedNodeId = ref("");
+const { nodes: telemetry, error: telemetryError } = useNodeTelemetry(
+  computed(() => props.cluster.clusterId),
+);
 const topology = computed(() =>
   buildTopology(
     props.cluster,
@@ -32,6 +29,13 @@ const topology = computed(() =>
     props.ha,
     props.stale,
     props.elapsedMillis,
+  ),
+);
+const selectedReplica = computed(() =>
+  props.replicas.find(
+    (replica) =>
+      replica.instanceId === selectedNodeId.value &&
+      replica.instanceId !== props.cluster.primaryInstanceId,
   ),
 );
 const selectedNode = computed(() =>
@@ -55,13 +59,16 @@ watch(
     />
     <div class="workspace">
       <TopologyGraph
-        :host-id="cluster.hostId"
+        :cluster-id="cluster.clusterId"
         :nodes="topology.nodes"
         :edges="topology.edges"
         :selected-id="selectedNodeId"
+        :telemetry="telemetry"
         @select="selectedNodeId = $event"
       /><NodeDetails
         :node="selectedNode"
+        :metrics="telemetry[selectedNodeId]"
+        :telemetry-error="telemetryError"
         :connections="
           topology.edges.filter(
             (edge) =>
@@ -70,30 +77,18 @@ watch(
         "
       />
     </div>
-    <div class="paths" aria-label="헬스 체크">
-      <div v-for="(label, key) in pathLabels" :key="key">
-        <strong>{{ label }}</strong
-        ><span>{{
-          !stale &&
-          ha?.paths[key]?.known &&
-          isObservationCurrent(
-            ha.sampledAt,
-            ha.paths[key]?.validUntil,
-            elapsedMillis,
-          )
-            ? `성공 ${ha.paths[key]!.successes}회 · 실패 ${ha.paths[key]!.failures}회`
-            : "신선한 상태 확인 불가"
-        }}</span>
-      </div>
-    </div>
-    <TransitionEvents
-      :available="ha !== null"
-      :transitions="ha?.transitions ?? []"
-      :selected-id="selectedTransitionId"
-      :timeline="timeline"
-      :loading="timelineLoading"
-      :error="timelineError"
-      @select="emit('selectTransition', $event)"
+    <ReplicationProgress
+      v-if="selectedReplica"
+      :replicas="[selectedReplica]"
+      :primary-id="cluster.primaryInstanceId"
+      :stale="stale"
+      :elapsed-millis="elapsedMillis"
+      :timeline="
+        timeline?.transitionId === selectedTransitionId &&
+        timeline.targetInstanceId === selectedReplica.instanceId
+          ? timeline
+          : null
+      "
     />
   </div>
 </template>
@@ -107,32 +102,8 @@ watch(
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 16px;
 }
-.paths {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-.paths div {
-  border-left: 3px solid #cbd5e1;
-  padding: 4px 14px;
-  display: grid;
-  gap: 8px;
-}
-.paths strong {
-  font-size: 13px;
-  color: #334155;
-}
-.paths span {
-  font-size: 12px;
-  color: #64748b;
-}
 @media (max-width: 1250px) {
   .workspace {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 650px) {
-  .paths {
     grid-template-columns: 1fr;
   }
 }

@@ -52,12 +52,14 @@ type transitionRequest struct {
 	DatabaseName     string                `json:"databaseName"`
 	Username         string                `json:"username"`
 	Password         string                `json:"password"`
+	ServiceGrants    []string              `json:"serviceGrants"`
 	ServiceUsername  string                `json:"serviceUsername"`
 	ReadUsername     string                `json:"readUsername"`
 	ServicePassword  string                `json:"servicePassword"`
 }
 
 type TransitionResult struct {
+	StageDetails         map[string]string    `json:"stageDetails,omitempty"`
 	Strategy             string               `json:"strategy"`
 	DataLossPossible     bool                 `json:"dataLossPossible"`
 	CandidateSetVerified bool                 `json:"candidateSetVerified"`
@@ -211,14 +213,14 @@ func (h *TransitionHandler) transition(ctx context.Context, task port.Task, r tr
 			return fmt.Errorf("최종 기준점 업무 데이터 불일치")
 		}
 		result.WholeSeedVerified, result.FinalGTIDIncluded, result.ErrantFree = true, true, true
-		if err = h.record(result, "FINAL_GTID_VERIFIED"); err != nil {
+		if err = h.record(result, "FINAL_GTID_VERIFIED", fmt.Sprintf("finalGtid=%s\nmissing=%s errant=%s", result.FinalGTID, missing, errant)); err != nil {
 			return err
 		}
 		if err = h.fence(ctx, r.Source); err != nil {
 			return err
 		}
 		result.Fenced = true
-		if err = h.record(result, "SOURCE_FENCED"); err != nil {
+		if err = h.record(result, "SOURCE_FENCED", fmt.Sprintf("sourceUuid=%s fenced=%t", r.SourceUUID, result.Fenced)); err != nil {
 			return err
 		}
 		if err = detachReplication(ctx, r.Target.RuntimeID); err != nil {
@@ -228,7 +230,13 @@ func (h *TransitionHandler) transition(ctx context.Context, task port.Task, r tr
 	})
 }
 
-func (h *TransitionHandler) record(result *TransitionResult, stage string) error {
+func (h *TransitionHandler) record(result *TransitionResult, stage string, details ...string) error {
+	if len(details) > 0 {
+		if result.StageDetails == nil {
+			result.StageDetails = make(map[string]string)
+		}
+		result.StageDetails[stage] = strings.Join(details, "\n")
+	}
 	result.Stages[stage] = time.Now().UTC()
 	directory := filepath.Join(h.Directory, "transitions")
 	if err := os.MkdirAll(directory, 0700); err != nil {
@@ -337,6 +345,10 @@ func dataFingerprint(ctx context.Context, container string, schemas []string) (s
 }
 
 func prepareServiceAccount(ctx context.Context, r transitionRequest) error {
+	restored, err := serviceGrantSQL(r)
+	if err != nil {
+		return err
+	}
 	grants, err := agentmysql.ManagedAdminGrants(r.DatabaseName)
 	if err != nil {
 		return err
@@ -346,7 +358,7 @@ func prepareServiceAccount(ctx context.Context, r transitionRequest) error {
 	if r.Intent == "PITR_CUTOVER" {
 		cleanup = "DROP USER IF EXISTS 'fleetops_recovery_check'@'localhost'; "
 	}
-	sql := "SET SESSION sql_mode='NO_BACKSLASH_ESCAPES'; SET SESSION sql_log_bin=0; " + cleanup + grants + "CREATE USER IF NOT EXISTS " + account + " IDENTIFIED BY " + sqlLiteral(r.ServicePassword) + "; ALTER USER " + account + " IDENTIFIED BY " + sqlLiteral(r.ServicePassword) + "; GRANT SELECT,INSERT,UPDATE,DELETE ON " + grantSchema(r.DatabaseName) + ".* TO " + account + "; SET SESSION sql_log_bin=1; CREATE TABLE IF NOT EXISTS " + identifier(r.DatabaseName) + ".fleetops_ha_probe(request_id VARCHAR(36) PRIMARY KEY, completed_at TIMESTAMP(6) NOT NULL);"
+	sql := "SET SESSION sql_mode='NO_BACKSLASH_ESCAPES'; SET SESSION sql_log_bin=0; " + cleanup + grants + "CREATE USER IF NOT EXISTS " + account + " IDENTIFIED BY " + sqlLiteral(r.ServicePassword) + "; ALTER USER " + account + " IDENTIFIED BY " + sqlLiteral(r.ServicePassword) + "; GRANT SELECT,INSERT,UPDATE,DELETE ON " + grantSchema(r.DatabaseName) + ".* TO " + account + "; " + restored + " SET SESSION sql_log_bin=1; CREATE TABLE IF NOT EXISTS " + identifier(r.DatabaseName) + ".fleetops_ha_probe(request_id VARCHAR(36) PRIMARY KEY, completed_at TIMESTAMP(6) NOT NULL);"
 	return rootSQL(ctx, r.Target.RuntimeID, strings.NewReader(sql))
 }
 
@@ -383,7 +395,7 @@ func (h *TransitionHandler) activate(ctx context.Context, r transitionRequest, r
 	if readErr != nil || state.UUID != r.TargetUUID || state.ReadOnly || state.SuperReadOnly {
 		return fmt.Errorf("승격 완료 상태 미확인")
 	}
-	if err = h.record(result, "TARGET_PROMOTED"); err != nil {
+	if err = h.record(result, "TARGET_PROMOTED", fmt.Sprintf("serverUuid=%s read_only=%t super_read_only=%t", state.UUID, state.ReadOnly, state.SuperReadOnly)); err != nil {
 		return err
 	}
 	if err = prepareServiceAccount(ctx, r); err != nil {
@@ -399,7 +411,7 @@ func (h *TransitionHandler) activate(ctx context.Context, r transitionRequest, r
 	if routingErr != nil {
 		stage = "ROUTING_CONFIRMED_AFTER_RESPONSE_LOSS"
 	}
-	if err = h.record(result, stage); err != nil {
+	if err = h.record(result, stage, fmt.Sprintf("proxyRuntimeId=%s targetInstanceId=%s topologyVersion=%d primaryReady=%t", r.ProxyRuntimeID, r.Target.InstanceID, decision.TopologyVersion, *decision.PrimaryReady)); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
@@ -407,5 +419,5 @@ func (h *TransitionHandler) activate(ctx context.Context, r transitionRequest, r
 	}
 	result.ServiceRestored, result.Verified = true, true
 	result.Reason = "전환 의도별 데이터·차단·서비스 commit 검증 완료"
-	return h.record(result, "SERVICE_COMMITTED")
+	return h.record(result, "SERVICE_COMMITTED", fmt.Sprintf("serverUuid=%s requestId=%s probeRowCount=1 commit=verified", r.TargetUUID, r.TransitionID))
 }

@@ -1,5 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import HelpLabel from "../../../components/HelpLabel.vue";
+import {
+  eventTitle,
+  eventDescription,
+  statusLabel,
+  sourceLabel,
+  logRoles,
+  evidenceLabels,
+} from "../transitionDescriptions";
+import { observedStages, transitionStage } from "../transitionFlow";
 import type { TransitionRun } from "../../../api/clusterApi";
 import type { TransitionTimeline } from "../types";
 import {
@@ -19,8 +29,11 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ select: [id: string] }>();
 const query = ref("");
+const stage = ref("");
+const stages = computed(() => observedStages(logs.value));
 const source = ref("");
 const problemsOnly = ref(false);
+const electionOnly = ref(false);
 const selectedEventId = ref("");
 const contextId = ref("");
 const selectedRun = computed(() =>
@@ -39,7 +52,10 @@ const visibleLogs = computed(() =>
         query: query.value,
         source: source.value,
         problemsOnly: problemsOnly.value,
-      }),
+        electionOnly: electionOnly.value,
+      }).filter(
+        (event) => !stage.value || transitionStage(event.phase) === stage.value,
+      ),
 );
 const active = computed(() =>
   selectedLog(visibleLogs.value, selectedEventId.value),
@@ -61,6 +77,8 @@ const runFields = computed(() =>
   selectedRun.value
     ? {
         transitionId: selectedRun.value.id,
+        jobId: selectedRun.value.jobId,
+        reason: selectedRun.value.reason,
         sourceInstanceId: selectedRun.value.sourceInstanceId,
         targetInstanceId: selectedRun.value.targetInstanceId,
         strategy: selectedRun.value.strategy,
@@ -75,11 +93,13 @@ const runFields = computed(() =>
 watch(
   () => props.selectedId,
   () => {
+    stage.value = "";
     selectedEventId.value = "";
     contextId.value = "";
     query.value = "";
     source.value = "";
     problemsOnly.value = false;
+    electionOnly.value = false;
   },
 );
 function time(value: string | null, date = false) {
@@ -98,8 +118,11 @@ function time(value: string | null, date = false) {
   );
 }
 function fieldValue(value: unknown) {
+  if (typeof value === "boolean") return value ? "예" : "아니요";
+  if (value === "LOSSLESS") return "무손실 우선";
+  if (value === "BEST_EFFORT") return "가용성 우선";
   return value === null || value === undefined
-    ? "—"
+    ? "미기록"
     : value === ""
       ? '""'
       : String(value);
@@ -123,30 +146,60 @@ function filterPhase() {
       >
         <option value="">전환 선택</option>
         <option v-for="run in transitions" :key="run.id" :value="run.id">
-          {{ time(run.createdAt, true) }} · {{ run.state }}
+          {{ time(run.createdAt, true) }}
         </option>
       </select>
     </header>
     <p v-if="!available" role="status">전환 이력을 조회할 수 없습니다.</p>
     <p v-else-if="!transitions.length">전환 이력이 없습니다.</p>
     <template v-else-if="selectedRun">
-      <div class="run-summary">
-        <span
-          :class="{
-            problem: ['BLOCKED', 'REQUIRES_INSPECTION'].includes(
-              selectedRun.state,
-            ),
-          }"
-          >{{ selectedRun.state }}</span
-        ><code>{{ selectedRun.strategy ?? "—" }}</code
-        ><span>정책 v{{ selectedRun.policyVersion }}</span
-        ><a v-if="selectedRun.jobId" :href="`/jobs/${selectedRun.jobId}`"
-          >작업 #{{ selectedRun.jobId }}</a
+      <div class="transition-route" aria-label="전환 대상">
+        <span>기존 Primary </span><b aria-hidden="true">→</b
+        ><span
+          >승격 대상
+          <span>{{
+            selectedRun.targetInstanceId ? "Replica" : "미선정"
+          }}</span></span
         >
       </div>
-      <p v-if="selectedRun.reason" class="run-message">
-        {{ selectedRun.reason }}
-      </p>
+      <nav class="stage-navigation" aria-label="전환 단계">
+        <button
+          :aria-pressed="!stage"
+          @click="
+            stage = '';
+            contextId = '';
+          "
+        >
+          전체 로그
+        </button>
+        <button
+          v-for="item in stages"
+          :key="item.id"
+          :aria-pressed="stage === item.id"
+          :disabled="!item.events.length"
+          @click="
+            stage = item.id;
+            contextId = '';
+            electionOnly = false;
+            query = '';
+            source = '';
+            problemsOnly = false;
+          "
+        >
+          <strong>{{ item.label }}</strong
+          ><small>{{
+            item.events.length ? `${item.events.length} events` : "기록 없음"
+          }}</small>
+        </button>
+      </nav>
+      <div class="role-help">
+        <HelpLabel v-bind="logRoles.controller" />
+        <HelpLabel v-bind="logRoles.agent" />
+        <HelpLabel
+          label="단계 결과"
+          help="각 행의 결과는 해당 단계에만 적용됩니다. 후보 선정이나 승격 완료만으로 서비스가 재개되었다고 판단하지 않습니다. 원본 코드와 오류 메시지는 로그 상세에 보존합니다."
+        />
+      </div>
       <div class="toolbar">
         <input
           v-model="query"
@@ -168,6 +221,14 @@ function filterPhase() {
           />
           중단·점검</label
         >
+        <label
+          ><input
+            v-model="electionOnly"
+            type="checkbox"
+            :disabled="!!contextId"
+          />
+          후보 선정</label
+        >
         <span class="count"
           >{{ visibleLogs.length }} / {{ logs.length }}건</span
         >
@@ -185,7 +246,8 @@ function filterPhase() {
             <span
               title="출처별 시각 · 서로 다른 시계 간 소요 시간은 계산하지 않습니다"
               >시각</span
-            ><span>출처</span><span>상태 / 이벤트 / 메시지</span>
+            ><span>실행 주체</span
+            ><span>단계 결과 / 수행 내용 / 원본 메시지</span>
           </div>
           <button
             v-for="event in visibleLogs"
@@ -201,12 +263,13 @@ function filterPhase() {
             <time :datetime="event.occurredAt ?? undefined">{{
               time(event.occurredAt)
             }}</time>
-            <span class="source">{{
-              event.evidenceSource === "AGENT" ? "Agent" : "Controller"
-            }}</span>
+            <span class="source">{{ sourceLabel(event.evidenceSource) }}</span>
             <span class="message"
-              ><span class="status">{{ event.status }}</span>
-              <strong>{{ event.phase }}</strong
+              ><span class="status">{{ statusLabel(event.status) }}</span>
+              <strong>{{ eventTitle(event.phase) }}</strong
+              ><span class="event-description">{{
+                eventDescription(event)
+              }}</span
               ><span v-if="event.reason" class="reason">{{
                 event.reason
               }}</span></span
@@ -223,9 +286,12 @@ function filterPhase() {
         <aside aria-label="선택한 로그 상세">
           <template v-if="active">
             <div class="detail-heading">
-              <h3>{{ active.phase }}</h3>
+              <h3>{{ eventTitle(active.phase) }}</h3>
               <button @click="contextId = active.id">앞뒤 로그</button>
             </div>
+            <p class="event-description">
+              {{ statusLabel(active.status) }} · {{ eventDescription(active) }}
+            </p>
             <p v-if="active.reason" class="detail-message">
               {{ active.reason }}
             </p>
@@ -234,7 +300,10 @@ function filterPhase() {
             </button>
             <dl>
               <template v-for="(value, key) in eventFields" :key="key"
-                ><dt>{{ key }}</dt>
+                ><dt>
+                  {{ evidenceLabels[key] ?? key
+                  }}<small v-if="evidenceLabels[key]"> · {{ key }}</small>
+                </dt>
                 <dd>{{ fieldValue(value) }}</dd></template
               >
             </dl>
@@ -245,7 +314,10 @@ function filterPhase() {
           >
           <dl>
             <template v-for="(value, key) in runFields" :key="key"
-              ><dt>{{ key }}</dt>
+              ><dt>
+                {{ evidenceLabels[key] ?? key
+                }}<small v-if="evidenceLabels[key]"> · {{ key }}</small>
+              </dt>
               <dd>{{ fieldValue(value) }}</dd></template
             >
           </dl>
@@ -258,9 +330,67 @@ function filterPhase() {
   </section>
 </template>
 <style scoped>
+.role-help {
+  display: flex;
+  gap: 20px;
+  padding: 14px 20px;
+  font-size: 12px;
+}
+.event-description {
+  display: block;
+  margin: 4px 0;
+  color: #595959;
+  font: 12px/1.6 sans-serif;
+}
+
+.transition-route {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  padding: 0 20px 20px;
+  font-size: 12px;
+  color: #666;
+}
+.transition-route span {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.transition-route code {
+  color: #262626;
+  overflow-wrap: anywhere;
+}
+.stage-navigation {
+  display: flex;
+  overflow: auto;
+  border-block: 1px solid #dedede;
+  padding: 14px 20px;
+  gap: 8px;
+}
+.stage-navigation button {
+  display: grid;
+  gap: 6px;
+  min-width: 105px;
+  padding: 12px !important;
+  text-align: left;
+}
+.stage-navigation button[aria-pressed="true"] {
+  background: #262626;
+  color: #fff;
+  border-color: #262626;
+}
+.stage-navigation button[aria-pressed="true"] small {
+  color: #ddd;
+}
+.stage-navigation button:disabled {
+  color: #999;
+  cursor: default;
+}
+
 .transition-logs {
   background: #fff;
-  border: 1px solid #d9e1ea;
+  border: 1px solid #dedede;
   border-radius: 10px;
   overflow: hidden;
 }
@@ -284,36 +414,11 @@ h3 {
 select,
 input[type="search"] {
   min-height: 36px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #d4d4d4;
   border-radius: 5px;
   background: white;
   padding: 7px 9px;
   max-width: 100%;
-}
-.run-summary {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 0 20px 12px;
-  font-size: 12px;
-  color: #475569;
-}
-.run-summary > span:first-child {
-  font-weight: 700;
-}
-a,
-.field-filter {
-  color: #245da3;
-}
-.run-message {
-  padding: 10px 20px;
-  margin: 0;
-  background: #f8fafc;
-  font:
-    12px/1.6 ui-monospace,
-    monospace;
-  overflow-wrap: anywhere;
 }
 .toolbar {
   display: flex;
@@ -321,7 +426,7 @@ a,
   align-items: center;
   gap: 12px;
   padding: 12px 20px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid #e5e5e5;
 }
 .toolbar input[type="search"] {
   flex: 1;
@@ -334,12 +439,12 @@ a,
 .count,
 small {
   font-size: 11px;
-  color: #64748b;
+  color: #737373;
 }
 .explorer {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 350px;
-  border-top: 1px solid #d9e1ea;
+  border-top: 1px solid #dedede;
 }
 .log-list {
   max-height: 610px;
@@ -355,8 +460,8 @@ small {
   position: sticky;
   top: 0;
   padding: 10px 14px;
-  background: #f1f5f9;
-  color: #475569;
+  background: #f5f5f5;
+  color: #525252;
   font-size: 11px;
   z-index: 1;
 }
@@ -364,12 +469,12 @@ small {
   width: 100%;
   text-align: left;
   border: 0;
-  border-bottom: 1px solid #edf0f4;
+  border-bottom: 1px solid #ededed;
   border-left: 3px solid transparent;
   border-radius: 0;
   background: white;
   padding: 12px 11px;
-  color: #334155;
+  color: #404040;
   cursor: pointer;
   font:
     11px/1.6 ui-monospace,
@@ -378,14 +483,14 @@ small {
     monospace;
 }
 .log-row:hover {
-  background: #f8fafc;
+  background: #fafafa;
 }
 .log-row.selected {
-  background: #eff6ff;
-  border-left-color: #2563eb;
+  background: #f2f2f2;
+  border-left-color: #303030;
 }
 .log-row.problem {
-  color: #9a3412;
+  color: #a12622;
 }
 .message {
   min-width: 0;
@@ -393,19 +498,20 @@ small {
 }
 .status {
   font-size: 10px;
-  color: #64748b;
+  color: #737373;
   margin-right: 7px;
 }
 .problem .status {
-  color: #9a3412;
+  color: #a12622;
 }
 .reason {
+  white-space: pre-wrap;
   display: block;
   margin-top: 3px;
 }
 aside {
-  background: #fafbfd;
-  border-left: 1px solid #d9e1ea;
+  background: #fafafa;
+  border-left: 1px solid #dedede;
   padding: 16px;
   max-height: 610px;
   overflow: auto;
@@ -418,7 +524,7 @@ aside {
 }
 button:not(.log-row) {
   background: white;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #d4d4d4;
   border-radius: 4px;
   padding: 5px 8px;
   cursor: pointer;
@@ -441,41 +547,41 @@ dl {
     monospace;
 }
 dt {
-  color: #64748b;
+  color: #737373;
   margin-top: 9px;
 }
 dd {
   margin: 1px 0 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  color: #1e293b;
+  color: #262626;
 }
 .context-bar {
   padding: 8px 20px;
-  background: #eff6ff;
+  background: #f2f2f2;
   display: flex;
   gap: 16px;
   align-items: center;
   font-size: 12px;
 }
 .problem {
-  color: #9a3412;
+  color: #a12622;
 }
 .empty {
   padding: 24px;
   font-size: 13px;
-  color: #64748b;
+  color: #737373;
 }
 .legacy {
   padding: 0 20px;
   font-size: 11px;
-  color: #64748b;
+  color: #737373;
 }
 button:focus-visible,
 select:focus-visible,
 input:focus-visible,
 a:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid #303030;
   outline-offset: -2px;
 }
 @media (max-width: 1100px) {
@@ -484,7 +590,7 @@ a:focus-visible {
   }
   aside {
     border-left: 0;
-    border-top: 1px solid #d9e1ea;
+    border-top: 1px solid #dedede;
     max-height: 400px;
   }
 }
