@@ -26,6 +26,7 @@ public class HAObservationService {
     private final CredentialCipher cipher;
     private final Clock clock;
     private final FailoverCoordinator coordinator;
+    private final HAObservationStore store;
     private final Map<String, Window> windows = new ConcurrentHashMap<>();
     private final FailoverPolicy evaluator = new FailoverPolicy();
 
@@ -34,12 +35,14 @@ public class HAObservationService {
             AgentRepository agents,
             CredentialCipher cipher,
             Clock clock,
-            FailoverCoordinator coordinator) {
+            FailoverCoordinator coordinator,
+            HAObservationStore store) {
         this.em = em;
         this.agents = agents;
         this.cipher = cipher;
         this.clock = clock;
         this.coordinator = coordinator;
+        this.store = store;
     }
 
     public record Target(
@@ -165,7 +168,9 @@ public class HAObservationService {
                                 current != null && current.matches(target)
                                         ? current
                                         : new Window(target));
-        return window.issue(path, clock.instant());
+        var probe = window.issue(path, clock.instant());
+        if (probe != null) publish(window, path);
+        return probe;
     }
 
     public void report(
@@ -179,6 +184,7 @@ public class HAObservationService {
                 target.topologyVersion(),
                 healthy,
                 clock.instant());
+        publish(window, probe.path());
         coordinator.record(
                 target.clusterId(),
                 target.policy().version(),
@@ -230,6 +236,7 @@ public class HAObservationService {
                 report.topologyVersion(),
                 report.healthy(),
                 clock.instant());
+        publish(window, ObservationWindow.Path.MANAGEMENT);
         coordinator.record(
                 target.clusterId(),
                 target.policy().version(),
@@ -242,32 +249,23 @@ public class HAObservationService {
         var cluster = em.find(DatabaseCluster.class, clusterId);
         if (cluster == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         var sampledAt = clock.instant();
-        var window = windows.get(clusterId);
-        if (window == null
-                || window.target.policy().version() != policy.version()
-                || window.target.topologyVersion() != cluster.getTopologyVersion()
-                || !window.target.instanceId().equals(cluster.getPrimaryInstanceId())) {
-            return new Snapshot(
-                    new FailureAssessment(
-                            FailureAssessment.State.UNKNOWN, "신규 관측 대기", List.of(), 0, false),
-                    Map.of(),
-                    clusterId,
-                    cluster.getPrimaryInstanceId(),
-                    cluster.getTopologyVersion(),
-                    sampledAt);
-        }
-        var paths =
-                new EnumMap<ObservationWindow.Path, ObservationWindow.PathState>(
-                        ObservationWindow.Path.class);
-        for (var path : ObservationWindow.Path.values())
-            paths.put(path, window.samples.state(path, sampledAt, policy.freshness()));
+        var paths = store.read(cluster, policy, sampledAt);
         return new Snapshot(
-                evaluator.evaluate(window.samples, policy, sampledAt),
-                Map.copyOf(paths),
+                evaluator.evaluate(paths, cluster.getTopologyVersion(), policy),
+                paths,
                 clusterId,
                 cluster.getPrimaryInstanceId(),
                 cluster.getTopologyVersion(),
                 sampledAt);
+    }
+
+    private void publish(Window window, ObservationWindow.Path path) {
+        var now = clock.instant();
+        store.save(
+                window.target,
+                path,
+                window.samples.state(path, now, window.target.policy().freshness()),
+                now);
     }
 
     private void authenticate(Long agentId, String token) {

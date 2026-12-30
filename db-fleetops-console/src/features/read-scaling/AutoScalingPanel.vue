@@ -52,9 +52,9 @@ const stateLabels: Record<string, string> = {
   FAILED: "실패",
 };
 function configured(value: number, unit: string) {
-  return value > 0
+  return Number.isFinite(value) && value >= 0
     ? `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })} ${unit}`
-    : "미설정";
+    : "—";
 }
 </script>
 <template>
@@ -96,12 +96,22 @@ function configured(value: number, unit: string) {
         <table class="settings">
           <tbody>
             <tr>
-              <th scope="row"><HelpLabel v-bind="scalingTerms.capacity" /></th>
-              <td>{{ configured(scaling.capacityPerReplica, "건/초") }}</td>
+              <th scope="row"><HelpLabel v-bind="scalingTerms.outCpu" /></th>
+              <td>{{ configured(scaling.scaleOutCpuPercent, "%") }}</td>
             </tr>
             <tr>
-              <th scope="row"><HelpLabel v-bind="scalingTerms.latency" /></th>
-              <td>{{ configured(scaling.targetP95Millis, "ms") }}</td>
+              <th scope="row"><HelpLabel v-bind="scalingTerms.inCpu" /></th>
+              <td>{{ configured(scaling.scaleInCpuPercent, "%") }}</td>
+            </tr>
+            <tr>
+              <th scope="row"><HelpLabel v-bind="scalingTerms.diskRead" /></th>
+              <td>
+                {{
+                  scaling.scaleOutDiskReadMiB > 0
+                    ? configured(scaling.scaleOutDiskReadMiB, "MiB/s")
+                    : "사용 안 함"
+                }}
+              </td>
             </tr>
             <tr>
               <th scope="row"><HelpLabel v-bind="scalingTerms.window" /></th>
@@ -127,6 +137,41 @@ function configured(value: number, unit: string) {
         </table>
       </section>
     </div>
+    <p v-if="scaling.enabled && scaling.reason" class="notice" role="status">
+      {{ scaling.reason }}
+    </p>
+    <p v-if="scaling.expansionEffectReason" class="notice">
+      증설 효과 평가 · {{ scaling.expansionEffectReason }}
+    </p>
+    <p v-if="scaling.lastScaleOutBlockedReason" class="notice" role="status">
+      최근 증설 차단 · {{ scaling.lastScaleOutBlockedAt ? new Date(scaling.lastScaleOutBlockedAt).toLocaleString('ko-KR') : '' }}
+      — {{ scaling.lastScaleOutBlockedReason }}
+    </p>
+    <table
+      v-if="scaling.sample && !metricStale"
+      class="settings"
+      aria-label="자동 확장 판단 지표"
+    >
+      <tbody>
+        <tr>
+          <th>Replica 최대 CPU</th>
+          <td>{{ configured(scaling.sample.maxCpuPercent, "%") }}</td>
+        </tr>
+        <tr>
+          <th>호스트 CPU</th>
+          <td>{{ configured(scaling.sample.hostCpuPercent, "%") }}</td>
+        </tr>
+        <tr>
+          <th>호스트 가용 메모리</th>
+          <td>
+            {{
+              (scaling.sample.hostMemoryAvailableBytes / 1073741824).toFixed(1)
+            }}
+            GiB
+          </td>
+        </tr>
+      </tbody>
+    </table>
     <router-link
       v-if="scaling.pendingJobId"
       :to="`/jobs/${scaling.pendingJobId}`"

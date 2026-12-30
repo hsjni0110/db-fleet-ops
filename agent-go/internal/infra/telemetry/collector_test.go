@@ -46,3 +46,19 @@ func TestRatesPreserveUnknownAndReset(t *testing.T) {
 		t.Fatal("unsupported disk stats must remain unknown")
 	}
 }
+
+func TestCapacityAndUserReadRate(t *testing.T) {
+	previous := sample{at: time.Now(), runtime: "same", cpu: 1e9, mysql: true, uptime: 10, userSelects: 100}
+	current := sample{at: previous.at.Add(5 * time.Second), runtime: "same", cpu: 6e9, cpuCores: 2, mysql: true, uptime: 15, userSelects: 120}
+	var result port.NodeTelemetry
+	applyRates(&result, current, previous, true)
+	if result.CPUCapacityPercent == nil || *result.CPUCapacityPercent != 50 || *result.UserSelectPerSecond != 4 {
+		t.Fatalf("capacity normalized CPU and user reads: %+v", result)
+	}
+	current.userSelects = 0
+	result = port.NodeTelemetry{}
+	applyRates(&result, current, previous, true)
+	if result.UserSelectPerSecond != nil {
+		t.Fatal("reset user counter must remain unknown")
+	}
+}

@@ -21,6 +21,8 @@ import java.util.*;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ProvisioningAcceptanceTest {
     String platformProfile = "worker";
+    boolean separateWorker;
+    GenericContainer<?> worker;
     String encryptionKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
     Path restoredAgentArchive;
     Path requestTrace;
@@ -38,6 +40,10 @@ class ProvisioningAcceptanceTest {
         metadata.withNetwork(network).withNetworkAliases("metadata");
         metadata.start();
         startApi();
+        if (separateWorker) {
+            worker = applicationContainer("worker", true, "fleetops-worker");
+            worker.start();
+        }
         startAgent();
         for (int i = 0; i < 50; i++) {
             var hosts = request("GET", "/api/instance-hosts", null, 200);
@@ -68,15 +74,23 @@ class ProvisioningAcceptanceTest {
     }
 
     void startApi() {
-        api = new GenericContainer<>("eclipse-temurin:21-jre");
-        api.withNetwork(network)
-                .withNetworkAliases("fleetops-api")
+        api = applicationContainer(platformProfile, !separateWorker, "fleetops-api");
+        api.start();
+        base = "http://" + api.getHost() + ":" + api.getMappedPort(8080);
+    }
+
+    private GenericContainer<?> applicationContainer(
+            String profile, boolean workerEnabled, String alias) {
+        var container = new GenericContainer<>("eclipse-temurin:21-jre");
+        container
+                .withNetwork(network)
+                .withNetworkAliases(alias)
                 .withExposedPorts(8080)
                 .withCopyFileToContainer(
                         MountableFile.forHostPath("build/libs/db-fleetops-0.0.1-SNAPSHOT.jar"),
                         "/app.jar")
-                .withEnv("SPRING_PROFILES_ACTIVE", platformProfile)
-                .withEnv("DB_FLEETOPS_WORKER_ENABLED", "true")
+                .withEnv("SPRING_PROFILES_ACTIVE", profile)
+                .withEnv("DB_FLEETOPS_WORKER_ENABLED", Boolean.toString(workerEnabled))
                 .withEnv("DB_FLEETOPS_BACKUP_POLICY_POLL_MS", "1000")
                 .withEnv("DB_FLEETOPS_CREDENTIAL_ENCRYPTION_KEY", encryptionKey)
                 .withEnv(
@@ -94,8 +108,7 @@ class ProvisioningAcceptanceTest {
                         Wait.forHttp("/actuator/health")
                                 .forStatusCode(200)
                                 .withStartupTimeout(Duration.ofMinutes(2)));
-        api.start();
-        base = "http://" + api.getHost() + ":" + api.getMappedPort(8080);
+        return container;
     }
 
     void startAgent() {
@@ -508,6 +521,11 @@ class ProvisioningAcceptanceTest {
                 agent.execInContainer("docker", "volume", "rm", "fleetops-volume-" + id);
             }
             agent.close();
+        }
+        if (worker != null) {
+            Files.writeString(
+                    Path.of("build/reports/platform/provisioning-worker.log"), worker.getLogs());
+            worker.close();
         }
         if (api != null) api.close();
         if (metadata != null) metadata.close();

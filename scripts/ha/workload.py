@@ -127,7 +127,7 @@ def summarize_reads(samples, duration):
             'max_ms': values[-1] if values else None}
 
 
-def read_load(service, rate, seconds, workers=4, metrics=None, connection_factory=None):
+def read_load(service, rate, seconds, workers=4, connection_factory=None):
     import concurrent.futures
     import time
     if rate <= 0 or seconds <= 0 or workers <= 0:
@@ -138,8 +138,7 @@ def read_load(service, rate, seconds, workers=4, metrics=None, connection_factor
     connections, samples, futures = [], [], []
     start = time.monotonic()
 
-    def read(scheduled, index, metric_start):
-        success = False
+    def read(scheduled, index):
         try:
             if hasattr(local, 'conn') and time.monotonic() - local.connected_at >= 10:
                 local.conn.close()
@@ -153,14 +152,11 @@ def read_load(service, rate, seconds, workers=4, metrics=None, connection_factor
                     connections.append(local.conn)
             query_start = time.monotonic()
             lab.sql(local.conn, 'SELECT SUM(quantity) AS total FROM read_items WHERE id >= %s', (1 + index % 1000,))
-            success = True
             return {'status': 'OK', 'latency_ms': (time.monotonic() - scheduled) * 1000,
                     'query_ms': (time.monotonic() - query_start) * 1000}
         except lab.pymysql.MySQLError as error:
             return {'status': 'ERROR', 'code': error.args[0]}
         finally:
-            if metrics:
-                metrics.finish(metric_start, success)
             slots.release()
 
     lock = threading.Lock()
@@ -169,13 +165,10 @@ def read_load(service, rate, seconds, workers=4, metrics=None, connection_factor
             for index in range(round(rate * seconds)):
                 scheduled = start + index / rate
                 time.sleep(max(0, scheduled - time.monotonic()))
-                metric_start = metrics.begin() if metrics else None
                 if time.monotonic() - scheduled > 1 / rate or not slots.acquire(blocking=False):
                     samples.append({'status': 'DROPPED'})
-                    if metrics:
-                        metrics.finish(metric_start, False)
                 else:
-                    futures.append(pool.submit(read, scheduled, index, metric_start))
+                    futures.append(pool.submit(read, scheduled, index))
             samples.extend(f.result() for f in futures)
     finally:
         for conn in connections:

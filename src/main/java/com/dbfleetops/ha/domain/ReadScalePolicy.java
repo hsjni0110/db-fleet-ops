@@ -7,13 +7,10 @@ import jakarta.persistence.Enumerated;
 import java.time.Duration;
 import java.time.Instant;
 
-/** 읽기 전용 접속점의 연속 계측 구간으로만 증감 의도를 판정한다. */
+/** Agent가 관측한 Replica 부하가 연속 유지될 때만 한 대씩 증감한다. */
 @Embeddable
 public class ReadScalePolicy {
-    public static final Duration FRESHNESS = Duration.ofSeconds(30);
-    private static final double OUT_UTILIZATION = 0.9;
-    private static final double LATENCY_UTILIZATION = 0.7;
-    private static final double IN_UTILIZATION = 0.5;
+    public static final Duration FRESHNESS = Duration.ofSeconds(15);
 
     public enum Action {
         HOLD,
@@ -21,40 +18,37 @@ public class ReadScalePolicy {
         IN
     }
 
+    /** CPU는 할당 코어 대비 비율, Disk Read는 Replica당 최대 MiB/s다. */
     public record Sample(
-            Instant start,
             Instant end,
-            long offered,
-            long completed,
-            long errors,
-            Double p95Millis,
-            Long inFlight) {
+            double averageCpuPercent,
+            double maxCpuPercent,
+            Double maxDiskReadMiBPerSecond,
+            double selectPerSecond,
+            double activeQueries,
+            double hostCpuPercent,
+            double hostMemoryAvailableBytes) {
         public Sample {
-            // MySQL/H2 저장 정밀도 차이로 연속 구간이 끊기지 않게 맞춘다.
-            if (start != null) start = start.truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
             if (end != null) end = end.truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
         }
 
         public void validate() {
-            if (start == null
-                    || end == null
-                    || !end.isAfter(start)
-                    || Duration.between(start, end).compareTo(FRESHNESS) > 0
-                    || Duration.between(start, end).toMillis() < 1
-                    || inFlight == null
-                    || inFlight < 0
-                    || offered < 0
-                    || completed < 0
-                    || errors < 0
-                    || errors > completed
-                    || (completed > errors && p95Millis == null)
-                    || (p95Millis != null && (!Double.isFinite(p95Millis) || p95Millis < 0))) {
-                throw new IllegalArgumentException("유효한 30초 이내 읽기 계측 구간과 요청·완료·오류·p95가 필요합니다.");
+            if (end == null) throw new IllegalArgumentException("관측 시각이 필요합니다.");
+            if (maxDiskReadMiBPerSecond != null
+                    && (!Double.isFinite(maxDiskReadMiBPerSecond) || maxDiskReadMiBPerSecond < 0))
+                throw new IllegalArgumentException("잘못된 Disk Read 관측");
+            for (double value :
+                    new double[] {
+                        averageCpuPercent,
+                        maxCpuPercent,
+                        selectPerSecond,
+                        activeQueries,
+                        hostCpuPercent,
+                        hostMemoryAvailableBytes
+                    }) {
+                if (!Double.isFinite(value) || value < 0)
+                    throw new IllegalArgumentException("유효한 Agent 부하 관측이 필요합니다.");
             }
-        }
-
-        public double offeredRate() {
-            return offered * 1000.0 / Duration.between(start, end).toMillis();
         }
     }
 
@@ -71,87 +65,94 @@ public class ReadScalePolicy {
     private int scaleInSeconds = 600;
     private int cooldownSeconds = 300;
 
-    public void timing(int outSeconds, int inSeconds, int cooldownSeconds) {
-        if (outSeconds < 60
-                || inSeconds < 600
-                || cooldownSeconds < 300
-                || outSeconds > 3600
-                || inSeconds > 86400
-                || cooldownSeconds > 86400) {
-            throw new IllegalArgumentException("판단 창은 증설 60초~1시간, 축소 10분~1일, 대기는 5분~1일이어야 합니다.");
-        }
-        this.scaleOutSeconds = outSeconds;
-        this.scaleInSeconds = inSeconds;
-        this.cooldownSeconds = cooldownSeconds;
+    public void timing(int out, int in, int cooldown) {
+        if (out < 60 || out > 3600 || in < 600 || in > 86400 || cooldown < 300 || cooldown > 86400)
+            throw new IllegalArgumentException(
+                    "증설 60~3600초, 축소 600~86400초, Cooldown 300~86400초가 필요합니다.");
+        scaleOutSeconds = out;
+        scaleInSeconds = in;
+        cooldownSeconds = cooldown;
         reset();
     }
 
     public Decision observe(
             Sample sample,
             Instant now,
-            double capacityPerReplica,
-            double targetP95Millis,
+            double outCpu,
+            double inCpu,
+            double outReadMiB,
             int ready,
             int minimum,
             int maximum) {
         sample.validate();
-        if (!Double.isFinite(capacityPerReplica)
-                || capacityPerReplica <= 0
-                || !Double.isFinite(targetP95Millis)
-                || targetP95Millis <= 0) {
-            throw new IllegalArgumentException("검증된 노드당 처리량과 목표 p95가 필요합니다.");
-        }
-        if (sample.end().isAfter(now) || sample.end().isBefore(now.minus(FRESHNESS))) {
+        validateThresholds(outCpu, inCpu, outReadMiB);
+        if (sample.end().isAfter(now.plusSeconds(2))
+                || sample.end().isBefore(now.minus(FRESHNESS))) {
             reset();
-            return hold("계측 시간이 미래이거나 만료되었습니다.");
+            return hold("Agent 관측이 만료되었습니다.");
         }
-        if (lastMetricEnd != null && !sample.end().isAfter(lastMetricEnd)) {
-            return hold("이미 판단한 계측 구간입니다.");
-        }
-        boolean continuous = lastMetricEnd != null && sample.start().equals(lastMetricEnd);
+        if (lastMetricEnd != null && !sample.end().isAfter(lastMetricEnd))
+            return hold("다음 Agent 관측 대기");
+        if (lastMetricEnd == null
+                || Duration.between(lastMetricEnd, sample.end()).compareTo(FRESHNESS) > 0) reset();
         lastMetricEnd = sample.end();
-        if (!continuous) reset();
-        if (cooldownUntil != null && sample.start().isBefore(cooldownUntil)) {
+        Action candidate = candidate(sample, outCpu, inCpu, outReadMiB, ready, minimum, maximum);
+        if (candidate == Action.OUT && cooldownUntil != null && now.isBefore(cooldownUntil)) {
             reset();
-            return hold("성공한 변경 이후 안정화 대기 중입니다.");
+            return hold("변경 완료 후 Cooldown 대기");
         }
-        Action candidate =
-                candidate(sample, capacityPerReplica, targetP95Millis, ready, minimum, maximum);
         if (candidate == Action.HOLD) {
             reset();
-            return hold(sample.errors() > 0 ? "읽기 오류 원인 확인이 필요합니다." : "증감 조건 또는 최소·최대 수 경계입니다.");
+            return hold("부하가 증감 기준에 도달하지 않았거나 Replica 수 제한에 도달했습니다.");
         }
         if (candidate != sustainedAction || conditionSince == null) {
             sustainedAction = candidate;
-            conditionSince = sample.start();
+            conditionSince = sample.end();
         }
         int seconds = candidate == Action.OUT ? scaleOutSeconds : scaleInSeconds;
-        if (sample.end().isBefore(conditionSince.plusSeconds(seconds))) {
-            return hold("읽기 수요의 지속 여부를 관측하고 있습니다.");
-        }
+        if (Duration.between(conditionSince, sample.end()).getSeconds() < seconds)
+            return hold(
+                    (candidate == Action.OUT ? "증설" : "축소")
+                            + " 조건 유지 "
+                            + Duration.between(conditionSince, sample.end()).getSeconds()
+                            + "초 / "
+                            + seconds
+                            + "초");
         return new Decision(
-                candidate, candidate == Action.OUT ? "지속적인 읽기 용량 부족" : "남은 사본으로 처리 가능한 지속 저부하");
+                candidate,
+                candidate == Action.OUT ? "Replica의 지속적인 자원 부하" : "남은 Replica로 처리 가능한 지속 저부하");
+    }
+
+    public static void validateThresholds(double outCpu, double inCpu, double readMiB) {
+        if (!Double.isFinite(outCpu)
+                || !Double.isFinite(inCpu)
+                || !Double.isFinite(readMiB)
+                || inCpu <= 0
+                || outCpu > 100
+                || outCpu <= inCpu
+                || readMiB < 0)
+            throw new IllegalArgumentException("0 < 축소 CPU < 증설 CPU ≤ 100, Disk Read ≥ 0이어야 합니다.");
     }
 
     private Action candidate(
-            Sample sample, double capacity, double latency, int ready, int minimum, int maximum) {
-        if (ready < minimum || sample.errors() > 0) return Action.HOLD;
-        double rate = sample.offeredRate();
+            Sample s,
+            double outCpu,
+            double inCpu,
+            double readMiB,
+            int ready,
+            int minimum,
+            int maximum) {
+        if (ready < minimum || ready == 0) return Action.HOLD;
+        // 복제 적용만 바쁜 노드를 확장하지 않도록 사용자 읽기 활동을 함께 확인한다.
         if (ready < maximum
-                && rate > 0
-                && (rate >= ready * capacity * OUT_UTILIZATION
-                        || (sample.p95Millis() != null
-                                && sample.p95Millis() > latency
-                                && rate >= ready * capacity * LATENCY_UTILIZATION))) {
-            return Action.OUT;
-        }
-        if (ready > minimum
-                && sample.inFlight() == 0
-                && rate < (ready - 1) * capacity * IN_UTILIZATION
-                && sample.completed() >= sample.offered()
-                && (sample.p95Millis() == null || sample.p95Millis() <= latency)) {
+                && s.selectPerSecond() > 0
+                && (s.maxCpuPercent() >= outCpu
+                        || (readMiB > 0
+                                && s.maxDiskReadMiBPerSecond() != null
+                                && s.maxDiskReadMiBPerSecond() >= readMiB))) return Action.OUT;
+        // 저부하와 실행 중 쿼리 유무만으로 축소를 판단한다. 최소 사본 수는 유지한다.
+        if (ready > minimum && s.activeQueries() == 0 && s.maxCpuPercent() < inCpu)
             return Action.IN;
-        }
         return Action.HOLD;
     }
 

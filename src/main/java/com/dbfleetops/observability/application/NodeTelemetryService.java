@@ -35,7 +35,13 @@ public class NodeTelemetryService {
                     "diskReadBytesPerSecond",
                     "diskWriteBytesPerSecond",
                     "selectPerSecond",
-                    "connections");
+                    "connections",
+                    "cpuCapacityPercent",
+                    "userSelectPerSecond",
+                    "activeQueries",
+                    "lockWaits",
+                    "hostCpuPercent",
+                    "hostMemoryAvailableBytes");
 
     public NodeTelemetryService(
             EntityManager em,

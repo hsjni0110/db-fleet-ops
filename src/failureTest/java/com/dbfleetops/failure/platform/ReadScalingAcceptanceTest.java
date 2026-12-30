@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import org.junit.jupiter.api.*;
 
-import java.net.URI;
 import java.net.http.*;
 import java.nio.file.*;
 import java.sql.*;
@@ -18,19 +17,17 @@ import java.util.concurrent.*;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReadScalingAcceptanceTest {
     private final ProvisioningAcceptanceTest platform = new ProvisioningAcceptanceTest();
-    private static final String TOKEN = "acceptance-read-metrics-token-32-chars";
     private String clusterId;
     private int readPort;
     private final List<Object> evidence = new ArrayList<>();
     private final Set<String> seen = ConcurrentHashMap.newKeySet();
     private Instant previousEnd;
-    private double capacity;
-    private double targetLatency;
     private double offeredRate;
 
     @BeforeAll
     void start() throws Exception {
         platform.platformProfile = "api";
+        platform.separateWorker = true;
         platform.startPlatform();
         String primary = UUID.randomUUID().toString();
         platform.resources.add(primary);
@@ -173,6 +170,16 @@ class ReadScalingAcceptanceTest {
                     } catch (Exception failure) {
                         errors.incrementAndGet();
                         firstError.compareAndSet(null, failure.getMessage());
+                        // 끊어진 연결을 재사용하는 무한 실패 루프로 호스트 부하를 왜곡하지 않는다.
+                        var broken = local.get();
+                        local.remove();
+                        try {
+                            if (broken != null) broken.close();
+                            Thread.sleep(100);
+                        } catch (Exception cleanup) {
+                            if (cleanup instanceof InterruptedException)
+                                Thread.currentThread().interrupt();
+                        }
                     }
                 };
         try (var pool = Executors.newFixedThreadPool(4)) {
@@ -236,84 +243,44 @@ class ReadScalingAcceptanceTest {
                         latencies.size() / elapsed,
                         "configuredArrivalRate",
                         offeredRate));
+        if (errors.get() > 0) {
+            evidence.add(
+                    Map.of(
+                            "replicasAtFailure",
+                            replicas(),
+                            "haAtFailure",
+                            platform.request("GET", path("/ha"), null, 200)));
+            var proxyLog =
+                    platform.agent.execInContainer("docker", "logs", "fleetops-proxy-" + clusterId);
+            evidence.add(Map.of("proxyLogAtFailure", proxyLog.getStdout() + proxyLog.getStderr()));
+        }
         assertThat(errors.get()).as("실제 읽기 오류: %s", firstError.get()).isZero();
         return value;
     }
 
-    private void report(Map<String, Object> sample) throws Exception {
-        var status = platform.request("GET", path("/read-scaling"), null, 200);
-        var payload =
-                Map.of(
-                        "reporterId",
-                        "acceptance-app",
-                        "policyVersion",
-                        status.path("policyVersion").asLong(),
-                        "topologyVersion",
-                        cluster().path("topologyVersion").asLong(),
-                        "sample",
-                        sample);
-        var request =
-                HttpRequest.newBuilder(URI.create(platform.base + path("/read-metrics")))
-                        .header("Content-Type", "application/json")
-                        .header("X-Read-Metrics-Token", TOKEN)
-                        .POST(
-                                HttpRequest.BodyPublishers.ofString(
-                                        platform.json.writeValueAsString(payload)))
-                        .build();
-        var response =
-                HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(202);
-        evidence.add(platform.request("GET", path("/read-scaling"), null, 200));
-    }
-
     @Test
-    void realReadMetricsCreateReplicaAndRouteOnlyAfterReady() throws Exception {
-        // 먼저 4개 연결의 실제 처리량을 측정하고 그보다 낮은 일정 도착률로 비교한다.
+    void agentObservedLoadCreatesReplicaWithoutApplicationMetrics() throws Exception {
         offeredRate = 0;
-        measure(5);
-        double slowest = Double.MAX_VALUE;
-        double worstLatency = 0;
-        for (int repeat = 0; repeat < 3; repeat++) {
-            previousEnd = null;
-            var sample = measure(10);
-            double duration =
-                    Duration.between(
-                                            Instant.parse((String) sample.get("start")),
-                                            Instant.parse((String) sample.get("end")))
-                                    .toMillis()
-                            / 1000.0;
-            slowest =
-                    Math.min(slowest, ((Number) sample.get("completed")).doubleValue() / duration);
-            worstLatency = Math.max(worstLatency, ((Number) sample.get("p95Millis")).doubleValue());
-        }
-        // 순간적인 호스트 경쟁에도 대기열이 포화되지 않도록 측정 처리량에 여유를 둔다.
-        capacity = Math.min(200, slowest * .5);
-        targetLatency = worstLatency * 1.5;
-        offeredRate = capacity / .7;
-        // 같은 도착률의 고정 사본 대조군을 먼저 측정한다.
-        previousEnd = null;
-        for (int repeat = 0; repeat < 3; repeat++) measure(10);
         platform.request(
                 "PUT",
                 path("/read-scaling"),
                 Map.of(
                         "enabled",
                         true,
-                        "reporterId",
-                        "acceptance-app",
-                        "reporterToken",
-                        TOKEN,
-                        "capacityPerReplica",
-                        capacity,
-                        "targetP95Millis",
-                        targetLatency),
+                        "scaleOutCpuPercent",
+                        70,
+                        "scaleInCpuPercent",
+                        25,
+                        "scaleOutDiskReadMiB",
+                        0),
                 200);
         Set<String> original = new HashSet<>();
         for (var row : replicas()) original.add(row.path("instanceId").asText());
         previousEnd = null;
         String createdId = null;
         for (int window = 0; window < 18; window++) {
-            report(measure(10));
+            measure(10);
+            evidence.add(platform.request("GET", path("/read-scaling"), null, 200));
             for (var row : replicas()) {
                 String id = row.path("instanceId").asText();
                 if (!original.contains(id)) {
@@ -335,21 +302,19 @@ class ReadScalingAcceptanceTest {
             if (row.path("instanceId").asText().equals(createdId))
                 newUuid = row.path("serverUuid").asText();
         seen.clear();
-        for (int repeat = 0; repeat < 3; repeat++) report(measure(10));
+        for (int repeat = 0; repeat < 3; repeat++) measure(10);
         assertThat(seen).contains(newUuid);
         assertThat(replicas()).hasSize(2);
         evidence.add(
                 Map.of(
-                        "capacityPerReplica",
-                        capacity,
-                        "targetP95Millis",
-                        targetLatency,
+                        "scaleOutCpuPercent",
+                        70,
+                        "scaleInCpuPercent",
+                        25,
                         "newReplicaServedReads",
                         true,
-                        "baselineRepetitions",
-                        3,
                         "limitation",
-                        "동일 Mac·4개 연결·10초 연결 수명·고정 도착률의 탐색 측정"));
+                        "동일 Docker 호스트·4개 연결·10초 연결 수명·폐쇄형 읽기 부하"));
     }
 
     @AfterAll

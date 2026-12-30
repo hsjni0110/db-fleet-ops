@@ -25,8 +25,9 @@ test("Auto Scaling은 Primary를 제외하고 Replica 상태와 설정을 구분
         ready: 1,
         allocated: 1,
         target: 1,
-        capacityPerReplica: 0,
-        targetP95Millis: 0,
+        scaleOutCpuPercent: 70,
+        scaleInCpuPercent: 25,
+        scaleOutDiskReadMiB: 0,
         outSeconds: 60,
         inSeconds: 600,
         cooldownSeconds: 300,
@@ -70,11 +71,12 @@ test("Auto Scaling은 Primary를 제외하고 Replica 상태와 설정을 구분
     assert.match(html, /Auto Scaling/);
     assert.doesNotMatch(html, /현재 판단|자동 확장이 비활성 상태입니다/);
     assert.match(html, /할당된 Replica/);
-    assert.match(html, /aria-label="Replica당 기준 QPS 설명"/);
+    assert.match(html, /aria-label="증설 CPU \(%\) 설명"/);
     assert.match(html, /role="tooltip"/);
     assert.match(html, /Replica 1/);
     assert.doesNotMatch(html, /Replica 2|primary-secret|replica-secret/);
-    assert.match(html, /미설정/);
+    assert.match(html, /사용 안 함/);
+    assert.doesNotMatch(html, /메트릭 API 토큰|메트릭 수집기 ID|목표 p95/);
     assert.match(html, /수신 없음/);
     assert.match(html, /0초/);
     assert.match(html, /<button[^>]*disabled[^>]*>제거/);

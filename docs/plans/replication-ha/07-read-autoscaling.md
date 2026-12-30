@@ -1,126 +1,45 @@
-# Step 07. 읽기 자동 확장 구현 계획
+# Step 07 — 상시 관측 기반 읽기 자동 확장
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 체크리스트 순서로 실행하며 전체 변경 후 검토한다.
+목표: 애플리케이션 변경이나 모의 테스트 계측 연결 없이 Agent 관측으로 Replica를 증감한다.
+설계: [ADR-0009](../../adr/0009-read-only-autoscaling.md). Spring Boot/JPA, Go/Docker, Vue의 기존 실행 흐름을 재사용한다.
 
-**상태:** 완료 · [구현 결과](07-result.md) · **선행:** 06
-**Goal:** 읽기 부하만으로 실제 Replica를 증설·축소하며 데이터 보호 작업과 예산을 공유한다.
-**Architecture:** FleetOps 제어부 + 호스트별 Agent + Docker. 기존 업무 흐름과 공통 식별·실행 경계를 연결한다.
-**Tech Stack:** 기존 Spring Boot/Java, Go, MySQL, Docker, Vue, Testcontainers.
-**Spec:** [플랫폼 설계](design.md) · [전체 계획](../../11-Replication-HA-DR-확장-계획.md)
-**이유 한 줄:** 보호·전환이 안정된 운영 기반에서 읽기 수요와 공통 자원 예산에 맞춰 용량을 조정한다.
+## 구현과 확인 순서
 
-## Global Constraints
-
-- Controller 1개, 호스트별 활성 실행기 1개. 로컬 잠금은 분산 합의/fencing이 아니다.
-- 기존 MySQL 8.0 복구 호환성을 유지한다. 신규 구축은 검증된 MySQL 8.4.13 digest 프로필, 기존 볼륨 자동 업그레이드 금지.
-- EXTERNAL 등록은 소유권 이전이 아니다. 컨테이너 제거와 볼륨 삭제를 분리한다.
-- 주석·운영 설명은 한글로 쓴다. 자격 증명 평문을 원장/로그에 남기지 않는다.
-- 설계 §1의 나머지 제약도 적용한다. 실제 구현 파일·테스트 연결과 실행 결과는 완료 보고에 기록한다.
-
-## 파일과 책임
-
-축약된 Java 패키지 경로는 `src/main/java/com/dbfleetops/`, Go `internal/` 경로는 `agent-go/` 기준이다. Create/Modify 구분은 신규/수정 표기를 따른다.
-
-- 신규 `ha/domain/ReadScalePolicy.java`, 기존 Coordinator/ReplicaService/OperationGuard 재사용
-- 수정 `db-fleetops-console/src/pages/ClusterDetailPage.vue`: 목표/READY/예약 수와 판단 근거
-- 수정 `scripts/ha/workload.py`: 기존 계측 재사용, 제품 endpoint 부하 연결
-- 신규 `src/failureTest/java/com/dbfleetops/failure/platform/ReadScalingAcceptanceTest.java`
-
-## Interfaces
-
-입력은 읽기 offered/completed/p95/errors, 복제 적격성, 진행 Action, 호스트 예약과 정책이다. 출력은 목표 수 변경 또는 BLOCKED 사유이며 기존 Replica 생성/retire 경로만 사용한다. 기본값과 한계는 설계 §9에 고정한다.
-
-## 확정한 운영 입력
-
-사용자 선택에 따라 애플리케이션 계측을 연동한다. 지정 집계 보고자가 클러스터의 전체 읽기 전용 요청에 대한 접수·완료·오류·진행 중 수와 p95를 10초마다 보고한다. 보고자 토큰과 정책·토폴로지 버전을 검증한다. 여러 앱 프로세스의 p95를 단순 평균하지 않는다. 필수 운영 지표가 없거나 오래되면 자동 증감은 보류한다. 부하 생성기의 평가 결과 파일을 자동 정책 입력으로 사용하지 않는다. [ADR-0009](../../adr/0009-read-only-autoscaling.md)에 계약과 한계를 기록한다.
-
-## 수용 테스트
-
-아래 정상·실패 조건을 단계별 테스트에 포함한다.
-
-| 테스트 메서드(예정) | 필수 assertion |
-|---|---|
-| `writeOnlyLoadDoesNotScaleReads` | 쓰기 부하만 증가 시 증설0 |
-| `sharedBudgetBlocksScaleOut` | PITR 예약 중 초과 증설0 |
-| `windowsAndCooldownPreventOscillation` | 최소/최대/창/cooldown/한번1개 준수 |
-| `newReplicaReceivesReadsOnlyWhenReady` | 준비 전 읽기0·이후 실제 쿼리 도달 |
-| `drainTimeoutKeepsReplica` | 진행 읽기 강제 종료0, 취소 시 목표 수 유지 |
-
-## Task 7.1: 반복 baseline과 정책
-
-**이유 한 줄:** 임의의 CPU 임계값 대신 실제 읽기 수요와 검증한 운영 용량으로 증감을 판단한다.
-
-**Files:** 위 파일 중 이 책임을 가진 구현/화면과 `ReadScalingAcceptanceTest.java`. **Interfaces:** 위 입력/출력 계약을 사용하며 새 우회 실행 경로를 추가하지 않는다.
-
-- [x] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
-- [x] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
-- [x] warm-up 후 동일 조건 반복 baseline을 확보하고 p95/보수적 노드 용량을 설정한다. 기본 최소2/최대4, 1회1개, 창60초/10분, cooldown5분을 가짜 시계 정책 테스트로 고정한다.
-- [x] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
-- [x] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
-
-## Task 7.2: 공통 실행 연결
-
-**이유 한 줄:** 자동 확장도 기존 백업·PITR과 같은 실행권과 자원 예약을 사용해 충돌과 초과 할당을 막는다.
-
-**Files:** 위 파일 중 이 책임을 가진 구현/화면과 `ReadScalingAcceptanceTest.java`. **Interfaces:** 위 입력/출력 계약을 사용하며 새 우회 실행 경로를 추가하지 않는다.
-
-- [x] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
-- [x] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
-- [x] HA/보호 이상·관측 누락·PITR 예약·디스크 보존량을 확인한다. 증설 중 추가 생성 중복을 막고 정상 축소 drain 실패 시 목표 수를 줄이지 않는다.
-- [x] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
-- [x] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
-
-## Task 7.3: 실제 효과 측정
-
-**이유 한 줄:** 화면의 개수 변경에 그치지 않고 실제 새 사본의 읽기 유입과 지연·처리량 변화를 확인한다.
-
-**Files:** 위 파일 중 이 책임을 가진 구현/화면과 `ReadScalingAcceptanceTest.java`. **Interfaces:** 위 입력/출력 계약을 사용하며 새 우회 실행 경로를 추가하지 않는다.
-
-- [x] 위 수용 assertion 중 해당 책임의 실패 테스트를 먼저 추가한다. 실제 사용자 입력과 오류 주입으로 기대 상태/부작용 수를 검사한다.
-- [x] 아래 수용 명령과 관련 단위 테스트를 실행해 신규 요구가 실패함을 확인한다. 환경 실패나 테스트 미발견을 RED 증거로 대신하지 않는다.
-- [x] 고정 개수 대조군과 자동 확장을 비교하고 연결 수명 정책으로 새 노드 유입을 확인한다. 같은 Mac 포화로 개선 없으면 이를 표시하고 무한 증설하지 않는다.
-- [x] 같은 테스트가 GREEN인지 확인하고 관련 기존 회귀를 실행한다. API/실제 DB 결과와 UI 표시를 대조한다.
-- [x] 이 Task의 코드·테스트·실제 결과 보고만 커밋한다. 기대 결과와 실측값을 분리한다.
-
-## 실제 검증 연결
-
-계획의 테스트 이름은 예정 이름이었다. 실제 검증은 다음과 같이 연결한다.
-
-- 쓰기-only·최소/최대·판단 창·cooldown·계측 누락: `ReadScalePolicyTest`
-- 인증·버전·중복·DB 시각 정밀도·PITR 공유 예산·백업 실패: `ReadScalingApiTest`
-- 생성 실패·증설 효과 없음·오류/완료 0건: `ReadScalingStateTest`
-- 실제 계측에 따른 생성과 READY 이후 새 UUID에서 조회: `ReadScalingAcceptanceTest`
-- 실제 긴 읽기의 축소 취소·목표 수 보존: `ReplicaLifecycleAcceptanceTest.longReadCancelsScaleDown`
-
-자동 축소의 10분 판단과 5분 대기는 제어된 시계로 검증하고 실제 실행은 기존 Docker drain 검증에 연결했다. 최종 기준선은 400회/초 고정 도착률이며, 무제한 요청에서 실패한 기준선도 증거에 보존한다. 최대 처리량 보장은 하지 않는다.
+1. Agent 관측 확장 — CPU 할당량 정규화, 관측 계정을 제외한 SELECT, 실행 중 쿼리·잠금·호스트 여유 자원을 수집한다. 이유: 전체 SELECT와 I/O만으로는 읽기 자원 부족을 구분할 수 없다. `collector_test.go`에서 정규화·카운터 초기화·관측 공백을 검증한다.
+2. 지속 판단과 Worker 스케줄러 — 화면 접속과 관계없이 현재 적격 Replica를 관측하고 기존 create/retire Job에 연결한다. 이유: 자동 확장이 부하 발생 프로그램의 보고에 의존해서는 안 된다. `ReadScalePolicyTest`, `ReplicaLoadReaderTest`, `ReadScalingApiTest`에서 지속 기간·만료·출처·토큰 불필요·예산 검사를 검증한다.
+3. 설정 화면과 계약 정리 — CPU·Disk Read 기준, 판단 기간, Cooldown, 실제 관측 및 보류 사유를 표시한다. 이유: 운영자가 판단 기준과 실행 여부를 직접 확인해야 한다. 수집기·토큰·QPS·p95 계약과 전용 Python 계측기를 제거한다.
+4. 실제 읽기 검증 — `ReadScalingAcceptanceTest`가 외부 메트릭 전송 없이 읽기를 발생시키고 생성·동기화·신규 노드 읽기를 검증한다. 이유: Job 생성만으로 자동 확장 성공을 판정할 수 없다. 기존 장애 실험 결과와 새 실행 결과를 구분한다.
 
 ## 직접 확인
 
-읽기 부하를 높였다 낮추면서 실제 컨테이너 수·새 Replica 쿼리 수·p95·발행 누락을 확인한다. PITR 예약을 겹쳐 보류 이유를 확인한다.
+클러스터 → Auto Scaling에서 CPU 증설/축소 기준과 판단 기간을 저장한다. 처음에는 최소 1, 최대 2로 한 번의 증설을 확인한다. 일반 기준은 CPU 70%/25%, 증설 60초·축소 600초·Cooldown 300초이며 실험에서는 측정한 유휴 CPU보다 충분히 높은 증설 기준을 사용한다. 모의 테스트의 **읽기 엔드포인트** 또는 실제 앱에서 지속적인 SELECT를 발생시킨다. Primary 직접 조회만 바쁜 경우에는 증설하지 않는다.
 
-검증 명령:
+Agent 관측이 수신되고 판단 사유가 고부하 지속 관측 → 생성 작업으로 바뀌는지 확인한다. 목표 수뿐 아니라 읽기 가능 수가 늘고 새 Replica에서 조회가 실행되어야 성공이다. 단일 호스트 자원이 부족하거나 잠금 문제가 있으면 보류가 정상이다.
 
-```bash
-FAILURE_TEST_REQUIRE_DOCKER=true ./gradlew platformAcceptanceTest --tests "com.dbfleetops.failure.platform.ReadScalingAcceptanceTest"
-```
+## 기존 설치 전환
 
-Expected: 위 assertion 전부 통과, 필수 Docker 실행, 선택된 테스트 0개/skip-only 없음. 보고서는 `build/reports/tests/platformAcceptanceTest/index.html`. 기존 failureTest source set의 platformAcceptanceTest 태스크를 사용한다. 변경 영역의 기존 `./gradlew test`, `agent-go`의 `go test ./...`, 콘솔 `npm run build`도 완료 보고에 실행 결과를 남긴다. 기존 테스트 재사용은 유지하되 DB 관련 수용은 mock-only로 대체하지 않는다.
+API·Worker를 정지하고 `scripts/ha/migrate_resource_scaling.py`를 실행한 후 새 API·Worker·Agent를 배포한다. 스크립트는 진행 중인 Replica 조정이 있으면 중단하고, 폐기한 보고 토큰·QPS·p95 컬럼만 제거한다. 새 정책은 운영자가 저장하기 전까지 비활성으로 조회된다. 신규 설치에는 별도 실행이 필요 없다.
 
-## 성공 기준
+## 실제 실행 결과 — 2026-12-30
 
-- 쓰기 부하만 증가 시 증설0
-- PITR 예약 중 초과 증설0
-- 최소/최대/창/cooldown/한번1개 준수
-- 준비 전 읽기0·이후 실제 쿼리 도달
-- 진행 읽기 강제 종료0, 취소 시 목표 수 유지
-- 각 Task의 실행 증거와 실제 UI 또는 테스트 재현 절차 제공.
+격리한 Docker 환경에서 CPU 70%·60초 지속 조건으로 테스트했다. 애플리케이션 메트릭 보고 없이 실제 SELECT를 실행하자 읽기 가능한 Replica가 1대에서 2대로 늘었고, 신규 Replica에서도 조회 결과가 반환됐다. 동기화 전에는 readiness가 실패하고 읽기 대상에 포함되지 않는 조건도 검사했다. 전체 실행은 오류 없이 통과했다.
 
-## 무엇을 어떻게 왜 바꾸고 효과를 확인하는가
+실행 시 생성되는 `build/reports/platform/step07-read-scaling.json`에는 Agent 관측, 판단 사유, 목표 수와 읽기 가능 수가 기록되어 있다. 테스트의 p95는 결과 기록용이며 확장 판단 입력으로 전송하지 않았다. 동일 Docker 호스트에서 4개 연결로 수행한 단일 실행이므로 처리량 개선 보장은 아니다. 자동 축소·Cooldown·관측 만료·호스트 부족·백업 보호 조건은 자동화 테스트로 검증했으며, 이번 실제 실행은 증설과 읽기 편입을 검증했다.
 
-고정 읽기 용량 → 측정/정책에 따른 실제 증감 → 처리량·지연·비용과 개선 없음까지 공개한다. 현재 신규 효과는 미측정이다. [완료 보고 형식](completion-report-template.md)으로 전후 commit·DB 프로필·데이터·부하·판정·비용을 남긴다.
+## HA 관측의 프로세스 간 공유
 
-증거: `docs/experiments/platform/STEP-07/<runId>/`에 manifest·API 요청/응답·SQL·원장·단계 결과·로그·필요한 캡처를 저장한다. runId/hostId/instanceId/jobId/artifactId/topologyVersion으로 연결하고 비밀 값은 제외한다.
+API로 들어온 Agent 관측과 각 경로의 SQL 관측은 메타데이터 DB에 저장한다. 자동 확장 Worker는 같은 기록을 조회하며, 관측의 만료 시각과 현재 Primary·실행 컨테이너·정책 버전이 일치해야 정상으로 인정한다. `SharedHAObservationTest`는 별도 서비스 인스턴스에서 정상 조회, 만료, 미보고, 늦은 보고, 실행 자원 교체와 정책 변경을 검증한다. 실제 수용 테스트도 API와 Worker를 별도 컨테이너로 실행한다.
 
-## 실패와 정리
+로컬 분리 배포 확인에서는 API·Worker 모두 SERVICE·DIRECT·MANAGEMENT 경로를 정상으로 조회했다. 과거 Failover의 백업 보호 미완료는 증설·축소 조건에서 모두 제외한다. 진행 중인 전환과 미확정 작업은 증설·축소 모두 차단한다.
 
-정합성 위반은 FAIL, 증거 부족은 INCONCLUSIVE, 환경/권한/정책 미충족은 BLOCKED다. 응답 유실은 실제 상태 조회 전 재실행하지 않는다. 원본/외부/참조 중 자원은 삭제하지 않고 생성한 소유 자원만 정책에 따라 보존·정리한다. 미완료·취소 불명·남은 볼륨을 결과에서 숨기지 않는다.
+API·Worker 분리 Docker 수용 테스트 재실행도 통과했다. Agent가 API에만 보고하는 상태에서 Worker가 CPU 지속 부하로 증설을 요청했고, 새 Replica가 동기화 후 실제 조회를 처리했다. 첫 실행에서는 읽기 연결 오류로 실패했으며, 실패 연결을 재사용하던 부하 생성기에 연결 폐기·재접속 대기를 추가한 뒤 오류 0건 기준을 유지해 재검증했다. 첫 연결 오류의 원인은 확정하지 않았으므로 무중단 보장으로 해석하지 않는다.
+
+## 증설 차단 사유와 외부 삭제 자원
+
+자원 예산 검사에서 증설이 차단되면 최근 차단 사유·시각을 별도로 보존한다. 현재 부하가 내려가도 이 기록은 사라지지 않는다. 예산 부족은 연속 부하 시간을 초기화하지 않으므로 다음 관측에서 예산이 확보되면 다시 60초를 기다리지 않고 생성 조건을 재검사한다.
+
+Docker에서 직접 삭제한 복구본의 예약은 `scripts/ha/reconcile_orphan_reservation.py --host <호스트 ID> --target <복구본 ID>`로 점검한다. 기본은 점검만 하며 `--apply`는 API·Worker가 정지하고 진행 작업이 없을 때만 허용한다. 등록 호스트의 Docker 데몬, 실제 컨테이너, 운영 인스턴스 참조를 확인한다. 볼륨이나 볼륨 이력이 남으면 CPU·메모리만 반환한다. 미확정 예약은 건드리지 않으며 복구 이력을 삭제하지 않는다. 정상 제거는 플랫폼의 제거 기능을 사용한다.
+
+로컬 잔여 예약 정리 후 기존 20%·60초 정책으로 120초 읽기 부하를 재실행했다. 시작 약 75초 후 자동 생성 작업이 요청됐고 약 100초 후 읽기 가능한 Replica가 1대에서 2대로 증가했다. 두 Replica 모두 READY·읽기 라우팅 APPLIED를 확인했다. 정리에서는 삭제된 복구본의 CPU 1코어·메모리 1GiB만 반환하고 디스크 예약·복구 이력은 보존했다.
+
+축소는 CPU가 축소 임계값 미만이고 실행 중인 쿼리가 없는 상태가 600초 이어지면 수행한다. 부하가 올라오면 타이머를 초기화한다. 최소 수, 관측 유효성, 진행 중인 변경 작업과 연결 배출은 확인하지만 Disk Read·예상 부하·과거 백업 보호·증설 효과 평가를 조건으로 사용하지 않는다. Cooldown은 다음 증설에만 적용한다.

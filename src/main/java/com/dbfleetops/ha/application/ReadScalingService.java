@@ -2,7 +2,7 @@ package com.dbfleetops.ha.application;
 
 import static org.springframework.http.HttpStatus.*;
 
-import com.dbfleetops.database.application.CredentialCipher;
+import com.dbfleetops.ha.application.required.ReplicaLoadObservations;
 import com.dbfleetops.ha.domain.*;
 import com.dbfleetops.operation.job.domain.JobStatus;
 import com.dbfleetops.operation.job.domain.OperationJob;
@@ -19,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -30,7 +29,7 @@ public class ReadScalingService {
     private final EntityManager em;
     private final ClusterService clusters;
     private final ReplicaService replicas;
-    private final CredentialCipher cipher;
+    private final ReplicaLoadObservations loadReader;
     private final ObjectMapper json;
     private final Clock clock;
     private final ReplicaAdmissionService admission;
@@ -41,7 +40,7 @@ public class ReadScalingService {
             EntityManager em,
             ClusterService clusters,
             ReplicaService replicas,
-            CredentialCipher cipher,
+            ReplicaLoadObservations loadReader,
             ObjectMapper json,
             Clock clock,
             ReplicaAdmissionService admission,
@@ -50,7 +49,7 @@ public class ReadScalingService {
         this.em = em;
         this.clusters = clusters;
         this.replicas = replicas;
-        this.cipher = cipher;
+        this.loadReader = loadReader;
         this.json = json;
         this.clock = clock;
         this.admission = admission;
@@ -60,35 +59,26 @@ public class ReadScalingService {
 
     public record Configure(
             boolean enabled,
-            String reporterId,
-            String reporterToken,
-            double capacityPerReplica,
-            double targetP95Millis,
+            double scaleOutCpuPercent,
+            double scaleInCpuPercent,
+            double scaleOutDiskReadMiB,
             Integer outSeconds,
             Integer inSeconds,
-            Integer cooldownSeconds) {
-        @Override
-        public String toString() {
-            return "읽기 확장 정책 설정";
-        }
-    }
-
-    public record Report(
-            String reporterId,
-            long policyVersion,
-            long topologyVersion,
-            ReadScalePolicy.Sample sample) {}
+            Integer cooldownSeconds) {}
 
     public record View(
             boolean enabled,
             long policyVersion,
-            String reporterId,
-            double capacityPerReplica,
-            double targetP95Millis,
+            double scaleOutCpuPercent,
+            double scaleInCpuPercent,
+            double scaleOutDiskReadMiB,
             int outSeconds,
             int inSeconds,
             int cooldownSeconds,
             String reason,
+            String expansionEffectReason,
+            String lastScaleOutBlockedReason,
+            java.time.Instant lastScaleOutBlockedAt,
             Long pendingJobId,
             boolean expansionPaused,
             int target,
@@ -98,31 +88,14 @@ public class ReadScalingService {
 
     public View configure(String id, Configure request) {
         clusters.require(id);
-        if (request.reporterId() == null
-                || !request.reporterId().matches("[A-Za-z0-9_.-]{1,64}")
-                || !Double.isFinite(request.capacityPerReplica())
-                || request.capacityPerReplica() <= 0
-                || !Double.isFinite(request.targetP95Millis())
-                || request.targetP95Millis() <= 0) {
-            throw new ResponseStatusException(BAD_REQUEST, "보고자 ID, 측정한 노드당 처리량과 목표 p95가 필요합니다.");
-        }
         var state = state(id);
         if (em.find(HAConfiguration.class, id) == null) em.persist(new HAConfiguration(id));
-        String token = state.getEncryptedToken();
-        if (request.reporterToken() != null && !request.reporterToken().isBlank()) {
-            if (request.reporterToken().length() < 32 || request.reporterToken().length() > 256) {
-                throw new ResponseStatusException(BAD_REQUEST, "보고 토큰은 32~256자여야 합니다.");
-            }
-            token = cipher.encrypt(request.reporterToken());
-        }
-        if (token == null) throw new ResponseStatusException(BAD_REQUEST, "보고 토큰이 필요합니다.");
         try {
             state.configure(
                     request.enabled(),
-                    request.reporterId(),
-                    token,
-                    request.capacityPerReplica(),
-                    request.targetP95Millis(),
+                    request.scaleOutCpuPercent(),
+                    request.scaleInCpuPercent(),
+                    request.scaleOutDiskReadMiB(),
                     request.outSeconds() == null ? 60 : request.outSeconds(),
                     request.inSeconds() == null ? 600 : request.inSeconds(),
                     request.cooldownSeconds() == null ? 300 : request.cooldownSeconds());
@@ -132,47 +105,43 @@ public class ReadScalingService {
         return view(id);
     }
 
-    public void report(String id, String token, Report report) {
+    @Transactional(readOnly = true)
+    public List<String> clusterIds() {
+        return em.createQuery("select c.id from DatabaseCluster c", String.class).getResultList();
+    }
+
+    /** 화면 접속과 관계없이 Worker가 호출한다. 정책 행 잠금으로 중복 판단을 직렬화한다. */
+    public void tick(String id) {
         var cluster = clusters.require(id);
         var state = state(id);
-        if (token == null
-                || state.getEncryptedToken() == null
-                || !java.security.MessageDigest.isEqual(
-                        token.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                        cipher.decrypt(state.getEncryptedToken())
-                                .getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
-            throw new ResponseStatusException(UNAUTHORIZED, "읽기 계측 인증 실패");
+        if (reconcilePending(state)) return;
+        if (!state.usesAgentResources()) {
+            state.hold("Agent 관측 기반 정책을 설정하세요.");
+            return;
         }
-        if (!java.util.Objects.equals(report.reporterId(), state.getReporterId())
-                || report.policyVersion() != state.getPolicyVersion()
-                || report.topologyVersion() != cluster.getTopologyVersion()) {
-            throw new ResponseStatusException(CONFLICT, "보고자·정책·토폴로지가 변경되었습니다.");
-        }
-        try {
-            if (report.sample() == null) throw new IllegalArgumentException("계측 구간이 필요합니다.");
-            report.sample().validate();
-        } catch (IllegalArgumentException invalid) {
-            throw new ResponseStatusException(BAD_REQUEST, invalid.getMessage());
-        }
-        Instant end = report.sample().end();
-        if (end.isAfter(clock.instant())
-                || end.isBefore(clock.instant().minus(ReadScalePolicy.FRESHNESS))
-                || (state.getMetricEnd() != null
-                        && (report.sample().start().isBefore(state.getMetricEnd())
-                                || !end.isAfter(state.getMetricEnd())))) {
-            throw new ResponseStatusException(CONFLICT, "계측이 오래되었거나 중복·겹침·미래 구간입니다.");
+        var ids =
+                replicas.list(id).stream()
+                        .filter(ReplicaService.View::eligible)
+                        .map(ReplicaService.View::instanceId)
+                        .toList();
+        var observation = loadReader.read(ids, clock.instant(), false);
+        if (observation.blockedReason() != null) {
+            state.hold(observation.blockedReason());
+            return;
         }
         try {
-            state.receive(json.writeValueAsString(report.sample()), end, report.topologyVersion());
-        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
-            throw new IllegalStateException("계측 저장 실패", failure);
+            state.receive(
+                    json.writeValueAsString(observation.sample()),
+                    observation.sample().end(),
+                    cluster.getTopologyVersion());
+        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+            throw new IllegalStateException(invalid);
         }
-        evaluate(cluster, state, report.sample());
+        evaluate(cluster, state, observation.sample());
     }
 
     private void evaluate(
             DatabaseCluster cluster, ReadScalingState state, ReadScalePolicy.Sample sample) {
-        if (reconcilePending(state)) return;
         if (!state.isEnabled()) {
             state.hold("자동 확장이 비활성 상태입니다.");
             return;
@@ -201,24 +170,30 @@ public class ReadScalingService {
                         .observe(
                                 sample,
                                 clock.instant(),
-                                state.getCapacityPerReplica(),
-                                state.getTargetP95Millis(),
+                                state.outCpu(),
+                                state.inCpu(),
+                                state.outReadMiB(),
                                 Math.toIntExact(ready),
                                 cluster.getMinimumReplicas(),
                                 cluster.getMaximumReplicas());
         if (decision.action() == ReadScalePolicy.Action.HOLD) {
-            if (!state.isExpansionPaused() && !state.needsEffectCheck())
-                state.decision(decision.reason());
+            state.decision(decision.reason());
             return;
         }
         if (decision.action() == ReadScalePolicy.Action.OUT) {
+            if (sample.hostCpuPercent() >= 85
+                    || sample.hostMemoryAvailableBytes() < 1536L * 1024 * 1024) {
+                state.blockExpansion("호스트 자원 부족: CPU 85% 이상 또는 가용 메모리 1.5 GiB 미만", clock.instant());
+                return;
+            }
+
             if (state.isExpansionPaused() || state.needsEffectCheck()) {
                 state.hold("증설 효과 미확인 또는 개선 없음 · 추가 증설 보류");
                 return;
             }
             blocked = admission.scaleOutBlockReason(cluster.getId());
             if (blocked != null) {
-                state.hold(blocked);
+                state.blockExpansion(blocked, clock.instant());
                 return;
             }
             var created =
@@ -271,51 +246,29 @@ public class ReadScalingService {
     }
 
     private String safetyBlock(DatabaseCluster cluster) {
-        var backup =
-                em.find(
-                        com.dbfleetops.backup.domain.BackupPolicy.class,
-                        cluster.getPrimaryDatabaseId());
-        if (backup != null && backup.isEnabled()) {
-            var job =
-                    backup.getLastJobId() == null
-                            ? null
-                            : em.find(OperationJob.class, backup.getLastJobId());
-            if (job == null || job.getStatus() != JobStatus.SUCCEEDED) {
-                return "활성 백업 정책의 최근 작업 성공·검증을 확인해야 합니다.";
-            }
-        }
         var assessment =
                 observations
                         .snapshot(cluster.getId(), failover.policy(cluster.getId()))
                         .assessment();
         if (assessment.state() != FailureAssessment.State.HEALTHY) {
-            return "HA 관측이 정상으로 확정되지 않았습니다: " + assessment.state();
+            return "HA 확인 대기: " + assessment.reason();
         }
-        var transitions =
-                em.createQuery(
-                                "select r from TransitionRun r where r.clusterId=:id",
-                                TransitionRun.class)
-                        .setParameter("id", cluster.getId())
-                        .getResultList();
-        if (transitions.stream()
+        if (transitions(cluster).stream()
                 .anyMatch(
                         run ->
                                 Set.of("REQUESTED", "EXECUTING", "REQUIRES_INSPECTION")
-                                                .contains(run.getState())
-                                        || (run.isServiceRestored()
-                                                && run.getTargetInstanceId()
-                                                        .equals(cluster.getPrimaryInstanceId())
-                                                && !"PROTECTED"
-                                                        .equals(run.getProtectionState())))) {
-            return "전환 또는 새 Primary의 데이터 보호 복구가 완료되지 않았습니다.";
+                                        .contains(run.getState()))) {
+            return "진행 중이거나 결과가 미확정인 전환 작업을 먼저 완료해야 합니다.";
         }
         long activeJobs =
                 em.createQuery(
                                 "select count(j) from OperationJob j where j.targetDatabaseId=:id"
-                                        + " and j.status in :states",
+                                        + " and j.status in :states and j.jobType <> :workload",
                                 Long.class)
                         .setParameter("id", cluster.getPrimaryDatabaseId())
                         .setParameter("states", List.of(JobStatus.QUEUED, JobStatus.RUNNING))
+                        .setParameter(
+                                "workload", com.dbfleetops.operation.job.domain.JobType.WORKLOAD)
                         .getSingleResult();
         if (activeJobs > 0) return "기존 백업·복구·관리 작업 완료를 기다립니다.";
         long uncertain =
@@ -328,8 +281,19 @@ public class ReadScalingService {
         return uncertain > 0 ? "호스트의 미확정 작업을 먼저 확인해야 합니다." : null;
     }
 
+    private List<TransitionRun> transitions(DatabaseCluster cluster) {
+        return em.createQuery(
+                        "select r from TransitionRun r where r.clusterId=:id", TransitionRun.class)
+                .setParameter("id", cluster.getId())
+                .getResultList();
+    }
+
     private ReadScalingState state(String id) {
-        var state = em.find(ReadScalingState.class, id);
+        var state =
+                em.find(
+                        ReadScalingState.class,
+                        id,
+                        jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         if (state == null) {
             state = new ReadScalingState(id);
             em.persist(state);
@@ -338,7 +302,7 @@ public class ReadScalingService {
     }
 
     private ReadScalePolicy.Sample sample(ReadScalingState state) {
-        if (state.getSampleJson() == null) return null;
+        if (!state.usesAgentResources() || state.getSampleJson() == null) return null;
         try {
             return json.readValue(state.getSampleJson(), ReadScalePolicy.Sample.class);
         } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
@@ -351,15 +315,18 @@ public class ReadScalingService {
         var state = state(id);
         var rows = replicas.list(id);
         return new View(
-                state.isEnabled(),
+                state.isEnabled() && state.usesAgentResources(),
                 state.getPolicyVersion(),
-                state.getReporterId(),
-                state.getCapacityPerReplica(),
-                state.getTargetP95Millis(),
+                state.outCpu(),
+                state.inCpu(),
+                state.outReadMiB(),
                 state.getOutSeconds(),
                 state.getInSeconds(),
                 state.getCooldownSeconds(),
                 state.getReason(),
+                state.getExpansionEffectReason(),
+                state.getLastScaleOutBlockedReason(),
+                state.getLastScaleOutBlockedAt(),
                 state.getPendingJobId(),
                 state.isExpansionPaused(),
                 cluster.getTargetReplicas(),

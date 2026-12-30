@@ -6,7 +6,7 @@ import lombok.Getter;
 
 import java.time.Instant;
 
-/** 노드별 마지막 부하 관측이다. HA 판단이나 과거 시계열 저장에 사용하지 않는다. */
+/** 노드별 마지막 부하 관측이다. 화면 표시와 Replica 자원 부하 판단에 사용하며 Primary 선출에는 사용하지 않는다. */
 @Entity
 @Getter
 public class NodeTelemetrySnapshot {

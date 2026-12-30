@@ -20,8 +20,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Instant;
-import java.util.Map;
 import java.util.UUID;
 
 @SpringBootTest(
@@ -38,7 +36,6 @@ class ReadScalingApiTest {
     @Autowired ObjectMapper json;
     @Autowired com.dbfleetops.replication.application.ReplicaService replicas;
     @Autowired com.dbfleetops.replication.application.ReplicaAdmissionService admission;
-    private static final String TOKEN = "read-metrics-test-token-32-characters";
 
     private ClusterService.View cluster() {
         var agent =
@@ -93,186 +90,27 @@ class ReadScalingApiTest {
         org.assertj.core.api.Assertions.assertThat(requestedBy).isEqualTo("read-autoscaling");
     }
 
-    private void configure(String id) throws Exception {
+    @Autowired com.dbfleetops.ha.application.ReadScalingService scaling;
+
+    @Test
+    void resourcePolicyNeedsNoReporterAndRemovedReportApiIsUnavailable() throws Exception {
+        var cluster = cluster();
         api.perform(
-                        put("/api/clusters/" + id + "/read-scaling")
+                        put("/api/clusters/" + cluster.clusterId() + "/read-scaling")
                                 .contentType("application/json")
                                 .content(
-                                        json.writeValueAsString(
-                                                Map.of(
-                                                        "enabled",
-                                                        true,
-                                                        "reporterId",
-                                                        "orders",
-                                                        "reporterToken",
-                                                        TOKEN,
-                                                        "capacityPerReplica",
-                                                        100,
-                                                        "targetP95Millis",
-                                                        50))))
+                                        "{\"enabled\":true,\"scaleOutCpuPercent\":70,\"scaleInCpuPercent\":25,\"scaleOutDiskReadMiB\":0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("enabled").value(true))
-                .andExpect(
-                        content()
-                                .string(
-                                        org.hamcrest.Matchers.not(
-                                                org.hamcrest.Matchers.containsString(TOKEN))));
-    }
-
-    @Test
-    void authenticatedReadMetricsAreBoundToTopologyAndCannotReplay() throws Exception {
-        var cluster = cluster();
-        configure(cluster.clusterId());
-        var end = Instant.now().minusSeconds(1);
-        String body =
-                json.writeValueAsString(
-                        Map.of(
-                                "reporterId",
-                                "orders",
-                                "policyVersion",
-                                1,
-                                "topologyVersion",
-                                cluster.topologyVersion(),
-                                "sample",
-                                Map.of(
-                                        "start",
-                                        end.minusSeconds(10),
-                                        "end",
-                                        end,
-                                        "offered",
-                                        1900,
-                                        "completed",
-                                        1800,
-                                        "errors",
-                                        0,
-                                        "p95Millis",
-                                        80,
-                                        "inFlight",
-                                        0)));
-        String path = "/api/clusters/" + cluster.clusterId() + "/read-metrics";
-        api.perform(
-                        post(path)
-                                .header("X-Read-Metrics-Token", "wrong")
-                                .contentType("application/json")
-                                .content(body))
-                .andExpect(status().isUnauthorized());
-        api.perform(
-                        post(path)
-                                .header("X-Read-Metrics-Token", TOKEN)
-                                .contentType("application/json")
-                                .content(body))
-                .andExpect(status().isAccepted());
-        api.perform(
-                        post(path)
-                                .header("X-Read-Metrics-Token", TOKEN)
-                                .contentType("application/json")
-                                .content(body))
-                .andExpect(status().isConflict());
+                .andExpect(jsonPath("reporterId").doesNotExist());
+        scaling.tick(cluster.clusterId());
         api.perform(get("/api/clusters/" + cluster.clusterId() + "/read-scaling"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("sample.offered").value(1900))
-                .andExpect(jsonPath("reason").value(org.hamcrest.Matchers.containsString("HA")));
-    }
-
-    @Test
-    void persistedObservationWindowSurvivesDatabaseTimestampPrecision() throws Exception {
-        var cluster = cluster();
-        configure(cluster.clusterId());
-        var base = Instant.parse("2026-12-21T00:00:00.123456789Z");
-        com.dbfleetops.ha.domain.ReadScalePolicy.Decision last = null;
-        for (int second = 10; second <= 60; second += 10) {
-            int time = second;
-            last =
-                    transaction.execute(
-                            tx -> {
-                                var state =
-                                        em.find(
-                                                com.dbfleetops.ha.domain.ReadScalingState.class,
-                                                cluster.clusterId());
-                                return state.getPolicy()
-                                        .observe(
-                                                new com.dbfleetops.ha.domain.ReadScalePolicy.Sample(
-                                                        base.plusSeconds(time - 10),
-                                                        base.plusSeconds(time),
-                                                        1900,
-                                                        1900,
-                                                        0,
-                                                        80.0,
-                                                        0L),
-                                                base.plusSeconds(time),
-                                                100,
-                                                50,
-                                                2,
-                                                2,
-                                                4);
-                            });
-        }
-        org.assertj.core.api.Assertions.assertThat(last.action())
-                .isEqualTo(com.dbfleetops.ha.domain.ReadScalePolicy.Action.OUT);
-    }
-
-    @Test
-    void failedScheduledBackupBlocksScalingBeforeCapacityChanges() throws Exception {
-        var cluster = cluster();
-        configure(cluster.clusterId());
-        transaction.executeWithoutResult(
-                tx -> {
-                    var managed = em.find(DatabaseCluster.class, cluster.clusterId());
-                    var policy =
-                            new com.dbfleetops.backup.domain.BackupPolicy(
-                                    managed.getPrimaryDatabaseId());
-                    policy.configure(true, 3600, 7, Instant.now());
-                    var job =
-                            com.dbfleetops.operation.job.domain.OperationJob.create(
-                                    com.dbfleetops.operation.job.domain.JobType.BACKUP,
-                                    managed.getPrimaryDatabaseId(),
-                                    "test",
-                                    UUID.randomUUID().toString(),
-                                    java.time.LocalDateTime.now());
-                    em.persist(job);
-                    em.flush();
-                    job.start(
-                            "test",
-                            java.time.LocalDateTime.now(),
-                            java.time.LocalDateTime.now().plusMinutes(1));
-                    job.fail(java.time.LocalDateTime.now(), "BACKUP_FAILED", "백업 검증 실패");
-                    policy.scheduled(job.getId(), Instant.now());
-                    em.persist(policy);
-                });
-        var end = Instant.now().minusSeconds(1);
+                .andExpect(jsonPath("pendingJobId").isEmpty());
         api.perform(
                         post("/api/clusters/" + cluster.clusterId() + "/read-metrics")
-                                .header("X-Read-Metrics-Token", TOKEN)
                                 .contentType("application/json")
-                                .content(
-                                        json.writeValueAsString(
-                                                Map.of(
-                                                        "reporterId",
-                                                        "orders",
-                                                        "policyVersion",
-                                                        1,
-                                                        "topologyVersion",
-                                                        cluster.topologyVersion(),
-                                                        "sample",
-                                                        Map.of(
-                                                                "start",
-                                                                end.minusSeconds(10),
-                                                                "end",
-                                                                end,
-                                                                "offered",
-                                                                1900,
-                                                                "completed",
-                                                                1900,
-                                                                "errors",
-                                                                0,
-                                                                "p95Millis",
-                                                                80,
-                                                                "inFlight",
-                                                                0)))))
-                .andExpect(status().isAccepted());
-        api.perform(get("/api/clusters/" + cluster.clusterId() + "/read-scaling"))
-                .andExpect(jsonPath("reason").value(org.hamcrest.Matchers.containsString("백업")))
-                .andExpect(jsonPath("allocated").value(0));
+                                .content("{}"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -301,24 +139,13 @@ class ReadScalingApiTest {
     }
 
     @Test
-    void enablingWithoutMeasuredCapacityIsRejected() throws Exception {
+    void invalidCpuThresholdIsRejected() throws Exception {
         var cluster = cluster();
         api.perform(
                         put("/api/clusters/" + cluster.clusterId() + "/read-scaling")
                                 .contentType("application/json")
                                 .content(
-                                        json.writeValueAsString(
-                                                Map.of(
-                                                        "enabled",
-                                                        true,
-                                                        "reporterId",
-                                                        "orders",
-                                                        "reporterToken",
-                                                        TOKEN,
-                                                        "capacityPerReplica",
-                                                        0,
-                                                        "targetP95Millis",
-                                                        50))))
+                                        "{\"enabled\":true,\"scaleOutCpuPercent\":20,\"scaleInCpuPercent\":25,\"scaleOutDiskReadMiB\":0}"))
                 .andExpect(status().isBadRequest());
     }
 }

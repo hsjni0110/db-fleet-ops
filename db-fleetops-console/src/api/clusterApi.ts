@@ -206,35 +206,38 @@ export async function requestSwitchover(
 export interface ReadScaling {
   enabled: boolean;
   policyVersion: number;
-  reporterId: string | null;
-  capacityPerReplica: number;
-  targetP95Millis: number;
+  scaleOutCpuPercent: number;
+  scaleInCpuPercent: number;
+  scaleOutDiskReadMiB: number;
   outSeconds: number;
   inSeconds: number;
   cooldownSeconds: number;
   reason: string;
+  expansionEffectReason?: string | null;
+  lastScaleOutBlockedReason?: string | null;
+  lastScaleOutBlockedAt?: string | null;
   pendingJobId: number | null;
   expansionPaused: boolean;
   target: number;
   ready: number;
   allocated: number;
   sample: {
-    start: string;
     end: string;
-    offered: number;
-    completed: number;
-    errors: number;
-    inFlight: number;
-    p95Millis: number | null;
+    averageCpuPercent: number;
+    maxCpuPercent: number;
+    maxDiskReadMiBPerSecond: number | null;
+    selectPerSecond: number;
+    activeQueries: number;
+    hostCpuPercent: number;
+    hostMemoryAvailableBytes: number;
   } | null;
 }
 
 export interface ReadScalingConfiguration {
   enabled: boolean;
-  reporterId: string;
-  reporterToken?: string;
-  capacityPerReplica: number;
-  targetP95Millis: number;
+  scaleOutCpuPercent: number;
+  scaleInCpuPercent: number;
+  scaleOutDiskReadMiB: number;
   outSeconds: number;
   inSeconds: number;
   cooldownSeconds: number;

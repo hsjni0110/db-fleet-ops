@@ -90,10 +90,9 @@ watch(
 const editingScaling = ref(false);
 const scaleForm = reactive<ReadScalingConfiguration>({
   enabled: false,
-  reporterId: "",
-  reporterToken: "",
-  capacityPerReplica: 0,
-  targetP95Millis: 0,
+  scaleOutCpuPercent: 70,
+  scaleInCpuPercent: 25,
+  scaleOutDiskReadMiB: 0,
   outSeconds: 60,
   inSeconds: 600,
   cooldownSeconds: 300,
@@ -104,10 +103,9 @@ function editScaling() {
   const current = scaling.value;
   Object.assign(scaleForm, {
     enabled: current.enabled,
-    reporterId: current.reporterId ?? "",
-    reporterToken: "",
-    capacityPerReplica: current.capacityPerReplica,
-    targetP95Millis: current.targetP95Millis,
+    scaleOutCpuPercent: current.scaleOutCpuPercent,
+    scaleInCpuPercent: current.scaleInCpuPercent,
+    scaleOutDiskReadMiB: current.scaleOutDiskReadMiB,
     outSeconds: current.outSeconds,
     inSeconds: current.inSeconds,
     cooldownSeconds: current.cooldownSeconds,
@@ -118,7 +116,6 @@ async function saveScaling() {
   busy.value = true;
   try {
     await configureReadScaling(selectedId.value, scaleForm);
-    scaleForm.reporterToken = "";
     editingScaling.value = false;
     await refresh();
   } catch (failure) {
@@ -130,7 +127,7 @@ async function saveScaling() {
 const metricStale = computed(
   () =>
     !scaling.value?.sample ||
-    now.value - Date.parse(scaling.value.sample.end) > 30000,
+    now.value - Date.parse(scaling.value.sample.end) > 15000,
 );
 const availablePrimaries = computed(() =>
   instances.value.filter(
@@ -162,7 +159,6 @@ const pendingSwitchover = new Map<string, string>();
 function selectCluster() {
   clearSelection();
   editingScaling.value = false;
-  scaleForm.reporterToken = "";
   void refresh();
 }
 
@@ -478,7 +474,6 @@ onUnmounted(() => {
             v-model="editingScaling"
             title="Auto Scaling 설정"
             width="min(640px, 95vw)"
-            @closed="scaleForm.reporterToken = ''"
           >
             <el-form
               label-position="top"
@@ -492,36 +487,36 @@ onUnmounted(() => {
               <el-form-item label="자동 증감"
                 ><el-switch v-model="scaleForm.enabled"
               /></el-form-item>
-              <el-form-item>
-                <template #label
-                  ><HelpLabel v-bind="scalingTerms.reporter" /></template
-                ><el-input v-model="scaleForm.reporterId" maxlength="64"
-              /></el-form-item>
-              <el-form-item>
-                <template #label
-                  ><HelpLabel v-bind="scalingTerms.token" /></template
-                ><el-input
-                  v-model="scaleForm.reporterToken"
-                  type="password"
-                  autocomplete="new-password"
-                  placeholder="최초 설정 32자 이상 · 공백이면 기존 값 유지"
-              /></el-form-item>
-              <el-form-item>
-                <template #label
-                  ><HelpLabel v-bind="scalingTerms.capacity" /></template
-                ><el-input-number
-                  v-model="scaleForm.capacityPerReplica"
-                  :min="0.01"
-              /></el-form-item>
-              <el-form-item>
-                <template #label
-                  ><HelpLabel
-                    :label="`${scalingTerms.latency.label} (ms)`"
-                    :help="scalingTerms.latency.help" /></template
-                ><el-input-number
-                  v-model="scaleForm.targetP95Millis"
-                  :min="0.01"
-              /></el-form-item>
+              <el-form-item
+                v-for="field in [
+                  {
+                    key: 'scaleOutCpuPercent',
+                    term: scalingTerms.outCpu,
+                    min: 1,
+                    max: 100,
+                  },
+                  {
+                    key: 'scaleInCpuPercent',
+                    term: scalingTerms.inCpu,
+                    min: 1,
+                    max: 99,
+                  },
+                  {
+                    key: 'scaleOutDiskReadMiB',
+                    term: scalingTerms.diskRead,
+                    min: 0,
+                    max: 100000,
+                  },
+                ] as const"
+                :key="field.key"
+              >
+                <template #label><HelpLabel v-bind="field.term" /></template>
+                <el-input-number
+                  v-model="scaleForm[field.key]"
+                  :min="field.min"
+                  :max="field.max"
+                />
+              </el-form-item>
               <el-form-item>
                 <template #label
                   ><HelpLabel
@@ -553,21 +548,14 @@ onUnmounted(() => {
                   :max="86400"
               /></el-form-item>
               <p>
-                정책 저장 시 판단 창을 초기화합니다. 전체 읽기 전용 요청을
-                보고하는 계측기를 먼저 연결하세요. Primary 조회와 쓰기는
-                제외합니다. Replica 생성은 기존 seed 절차를 사용하여 쓰기를 최대
-                30초 일시 중지할 수 있으며, 제한을 넘으면 생성을 중단합니다.
+                Agent가 수집한 Replica 부하로 판단합니다. 설정 저장 시 판단
+                기간이 초기화됩니다. Replica 생성 중 쓰기는 최대 30초 중지될 수
+                있습니다.
               </p>
               <el-button type="primary" native-type="submit" :loading="busy"
                 >저장</el-button
               >
-              <el-button
-                @click="
-                  editingScaling = false;
-                  scaleForm.reporterToken = '';
-                "
-                >취소</el-button
-              >
+              <el-button @click="editingScaling = false">취소</el-button>
             </el-form>
           </el-dialog>
         </template>

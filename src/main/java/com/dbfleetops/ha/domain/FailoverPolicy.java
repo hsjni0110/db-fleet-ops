@@ -8,9 +8,23 @@ import java.time.Instant;
 /** 장애 분류는 전환 허가가 아니다. 최종 GTID와 실제 차단은 실행 단계에서 별도로 확인한다. */
 public class FailoverPolicy {
     public FailureAssessment evaluate(ObservationWindow window, HAPolicy policy, Instant now) {
-        var service = window.state(SERVICE, now, policy.freshness());
-        var direct = window.state(DIRECT, now, policy.freshness());
-        var management = window.state(MANAGEMENT, now, policy.freshness());
+        var paths =
+                new java.util.EnumMap<ObservationWindow.Path, ObservationWindow.PathState>(
+                        ObservationWindow.Path.class);
+        for (var path : ObservationWindow.Path.values())
+            paths.put(path, window.state(path, now, policy.freshness()));
+        return evaluate(paths, window.topologyVersion(), policy);
+    }
+
+    /** 공유 관측도 로컬 관측과 동일한 장애 판정 규칙을 적용한다. */
+    public FailureAssessment evaluate(
+            java.util.Map<ObservationWindow.Path, ObservationWindow.PathState> states,
+            long topologyVersion,
+            HAPolicy policy) {
+        var unknown = new ObservationWindow.PathState(false, 0, 0, java.util.List.of());
+        var service = states.getOrDefault(SERVICE, unknown);
+        var direct = states.getOrDefault(DIRECT, unknown);
+        var management = states.getOrDefault(MANAGEMENT, unknown);
         var paths = java.util.List.of(service, direct, management);
         FailureAssessment.State state;
         String reason;
@@ -36,10 +50,6 @@ public class FailoverPolicy {
         }
         var ids = paths.stream().flatMap(path -> path.probeIds().stream()).toList();
         return new FailureAssessment(
-                state,
-                reason,
-                ids,
-                window.topologyVersion(),
-                state == CONFIRMED && policy.enabled());
+                state, reason, ids, topologyVersion, state == CONFIRMED && policy.enabled());
     }
 }

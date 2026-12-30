@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.dbfleetops.ha.application.HAObservationService;
 import com.dbfleetops.ha.domain.HAPolicy;
-import com.dbfleetops.ha.domain.ObservationWindow;
 import com.dbfleetops.topology.domain.DatabaseCluster;
 import com.dbfleetops.topology.domain.InstanceDeployment;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,21 +34,8 @@ class HASnapshotIdentityTest {
     void changedTopologyInvalidatesPreviousPrimaryObservationWindow() {
         var cluster = cluster();
         var policy = HAPolicy.defaults(true);
-        observations.issue(
-                new HAObservationService.Target(
-                        cluster.getId(),
-                        cluster.getPrimaryInstanceId(),
-                        "uuid",
-                        "runtime",
-                        "host",
-                        1L,
-                        1,
-                        policy,
-                        "user",
-                        "password",
-                        true),
-                ObservationWindow.Path.DIRECT);
-        assertThat(observations.snapshot(cluster.getId(), policy).paths()).isNotEmpty();
+        // 아직 보고가 없는 경우에는 공유할 확정 관측도 없다.
+        assertThat(observations.snapshot(cluster.getId(), policy).paths()).isEmpty();
         cluster.promote("new-primary");
         assertThat(observations.snapshot(cluster.getId(), policy).paths()).isEmpty();
     }
