@@ -2,7 +2,7 @@
 
 ## 1. 이 문서의 범위
 
-이 문서는 DB FleetOps를 Docker Compose와 Kubernetes 예제로 실행하고, 상태와 주요 운영 지표를 확인하는 방법을 설명합니다.
+현재 HA 실험의 기본 배포는 Docker Compose와 호스트별 Go Agent이다. 이 문서는 기동 설정과 기존 관측 실험을 설명한다. Kubernetes 부분은 제어부 배포 예제이며 관리 MySQL의 HA Operator나 검증된 대안 구성이 아니다. 현재 HA 구조는 [HA 아키텍처](ha/architecture.md)를 따른다.
 
 중앙 관제 서버, Worker와 Agent를 나눈 이유는 [4번 문서](4-중앙-관제-서버와-Go-Agent-분리-구조.md)를 참고합니다. 이 문서에서는 그 구조를 어떻게 실행하고 관찰하는지만 다룹니다.
 
@@ -12,7 +12,7 @@ Docker Compose는 다음 구성요소를 실행합니다.
 
 ```text
 Metadata MySQL   Job, Task와 운영 장부 저장
-Target MySQL     로컬 기능 확인 대상
+Target MySQL     fixture 프로필로 선택 기동하는 로컬 기능 확인 대상
 API              HTTP 요청과 Agent API 처리
 Worker           대기 Job 확인과 실행
 Go Agent         Target MySQL 현장 작업 실행

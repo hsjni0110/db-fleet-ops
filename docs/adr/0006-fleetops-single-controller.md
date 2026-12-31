@@ -1,6 +1,6 @@
 # ADR-0006. FleetOps 단일 Controller와 실행기
 
-**상태:** 채택 — ADR-0012에 따른 호스트별 실행 경계 반영 · 구현 검증 전
+**상태:** 채택 · 동일 Docker 호스트의 구현과 수용 결과는 [실험 기록](../ha/experiments.md) 참조. 다중 물리 호스트 검증 완료를 뜻하지 않는다.
 
 ## 배경과 결정
 
@@ -20,5 +20,5 @@
 
 Step 02/06/08에서 중복 요청·재시작·지연 완료·fencing 불확실 시 상충 변경 0과 근거 표시.
 
-[현재 설계](../plans/replication-ha/design.md) · [현재 전체 계획](../11-Replication-HA-DR-확장-계획.md)
+[현재 설계](../plans/replication-ha/design.md) · [실험 목적과 결과](../ha/experiments.md)
 

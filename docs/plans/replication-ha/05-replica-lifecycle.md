@@ -1,12 +1,14 @@
 # Step 05. Replica 구성과 읽기 경로 구현 계획
 
+> 개발 당시의 설계·실행 기록이다. 현재 전략과 계측 방식의 변경 사항은 [기록 안내](README.md)와 [현재 실험 설명](../../ha/experiments.md)을 따른다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 체크리스트 순서로 실행하며 전체 변경 후 검토한다.
 
 **상태:** 구현·수용 검증 완료 · **선행:** 04
 **Goal:** 검증된 전체 업무 데이터 seed로 Replica를 생성하고 동기화 후 읽기에 편입한다.
 **Architecture:** FleetOps 제어부 + 호스트별 Agent + Docker. 기존 업무 흐름과 공통 식별·실행 경계를 연결한다.
 **Tech Stack:** 기존 Spring Boot/Java, Go, MySQL, Docker, Vue, Testcontainers.
-**Spec:** [플랫폼 설계](design.md) · [전체 계획](../../11-Replication-HA-DR-확장-계획.md)
+**Spec:** [플랫폼 설계](design.md) · [실험 목적과 결과](../../ha/experiments.md)
 **이유 한 줄:** 백업/복구가 가능한 것과 전체 복제 사본으로 사용할 수 있는 것은 달라 별도 적격 검증이 필요하다.
 
 ## Global Constraints

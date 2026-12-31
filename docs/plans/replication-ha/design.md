@@ -1,7 +1,7 @@
 # FleetOps DB 운영지원 플랫폼 설계 계약
 
 **상태:** Step 00~08 완료 · [전체 수명 수용 결과](08-result.md)
-**근거:** [전체 계획](../../11-Replication-HA-DR-확장-계획.md), [ADR-0012](../../adr/0012-host-agent-docker-platform.md), [ADR-0013](../../adr/0013-platform-operation-contracts.md)
+**근거:** [실험 목적과 결과](../../ha/experiments.md), [ADR-0012](../../adr/0012-host-agent-docker-platform.md), [ADR-0013](../../adr/0013-platform-operation-contracts.md)
 
 ## 1. 목적·범위·전역 제약
 
@@ -140,11 +140,11 @@ BinlogSegment는 sourceUuid, 파일/시작·끝 위치, GTID 범위, checksum, �
 
 GTID 단일 Primary 복제를 사용하며 snapshot/lag=0/Semisync 표시만으로 무손실을 추정하지 않는다. 최초 자동 관리 대상은 동일 지원 프로필·통제된 업무 스키마의 관리형 클러스터다. 복제 필터·빈 GTID skip·우회 쓰기·미관리 DDL은 감지 시 편입/승격을 차단한다.
 
-HA/계획 전환 순서(PITR에는 아래 §8.1 적용): 관측 신선도/진행 작업 확인 → 서비스 쓰기 중단·기존 연결 처리 → 구 Primary의 모든 쓰기 경로 격리·진행 transaction 처리 → 최종 GTID F 확보 → 정확한 컨테이너 중지·재시작 정책 해제·독립 쓰기 probe → F를 포함하고 seed lineage가 검증된 후보 catch-up → 승격·endpoint 갱신 → 실제 commit → 재시도 전 ACK 검증 → 복제/백업/관측 재연결·부족한 Replica 보충.
+HA/계획 전환의 원본 접근 가능 경로: 관측·작업 충돌 확인 → 후보 선정 → 기존 쓰기 종료 대기 → 원본 쓰기 차단 → 최종 GTID 확보 → 후보 catch-up과 스키마·데이터 비교 → 기존 컨테이너 종료·재시작 금지와 SQL 실행 불가 확인 → 승격·라우팅 변경 → 서비스 commit 확인. 후속 백업·Replica 보충은 서비스 재개와 별도로 진행한다. 정확한 코드 순서와 후보 선택 방식은 [HA 아키텍처](../../ha/architecture.md)를 따른다.
 
 전환 전 기존 쓰기 트랜잭션은 최대 30초 동안 종료를 기다린다. 기한 안에 끝나지 않으면 전환을 중단하며 업무 연결 강제 종료·강제 롤백·후보 승격을 수행하지 않는다. 대기 완료만으로 안전하다고 판단하지 않고, 새 쓰기 차단과 최종 F 확보를 별도로 확인한다. 첫 쓰기 차단 명령 직전부터 서비스 commit 검증까지 전체 30초 예산을 공유한다. 초과 시 추가 전환을 중단하고 실제 상태 점검이 필요한 상태로 남기며 자동 원복하지 않는다. 이미 전달된 외부 명령의 미실행이나 30초 이내 서비스 복구를 보장하는 정책은 아니다.
 
-Primary 강제 종료/hang으로 F를 얻지 못하거나 호스트/Agent/Docker에 접근하지 못해 차단을 확인할 수 없으면 BLOCKED다. 물리 호스트 차단 장치가 없으면 해당 장애를 자동 복구한다고 주장하지 않는다. 죽은 볼륨 격리 복구로 F를 얻는 자동화는 후속이다. 이 제한은 Safety 통과와 Availability 복구 성공을 구분한다.
+LOSSLESS는 Primary 강제 종료/hang으로 최종 GTID를 얻지 못하면 중단한다. BEST_EFFORT는 운영자가 유실 가능성에 동의하고 원본 컨테이너 종료를 확인한 경우, 후보 GTID·Relay Log·Fencing 검증 후 전환할 수 있다. 최종 GTID와 유실량은 미확인으로 남긴다. 두 전략 모두 호스트/Agent/Docker에 접근하지 못해 차단을 확인할 수 없으면 중단한다. [ADR-0020](../../adr/0020-configurable-failover-strategy.md)을 따른다. 물리 호스트 차단 장치가 없으면 해당 장애를 자동 복구한다고 주장하지 않는다. 죽은 볼륨 격리 복구로 F를 얻는 자동화는 후속이다. 이 제한은 Safety 통과와 Availability 복구 성공을 구분한다.
 
 GTID/행/업무 검증을 모두 적용한다. 전체 데이터 검증은 쓰기 중단과 공통 기준점에서 수행하고 온라인 범용 checksum은 후속이다. ACK 원장은 실험 판정용이며 Controller의 비공개 정답 입력으로 사용하지 않는다. UNKNOWN과 snapshot별 원장 cutoff, 재시도 전후 판정을 유지한다.
 
@@ -158,7 +158,8 @@ Replica는 생성→seed→catch-up→적격→읽기 편입. 생성 중은 예�
 
 | 의도 | 후보 자격 | 전환 후 판정 |
 |---|---|---|
-| HA_FAILOVER / PLANNED_SWITCHOVER | 기존 Primary의 최종 F 포함, 전체 seed lineage·동기화·적격성 검증 | 실험 원장 기준 ACK 유실0·중복0 |
+| LOSSLESS HA / PLANNED_SWITCHOVER | 원본 최종 GTID 포함, 전체 seed 출처·동기화·적격성 검증 | 확인 가능한 성공 응답 거래의 보존과 서비스 commit |
+| BEST_EFFORT HA | 실제 종료·재시작 금지, 전체 후보 신원·GTID 포함 관계·Relay Log 적용 | 서비스 commit과 유실 가능성을 함께 기록. 최종 GTID 미확인 시 무손실 주장 금지 |
 | PITR_CUTOVER | 승인된 recoveryRunId/targetInstanceId/복구 기준점·범위/검증 결과 version/규칙 version/topology version 및 제외 범위·재처리 영향에 연결된 명시적 요청 | 승인 시점 데이터와 업무 규칙 유지, 제외 범위를 HA 유실로 집계하지 않음 |
 
 PITR 전환 승인은 승인 검증 완료 후 10분간 유효하다. 만료 시 재검증·재승인이 필요하며, 후보·검증 규칙·토폴로지가 바뀌면 남은 시간과 관계없이 무효다. 기존 승인 기록에 만료 시각이 없으면 전환에 재사용하지 않는다.
@@ -201,7 +202,7 @@ HAProxy는 SQL을 분류하지 않는다. 클라이언트가 쓰기/최신 읽�
 
 Proxy는 Controller의 HTTP readiness를 1초 주기로 확인한다. Agent 관측이 15초 이상 갱신되지 않거나 사본이 격리되거나 Controller 응답을 확인하지 못하면 분산 읽기를 차단하고 기존 연결을 종료한다. 정상 drain은 기존 연결을 유지한다. Controller/metadata 장애는 분산 읽기 가용성도 낮추는 선택이다. Primary 경로는 읽기 사본 적격성과 독립적으로 신원·쓰기 가능 상태를 확인한다. Proxy 재시작 기본값은 비활성이며 재조정 후 편입한다. 엄격한 최신 읽기는 Primary로 보낸다.
 
-초기 실험 기본값은 Replica 최소 2/최대 4, 1회 1개, 증설 판단 창 60초·축소 10분·성공 편입 후 cooldown 5분이다. 모두 설정 가능하며 운영 SLA가 아니다. Agent가 관측한 Replica CPU·Disk Read·사용자 읽기 활동·잠금·호스트 여유 자원과 복제/공통 자원 예산으로 판단한다. 애플리케이션 메트릭 보고는 필수가 아니며 현재 계약은 ADR-0009를 따른다. PITR 예약·보존 볼륨도 포함한다. 00의 단일 측정으로 용량을 확정하지 말고 07에서 warm-up/반복 baseline을 고정한다. 기존 연결 풀을 재연결해 새 Replica에 실제 요청이 도달하는지 검사한다. 개선이 없으면 무한 증설하지 않는다.
+자동 확장은 [ADR-0009](../../adr/0009-read-only-autoscaling.md)를 따른다. Agent의 할당량 기준 CPU·Disk Read·사용자 읽기 활동을 입력으로 사용하며 애플리케이션 메트릭 보고 계약은 제거했다. 기본 증설 60초, 축소 600초, 다음 증설 Cooldown 300초다. 축소는 저부하·실행 중 쿼리 없음의 지속 여부로 판단하고 과거 백업 보호·증설 효과 평가는 조건으로 사용하지 않는다. 최소·최대 수와 자원 예약, 진행 작업 충돌, 읽기 적격성과 연결 배출은 유지한다. 기존 연결은 자동 재분산되지 않으므로 새 연결에서 신규 Replica의 실제 응답을 확인한다.
 
 ## 10. 수용 및 범위의 끝
 

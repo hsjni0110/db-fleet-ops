@@ -1,5 +1,7 @@
 # Step 05. Replica 생성과 읽기 경로
 
+> 개발 당시의 설계·실행 기록이다. 현재 전략과 계측 방식의 변경 사항은 [기록 안내](README.md)와 [현재 실험 설명](../../ha/experiments.md)을 따른다.
+
 상태: 구현·수용 검증 완료. 기준 main `3cad697e`. 기능 브랜치 `feat/step05-replica-lifecycle`.
 
 ## 무엇을 왜 바꿨는가

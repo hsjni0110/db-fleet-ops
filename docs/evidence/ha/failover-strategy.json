@@ -1,0 +1,46 @@
+{
+  "source": "build/reports/platform/failover-strategy/d9b292b6-4d97-438a-bf8b-a58c8bcf863b/result.json",
+  "recordedDate": "2026-12-24",
+  "scope": "동일 Docker 호스트의 Primary 종료 정책 비교",
+  "serviceCommitVerified": true,
+  "dockerFencing": "false no",
+  "lossless": {
+    "strategy": "LOSSLESS",
+    "state": "BLOCKED",
+    "mutationStarted": false,
+    "serviceRestored": false,
+    "dataLossPossible": false,
+    "reason": "원본 또는 후보 실행 상태 미확인",
+    "evidence": {
+      "fenced": false,
+      "finalGtid": "",
+      "finalGtidIncluded": false,
+      "candidateSetVerified": false,
+      "relayLogApplied": false,
+      "stages": {}
+    }
+  },
+  "bestEffort": {
+    "strategy": "BEST_EFFORT",
+    "state": "SERVICE_RESTORED",
+    "mutationStarted": true,
+    "serviceRestored": true,
+    "dataLossPossible": true,
+    "reason": "서비스 재개 · 백업과 사본 수 복원 대기",
+    "evidence": {
+      "fenced": true,
+      "finalGtid": "",
+      "finalGtidIncluded": false,
+      "candidateSetVerified": true,
+      "relayLogApplied": true,
+      "stages": {
+        "BEST_EFFORT_DATA_VERIFIED": "2026-12-24T06:45:19.790629213Z",
+        "ROUTING_APPLIED": "2026-12-24T06:45:21.219617972Z",
+        "SERVICE_COMMITTED": "2026-12-24T06:45:21.223631985Z",
+        "SOURCE_FENCED": "2026-12-24T06:45:19.236858443Z",
+        "TARGET_PROMOTED": "2026-12-24T06:45:20.685636016Z",
+        "WRITE_PAUSE_STARTED": "2026-12-24T06:45:18.675580064Z"
+      }
+    }
+  }
+}

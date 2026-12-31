@@ -1,12 +1,14 @@
 # Step 01. 공통 계약과 기존 실행 기반 구현 계획
 
+> 개발 당시의 설계·실행 기록이다. 현재 전략과 계측 방식의 변경 사항은 [기록 안내](README.md)와 [현재 실험 설명](../../ha/experiments.md)을 따른다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 체크리스트 순서로 실행하며 전체 변경 후 검토한다.
 
 **상태:** 완료 — [실측 결과와 확인 방법](01-result.md) · **선행:** 00
 **Goal:** 구축·백업·복구·HA가 공유할 계약을 정하고 기존 PITR을 첫 적용 사례로 실제 검증한다.
 **Architecture:** FleetOps 제어부 + 호스트별 Agent + Docker. 기존 업무 흐름과 공통 식별·실행 경계를 연결한다.
 **Tech Stack:** 기존 Spring Boot/Java, Go, MySQL, Docker, Vue, Testcontainers.
-**Spec:** [플랫폼 설계](design.md) · [전체 계획](../../11-Replication-HA-DR-확장-계획.md)
+**Spec:** [플랫폼 설계](design.md) · [실험 목적과 결과](../../ha/experiments.md)
 **이유 한 줄:** 기존 기능을 보존한 자산·결과·실행 경계 위에 신규 기능을 쌓아 재작업을 줄인다.
 
 ## Global Constraints

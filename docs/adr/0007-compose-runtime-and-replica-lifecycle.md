@@ -1,6 +1,6 @@
 # ADR-0007. 플랫폼 기동과 PITR·Replica 공통 자원 관리
 
-**상태:** 채택 — ADR-0012에 따라 기존 제안 갱신, 구현 검증 전 · **갱신:** 2026-12-11
+**상태:** 채택 · 동일 Docker 호스트의 구현과 수용 결과는 [실험 기록](../ha/experiments.md) 참조. 다중 물리 호스트 검증 완료를 뜻하지 않는다.
 
 ## 배경과 결정
 
@@ -26,4 +26,4 @@ Compose scale은 데이터 초기화·복제 적격성을 결정하지 않는다
 
 Step 01의 기존 PITR 전후 실제 회귀, Step 03의 실제 신규 구축, Step 04/05의 격리 복구·Replica 편입 수용 테스트를 통과한다. 중복 생성·검증 전 트래픽·소유하지 않은 자원 변경은 0이며 보존 볼륨/참조 artifact 삭제는 거부한다. Step 06/07에서 전환 후 구성 복원과 안전 축소를 연결한다.
 
-[현재 설계](../plans/replication-ha/design.md) · [전체 계획](../11-Replication-HA-DR-확장-계획.md)
+[현재 설계](../plans/replication-ha/design.md) · [실험 목적과 결과](../ha/experiments.md)

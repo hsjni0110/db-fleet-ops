@@ -1,12 +1,14 @@
 # Step 02. 작업 조정과 안전 실행 구현 계획
 
+> 개발 당시의 설계·실행 기록이다. 현재 전략과 계측 방식의 변경 사항은 [기록 안내](README.md)와 [현재 실험 설명](../../ha/experiments.md)을 따른다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 체크리스트 순서로 실행하며 전체 변경 후 검토한다.
 
 **상태:** 구현·수용 검증 완료 · [결과](02-result.md) · **선행:** 01의 공통 계약·PITR 회귀·최소 관측
 **Goal:** 작업 종류별 충돌·권한·자원 예약과 실행 후 재조정 경계를 제공한다.
 **Architecture:** FleetOps 제어부 + 호스트별 Agent + Docker. 기존 업무 흐름과 공통 식별·실행 경계를 연결한다.
 **Tech Stack:** 기존 Spring Boot/Java, Go, MySQL, Docker, Vue, Testcontainers.
-**Spec:** [플랫폼 설계](design.md) · [전체 계획](../../11-Replication-HA-DR-확장-계획.md)
+**Spec:** [플랫폼 설계](design.md) · [실험 목적과 결과](../../ha/experiments.md)
 **이유 한 줄:** 개별 작업이 성공해도 백업·삭제·전환이 충돌하면 데이터를 손상시키므로 실행 전에 조정한다.
 
 ## Global Constraints

@@ -1,91 +1,21 @@
 # DB FleetOps가 해결하려는 문제
 
-## 1. 프로젝트 목적
+DB FleetOps는 여러 MySQL의 관측과 운영 작업을 연결해 **장애 전환, 읽기 확장, 데이터 복구의 실제 결과를 검증하는 플랫폼**이다. 단일 DB의 연결 확인으로 시작했지만 현재 범위를 연결 점검이나 백업 파일 생성만으로 설명할 수 없다.
 
-DB FleetOps는 여러 데이터베이스의 상태를 한 곳에서 확인하고 운영 작업을 관리하기 위한 DBMS 운영 관리 플랫폼입니다.
+## 운영 문제
 
-현재 단계에서는 전체 기능을 한 번에 구현하지 않고, 단일 MySQL 인스턴스의 연결 상태를 점검하는 기능부터 구현했습니다. 초기 범위를 작게 잡은 이유는 DB 연결, 오류 처리, API 응답, 로그, 테스트 구조와 같은 기반을 먼저 안정적으로 만들기 위해서입니다.
+DB 프로세스가 살아 있어도 서비스 경로가 끊길 수 있다. Replica가 연결되어 있어도 아직 필요한 트랜잭션을 적용하지 않았을 수 있다. 백업 파일이 존재해도 복원에 필요한 권한이나 Binlog가 없으면 복구할 수 없다. 운영 상태를 자원 존재 여부나 명령 종료 코드만으로 판단하지 않는 것이 공통 요구사항이다.
 
-## 2. 현재 구현 범위
+따라서 상태 관측 → 정책 판단 → 실제 명령 → 데이터와 서비스 확인을 연결했다. 모의 테스트는 읽기·쓰기 부하와 실패를 재현하는 수단이며, SQL Editor는 선택한 DB의 스키마·계정·데이터를 확인하는 수단이다. 자동화는 모의 테스트를 실행했는지가 아니라 Agent가 관측한 실제 상태를 입력으로 사용한다.
 
-- Spring Boot 기반 REST API 서버 구성
-- 환경변수 기반 MySQL 접속정보 관리
-- MySQL 연결 및 `SELECT 1` 상태 점검
-- DB 상태를 `UP`, `DOWN`으로 구분
-- 인증 실패, 연결 거부, 시간초과, DNS 오류 분류
-- DB 상태 조회 REST API 제공
-- RFC 9457 기반 공통 오류 응답 적용
-- 요청별 `X-Request-ID` 생성 및 추적
-- HTTP 요청 완료 로그 기록
-- DB Health 점검 결과 로그 기록
-- 단위 테스트와 MySQL 통합 테스트 분리
+## 관리 범위
 
-## 3. 현재 API
+외부 등록 DB는 관측·진단·허용된 백업과 설정 작업의 대상이다. 등록만으로 해당 서버나 데이터의 소유권을 획득하지 않는다. FleetOps가 Docker로 생성한 관리형 DB는 인스턴스 식별, 자원 예약, Replica 생성, Fencing, 전환과 명시적 정리까지 관리한다.
 
-```http
-GET /api/v1/databases/default/health
-```
+현재 전환 구현과 실험은 동일 Docker 호스트의 관리형 MySQL을 대상으로 한다. 여러 DB·컨테이너의 관리는 여러 물리 호스트의 장애 내성과 같지 않다. 원격지 DR, 분산 Controller 합의와 물리 서버 전원 차단은 현재 검증 범위가 아니다.
 
-정상 연결 시 다음 응답을 반환합니다.
+## 평가 기준
 
-```json
-{
-  "databaseType": "MYSQL",
-  "host": "127.0.0.1",
-  "port": 3306,
-  "status": "UP",
-  "latencyMs": 12,
-  "checkedAt": "2026-06-29T19:20:00+09:00",
-  "errorCode": null,
-  "message": "Database connection is available."
-}
-```
+가용성은 실제 요청 재개, 안전성은 기존 Primary의 쓰기 차단과 상충 명령 방지, 내구성은 성공 응답한 거래 보존으로 평가한다. 무손실 근거가 없는 경우의 중단과 서비스 복구 성공을 따로 기록한다. 증설도 Replica 수 증가와 실제 조회 참여, 성능 개선을 각각 구분한다.
 
-관리 대상 DB에 연결할 수 없는 경우에도 API 요청 자체가 정상 처리되었다면 HTTP 200을 반환합니다.
-
-```json
-{
-  "databaseType": "MYSQL",
-  "host": "127.0.0.1",
-  "port": 3306,
-  "status": "DOWN",
-  "latencyMs": 8,
-  "checkedAt": "2026-06-29T19:21:00+09:00",
-  "errorCode": "CONNECTION_REFUSED",
-  "message": "Database connection was refused."
-}
-```
-
-## 4. 기술 스택
-
-- Java 21
-- Spring Boot 3.5
-- Gradle
-- MySQL 8.4
-- Docker Compose
-- JUnit 5
-- Mockito
-- AssertJ
-- MockMvc
-- Logback
-
-## 5. 패키지 구조
-
-```text
-com.dbfleetops
-├── adapter
-│   └── mysql
-├── common
-│   ├── error
-│   └── web
-├── config
-└── health
-    ├── api
-    ├── application
-    ├── domain
-    └── port
-```
-
-기능 중심 패키지 구조를 사용했습니다. Health 기능 안에서 API, Application, Domain, Port를 구분했습니다.
-
-장점은 관련 코드를 한 범위에서 찾기 쉽다는 점입니다. 단점은 초기에는 디렉토리가 많아 보일 수 있다는 점입니다.
+[HA/DR 실험 기록](ha/experiments.md)은 이 목적을 어떤 장애와 부하로 검증했는지 설명한다. [HA 아키텍처](ha/architecture.md)는 Controller와 Go Agent가 이를 수행하는 코드 구조를 설명한다.

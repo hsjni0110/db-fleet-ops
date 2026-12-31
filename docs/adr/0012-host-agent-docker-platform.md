@@ -1,6 +1,6 @@
 # ADR-0012. FleetOps + 호스트별 Agent + Docker 운영지원 플랫폼
 
-**상태:** 채택 · 구현은 단계별 진행 · **날짜:** 2026-12-11
+**상태:** 채택 · 동일 Docker 호스트 구현·수용 검증. 다중 물리 호스트 장애 내성은 미검증 · **결정일:** 2026-12-11
 
 ## 결정과 한 줄 근거
 
@@ -65,7 +65,7 @@ PITR 복구본과 Replica는 인스턴스·볼륨·호스트·자원 예약 관�
 
 Mac 한 대에서는 실제 호스트 하나로 검증한다. 다중 호스트 배치·호스트 간 네트워크·백업 접근은 Linux 호스트/VM을 준비한 별도 수용 환경에서 확인하며, 같은 Mac의 VM 실험을 물리 장애 내성 증명으로 보고하지 않는다. 이번 문서 변경은 해당 기능 구현 완료를 뜻하지 않는다.
 
-[전체 계획](../11-Replication-HA-DR-확장-계획.md) · [공통 설계](../plans/replication-ha/design.md) · [공통 Runtime 결정](0007-compose-runtime-and-replica-lifecycle.md)
+[실험 목적과 결과](../ha/experiments.md) · [공통 설계](../plans/replication-ha/design.md) · [공통 Runtime 결정](0007-compose-runtime-and-replica-lifecycle.md)
 
 ## 제어부 복원 경계
 

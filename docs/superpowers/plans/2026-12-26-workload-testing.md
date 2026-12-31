@@ -1,5 +1,7 @@
 # Schema-based Workload Testing Implementation Plan
 
+> 기능 개발 당시의 계획이다. 현재 동작과 검증 범위는 [HA/DR 실험 기록](../../ha/experiments.md)과 해당 ADR에서 확인한다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 실제 테이블의 스키마를 확인하고 생성 규칙 기반 INSERT 부하를 콘솔에서 실행·중지·관측한다.

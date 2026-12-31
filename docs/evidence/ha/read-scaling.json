@@ -1,0 +1,404 @@
+{
+  "source": "build/reports/platform/step07-read-scaling.json",
+  "recordedDate": "2026-12-30",
+  "records": [
+    {
+      "sample": {
+        "start": "2026-12-30T03:59:40.153516Z",
+        "end": "2026-12-30T03:59:50.156731Z",
+        "inFlight": 0,
+        "offered": 14360,
+        "completed": 14360,
+        "errors": 0,
+        "p95Millis": 3.541166
+      },
+      "ready": 1,
+      "completedRps": 1435.5693292012397,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "scaleOutCpuPercent": 70.0,
+      "scaleInCpuPercent": 25.0,
+      "outSeconds": 60,
+      "inSeconds": 600,
+      "cooldownSeconds": 300,
+      "reason": "Replica 고부하 지속 여부 관측 중",
+      "target": 1,
+      "ready": 1,
+      "allocated": 1,
+      "sample": {
+        "end": "2026-12-30T03:59:45.484Z",
+        "averageCpuPercent": 99.92446223134964,
+        "maxCpuPercent": 99.92446223134964,
+        "maxDiskReadMiBPerSecond": 0.0,
+        "selectPerSecond": 1514.5248660171742,
+        "activeQueries": 4.0,
+        "hostCpuPercent": 30.103280680437422,
+        "hostMemoryAvailableBytes": 2188001280.0
+      }
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T03:59:50.156731Z",
+        "end": "2026-12-30T04:00:00.217849Z",
+        "inFlight": 0,
+        "offered": 12314,
+        "completed": 12314,
+        "errors": 0,
+        "p95Millis": 5.703625
+      },
+      "ready": 1,
+      "completedRps": 1223.9340025842362,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "scaleOutCpuPercent": 70.0,
+      "scaleInCpuPercent": 25.0,
+      "outSeconds": 60,
+      "inSeconds": 600,
+      "cooldownSeconds": 300,
+      "reason": "Replica 고부하 지속 여부 관측 중",
+      "target": 1,
+      "ready": 1,
+      "allocated": 1,
+      "sample": {
+        "end": "2026-12-30T03:59:55.480Z",
+        "averageCpuPercent": 99.84176228947156,
+        "maxCpuPercent": 99.84176228947156,
+        "maxDiskReadMiBPerSecond": 0.003128842111732576,
+        "selectPerSecond": 1234.5159436052052,
+        "activeQueries": 3.0,
+        "hostCpuPercent": 31.780055917986953,
+        "hostMemoryAvailableBytes": 2177024000.0
+      }
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T04:00:00.217849Z",
+        "end": "2026-12-30T04:00:10.261418Z",
+        "inFlight": 0,
+        "offered": 12229,
+        "completed": 12229,
+        "errors": 0,
+        "p95Millis": 6.111791
+      },
+      "ready": 1,
+      "completedRps": 1217.664044608185,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "scaleOutCpuPercent": 70.0,
+      "scaleInCpuPercent": 25.0,
+      "outSeconds": 60,
+      "inSeconds": 600,
+      "cooldownSeconds": 300,
+      "reason": "Replica 고부하 지속 여부 관측 중",
+      "target": 1,
+      "ready": 1,
+      "allocated": 1,
+      "sample": {
+        "end": "2026-12-30T04:00:05.501Z",
+        "averageCpuPercent": 99.44633780373069,
+        "maxCpuPercent": 99.44633780373069,
+        "maxDiskReadMiBPerSecond": 0.0,
+        "selectPerSecond": 1338.7741836011637,
+        "activeQueries": 2.0,
+        "hostCpuPercent": 32.26875564929196,
+        "hostMemoryAvailableBytes": 2161672192.0
+      }
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T04:00:10.261418Z",
+        "end": "2026-12-30T04:00:20.321205Z",
+        "inFlight": 0,
+        "offered": 12938,
+        "completed": 12938,
+        "errors": 0,
+        "p95Millis": 3.834625
+      },
+      "ready": 1,
+      "completedRps": 1286.2113530171987,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "scaleOutCpuPercent": 70.0,
+      "scaleInCpuPercent": 25.0,
+      "outSeconds": 60,
+      "inSeconds": 600,
+      "cooldownSeconds": 300,
+      "reason": "Replica 고부하 지속 여부 관측 중",
+      "target": 1,
+      "ready": 1,
+      "allocated": 1,
+      "sample": {
+        "end": "2026-12-30T04:00:15.478Z",
+        "averageCpuPercent": 99.93097456920978,
+        "maxCpuPercent": 99.93097456920978,
+        "maxDiskReadMiBPerSecond": 0.0031267263494137777,
+        "selectPerSecond": 1254.4926390063983,
+        "activeQueries": 4.0,
+        "hostCpuPercent": 32.31927710843374,
+        "hostMemoryAvailableBytes": 2158833664.0
+      }
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T04:00:20.321205Z",
+        "end": "2026-12-30T04:00:30.351890Z",
+        "inFlight": 0,
+        "offered": 13977,
+        "completed": 13977,
+        "errors": 0,
+        "p95Millis": 3.701666
+      },
+      "ready": 1,
+      "completedRps": 1393.5194416749753,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "scaleOutCpuPercent": 70.0,
+      "scaleInCpuPercent": 25.0,
+      "outSeconds": 60,
+      "inSeconds": 600,
+      "cooldownSeconds": 300,
+      "reason": "Replica 고부하 지속 여부 관측 중",
+      "target": 1,
+      "ready": 1,
+      "allocated": 1,
+      "sample": {
+        "end": "2026-12-30T04:00:25.484Z",
+        "averageCpuPercent": 99.77167906465971,
+        "maxCpuPercent": 99.77167906465971,
+        "maxDiskReadMiBPerSecond": 0.003123031088797705,
+        "selectPerSecond": 1436.8941118314688,
+        "activeQueries": 3.0,
+        "hostCpuPercent": 30.376670716889432,
+        "hostMemoryAvailableBytes": 2150715392.0
+      }
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T04:00:30.351890Z",
+        "end": "2026-12-30T04:00:40.420307Z",
+        "inFlight": 0,
+        "offered": 13188,
+        "completed": 13188,
+        "errors": 0,
+        "p95Millis": 4.74975
+      },
+      "ready": 1,
+      "completedRps": 1309.8927294398093,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "scaleOutCpuPercent": 70.0,
+      "scaleInCpuPercent": 25.0,
+      "outSeconds": 60,
+      "inSeconds": 600,
+      "cooldownSeconds": 300,
+      "reason": "Replica 고부하 지속 여부 관측 중",
+      "target": 1,
+      "ready": 1,
+      "allocated": 1,
+      "sample": {
+        "end": "2026-12-30T04:00:35.481Z",
+        "averageCpuPercent": 99.93188099179552,
+        "maxCpuPercent": 99.93188099179552,
+        "maxDiskReadMiBPerSecond": 0.0,
+        "selectPerSecond": 1493.795810981034,
+        "activeQueries": 0.0,
+        "hostCpuPercent": 30.547903275176004,
+        "hostMemoryAvailableBytes": 2143690752.0
+      }
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T04:00:40.420307Z",
+        "end": "2026-12-30T04:00:50.520193Z",
+        "inFlight": 0,
+        "offered": 12699,
+        "completed": 12699,
+        "errors": 0,
+        "p95Millis": 4.67975
+      },
+      "ready": 1,
+      "completedRps": 1257.4512327953262,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "scaleOutCpuPercent": 70.0,
+      "scaleInCpuPercent": 25.0,
+      "outSeconds": 60,
+      "inSeconds": 600,
+      "cooldownSeconds": 300,
+      "reason": "Replica 고부하 지속 여부 관측 중",
+      "target": 1,
+      "ready": 1,
+      "allocated": 1,
+      "sample": {
+        "end": "2026-12-30T04:00:45.481Z",
+        "averageCpuPercent": 100.38805179530493,
+        "maxCpuPercent": 100.38805179530493,
+        "maxDiskReadMiBPerSecond": 0.0,
+        "selectPerSecond": 1231.3219186061174,
+        "activeQueries": 2.0,
+        "hostCpuPercent": 32.7136431784108,
+        "hostMemoryAvailableBytes": 2146193408.0
+      }
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T04:00:50.520193Z",
+        "end": "2026-12-30T04:01:00.623544Z",
+        "inFlight": 0,
+        "offered": 13383,
+        "completed": 13383,
+        "errors": 0,
+        "p95Millis": 4.638666
+      },
+      "ready": 1,
+      "completedRps": 1324.6560427595764,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "scaleOutCpuPercent": 70.0,
+      "scaleInCpuPercent": 25.0,
+      "outSeconds": 60,
+      "inSeconds": 600,
+      "cooldownSeconds": 300,
+      "reason": "Replica 변경 작업 진행 중 · 추가 변경 보류",
+      "target": 2,
+      "ready": 1,
+      "allocated": 2,
+      "sample": {
+        "end": "2026-12-30T04:00:50.491Z",
+        "averageCpuPercent": 99.68502014867052,
+        "maxCpuPercent": 99.68502014867052,
+        "maxDiskReadMiBPerSecond": 0.0,
+        "selectPerSecond": 1309.8306800061516,
+        "activeQueries": 0.0,
+        "hostCpuPercent": 32.13084683583002,
+        "hostMemoryAvailableBytes": 2142449664.0
+      }
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T04:01:00.623544Z",
+        "end": "2026-12-30T04:01:10.718624Z",
+        "inFlight": 0,
+        "offered": 14508,
+        "completed": 14508,
+        "errors": 0,
+        "p95Millis": 4.223042
+      },
+      "ready": 1,
+      "completedRps": 1437.147102526003,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "scaleOutCpuPercent": 70.0,
+      "scaleInCpuPercent": 25.0,
+      "outSeconds": 60,
+      "inSeconds": 600,
+      "cooldownSeconds": 300,
+      "reason": "생성 Job 완료 · 실제 읽기 적격성 확인 대기",
+      "target": 2,
+      "ready": 1,
+      "allocated": 2,
+      "sample": {
+        "end": "2026-12-30T04:00:50.491Z",
+        "averageCpuPercent": 99.68502014867052,
+        "maxCpuPercent": 99.68502014867052,
+        "maxDiskReadMiBPerSecond": 0.0,
+        "selectPerSecond": 1309.8306800061516,
+        "activeQueries": 0.0,
+        "hostCpuPercent": 32.13084683583002,
+        "hostMemoryAvailableBytes": 2142449664.0
+      }
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T04:01:10.718624Z",
+        "end": "2026-12-30T04:01:20.820519Z",
+        "inFlight": 0,
+        "offered": 14738,
+        "completed": 14738,
+        "errors": 0,
+        "p95Millis": 3.091625
+      },
+      "ready": 2,
+      "completedRps": 1459.063459063459,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "scaleOutCpuPercent": 70.0,
+      "scaleInCpuPercent": 25.0,
+      "outSeconds": 60,
+      "inSeconds": 600,
+      "cooldownSeconds": 300,
+      "reason": "변경 성공 · 안정화 관측 중",
+      "target": 2,
+      "ready": 2,
+      "allocated": 2,
+      "sample": {
+        "end": "2026-12-30T04:00:50.491Z",
+        "averageCpuPercent": 99.68502014867052,
+        "maxCpuPercent": 99.68502014867052,
+        "maxDiskReadMiBPerSecond": 0.0,
+        "selectPerSecond": 1309.8306800061516,
+        "activeQueries": 0.0,
+        "hostCpuPercent": 32.13084683583002,
+        "hostMemoryAvailableBytes": 2142449664.0
+      }
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T04:01:20.820519Z",
+        "end": "2026-12-30T04:01:30.877160Z",
+        "inFlight": 0,
+        "offered": 28754,
+        "completed": 28754,
+        "errors": 0,
+        "p95Millis": 2.575
+      },
+      "ready": 2,
+      "completedRps": 2859.3874303898174,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T04:01:30.877160Z",
+        "end": "2026-12-30T04:01:40.898622Z",
+        "inFlight": 0,
+        "offered": 27003,
+        "completed": 27003,
+        "errors": 0,
+        "p95Millis": 2.837709
+      },
+      "ready": 2,
+      "completedRps": 2694.641253367927,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "sample": {
+        "start": "2026-12-30T04:01:40.898622Z",
+        "end": "2026-12-30T04:01:50.922736Z",
+        "inFlight": 0,
+        "offered": 25780,
+        "completed": 25780,
+        "errors": 0,
+        "p95Millis": 2.999292
+      },
+      "ready": 2,
+      "completedRps": 2571.8276137270554,
+      "configuredArrivalRate": 0.0
+    },
+    {
+      "newReplicaServedReads": true,
+      "scaleOutCpuPercent": 70,
+      "limitation": "동일 Docker 호스트·4개 연결·10초 연결 수명·폐쇄형 읽기 부하",
+      "scaleInCpuPercent": 25
+    }
+  ]
+}

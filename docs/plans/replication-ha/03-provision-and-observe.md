@@ -1,12 +1,14 @@
 # Step 03. DB 구축·등록·관측 구현 계획
 
+> 개발 당시의 설계·실행 기록이다. 현재 전략과 계측 방식의 변경 사항은 [기록 안내](README.md)와 [현재 실험 설명](../../ha/experiments.md)을 따른다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 체크리스트 순서로 실행하며 전체 변경 후 검토한다.
 
 **상태:** 완료 · **선행:** 02
 **Goal:** 기존 DB 등록을 보존하면서 Docker 기반 관리 MySQL을 API로 생성·검증·제공한다.
 **Architecture:** FleetOps 제어부 + 호스트별 Agent + Docker. 기존 업무 흐름과 공통 식별·실행 경계를 연결한다.
 **Tech Stack:** 기존 Spring Boot/Java, Go, MySQL, Docker, Vue, Testcontainers.
-**Spec:** [플랫폼 설계](design.md) · [전체 계획](../../11-Replication-HA-DR-확장-계획.md)
+**Spec:** [플랫폼 설계](design.md) · [실험 목적과 결과](../../ha/experiments.md)
 **이유 한 줄:** 실제로 사용할 DB를 만들고 운영 자산으로 연결해야 플랫폼 전체 수명의 시작점이 완성된다.
 
 ## Global Constraints

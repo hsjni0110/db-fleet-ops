@@ -1,5 +1,7 @@
 # Failover 전략 설정 구현 계획
 
+> 기능 개발 당시의 계획이다. 현재 동작과 검증 범위는 [HA/DR 실험 기록](../../ha/experiments.md)과 해당 ADR에서 확인한다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** 클러스터 생성·수정에서 전환 전략을 선택하고 Primary 종료 시 선택한 정책으로 동작한다.

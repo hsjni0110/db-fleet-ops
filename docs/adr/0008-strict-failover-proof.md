@@ -2,6 +2,10 @@
 
 **상태:** 채택 · Step 06의 같은 Docker 호스트 범위 구현·검증 완료
 
+## 적용 범위
+
+이 결정의 최종 GTID 필수 조건은 LOSSLESS와 계획 전환에 적용한다. 이후 추가한 BEST_EFFORT의 원본 종료 경로는 [ADR-0020](0020-configurable-failover-strategy.md)을 따른다. Fencing은 두 전략 모두 필수다. 아래 첫 버전의 선택 이유를 전체 Failover의 현행 제한으로 해석하지 않는다.
+
 ## 배경과 결정
 
 거래 보존 또는 fencing 미확인 시 자동 전환을 중단한다. 쓰기 정지 후 최종 GTID F와 신뢰된 전체 업무 데이터 초기화 이력, 외부 차단을 모두 확인해야 후보를 승격한다.
@@ -28,7 +32,7 @@
 
 Step 06/08에서 전환 API 호출 없이 실제 관측→자동 Job1개→안전 전환→commit 재개를 검증한다. 일시 지연/관측 단절/Proxy 단독 장애의 오승격0, 반복 보고/재시작의 중복 Job0, 변경 전 정상화의 부작용0을 확인한다. 허용 전환 ACK 유실0, F/fencing 미확인 승격0; 재시도 전후 데이터와 안전 차단/서비스 복구는 별도 판정한다.
 
-[현재 설계](../plans/replication-ha/design.md) · [현재 전체 계획](../11-Replication-HA-DR-확장-계획.md)
+[현재 설계](../plans/replication-ha/design.md) · [실험 목적과 결과](../ha/experiments.md)
 
 ## 쓰기 중단 예산과 시간 초과 처리
 

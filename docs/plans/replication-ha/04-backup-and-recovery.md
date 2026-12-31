@@ -1,12 +1,14 @@
 # Step 04. 백업·복구 가능성·보존 구현 계획
 
+> 개발 당시의 설계·실행 기록이다. 현재 전략과 계측 방식의 변경 사항은 [기록 안내](README.md)와 [현재 실험 설명](../../ha/experiments.md)을 따른다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 체크리스트 순서로 실행하며 전체 변경 후 검토한다.
 
 **상태:** 구현·수용 검증 완료 · **선행:** 03
 **Goal:** 기존 백업/PITR을 산출물 계약·정기 정책·Binlog 범위·격리 검증·보존 관리로 연결한다.
 **Architecture:** FleetOps 제어부 + 호스트별 Agent + Docker. 기존 업무 흐름과 공통 식별·실행 경계를 연결한다.
 **Tech Stack:** 기존 Spring Boot/Java, Go, MySQL, Docker, Vue, Testcontainers.
-**Spec:** [플랫폼 설계](design.md) · [전체 계획](../../11-Replication-HA-DR-확장-계획.md)
+**Spec:** [플랫폼 설계](design.md) · [실험 목적과 결과](../../ha/experiments.md)
 **이유 한 줄:** 백업 파일 생성과 실제 목표 시점 복구 가능성은 다르므로 보호의 전체 연결을 검증한다.
 
 ## Global Constraints

@@ -1,5 +1,7 @@
 # HA 관측 시각화 구현 계획
 
+> 기능 개발 당시의 계획이다. 현재 동작과 검증 범위는 [HA/DR 실험 기록](../../ha/experiments.md)과 해당 ADR에서 확인한다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox syntax for tracking.
 
 **Goal:** 현재 노드 관계와 근거 있는 전환 타임라인을 콘솔에 제공한다.
@@ -61,4 +63,4 @@
 - Docker `TransitionAcceptanceTest`: 9개 통과. 관측 기반 자동 전환, 30초 중단, 보호 복원, 계획 전환, 승인 PITR 전환 검증. 실제 타임라인 API의 차단·승격 근거를 `ha-timeline.json`에 저장했다.
 - 마지막 Replica 라우팅 만료 필드 추가는 Java 회귀 및 콘솔 테스트로 확인했다. Docker 수용 테스트는 해당 읽기 필드 추가 전 서버로 실행했다.
 - 실제 Safari에서 노드 선택 및 현재 연결도를 확인하고 스크린샷을 캡처했다. 예시 페이지는 제거했고 단위 테스트용 입력 데이터만 유지한다. 실제 클러스터에는 전환 이력이 없어 전환 사건 조작은 검증하지 않았다.
-- 사용자 요청에 따라 로컬 API·Worker를 갱신했다. Metadata를 로컬 백업 후 기본 스키마 갱신을 적용했고, 기존 실습 DB #8을 Primary로 클러스터와 Replica 1개를 구성했다. 자동 HA는 비활성이며 원본 업무 데이터를 보존했다. [실습 문서](../../13-처음-배우는-DB-FleetOps와-실습.md)의 시각화 절차와 [007 스키마 변경](../../migrations/007-transition-timeline.sql)을 제공한다.
+- 사용자 요청에 따라 로컬 API·Worker를 갱신했다. Metadata를 로컬 백업 후 기본 스키마 갱신을 적용했고, 기존 실습 DB #8을 Primary로 클러스터와 Replica 1개를 구성했다. 자동 HA는 비활성이며 원본 업무 데이터를 보존했다. [실습 문서](../../ha/experiments.md)의 시각화 절차와 [007 스키마 변경](../../migrations/007-transition-timeline.sql)을 제공한다.
