@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10" fill="#52616b"/></marker></defs><rect width="1200" height="760" fill="#ffffff"/>
+<style>text{font-family:"Apple SD Gothic Neo",Arial,sans-serif;fill:#20262b}.title{font-size:32px;font-weight:700}.sub{font-size:20px;fill:#52616b}</style>
+<text x="40" y="52" class="title">Primary가 응답하지 않을 때</text>
+<text x="40" y="90" class="sub">설계 설명도 · 이 그림 자체는 실험 측정 결과가 아니다</text>
+<rect x="40" y="140" width="500" height="150" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="60" y="175" font-size="23" style="fill:#20262b;font-weight:700">상황 1 · 데이터 경로만 단절</text>
+<text x="60" y="208" font-size="20" style="fill:#20262b;font-weight:400">애플리케이션은 접속 실패</text>
+<text x="60" y="236" font-size="20" style="fill:#20262b;font-weight:400">Agent 관리 접속은 가능</text>
+<text x="60" y="264" font-size="20" style="fill:#20262b;font-weight:400">원본 최종 GTID를 확인할 수 있음</text>
+<rect x="660" y="140" width="500" height="150" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="680" y="175" font-size="23" style="fill:#20262b;font-weight:700">상황 2 · Primary 컨테이너 종료</text>
+<text x="680" y="208" font-size="20" style="fill:#20262b;font-weight:400">애플리케이션과 원본 SQL 모두 실패</text>
+<text x="680" y="236" font-size="20" style="fill:#20262b;font-weight:400">Docker에서 종료 상태 확인</text>
+<text x="680" y="264" font-size="20" style="fill:#20262b;font-weight:400">원본 최종 GTID는 확인할 수 없음</text>
+<path d="M290 290 L290 355" fill="none" stroke="#52616b" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M910 290 L910 355" fill="none" stroke="#52616b" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="355" width="500" height="150" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="60" y="390" font-size="23" style="fill:#20262b;font-weight:700">무손실 경로</text>
+<text x="60" y="423" font-size="20" style="fill:#20262b;font-weight:400">원본 쓰기 차단 → 최종 GTID 확보</text>
+<text x="60" y="451" font-size="20" style="fill:#20262b;font-weight:400">후보 적용·데이터 비교 → Fencing</text>
+<text x="60" y="479" font-size="20" style="fill:#20262b;font-weight:400">승격·라우팅 → 실제 commit</text>
+<rect x="660" y="355" width="500" height="150" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="680" y="390" font-size="23" style="fill:#20262b;font-weight:700">전략에 따른 분기</text>
+<text x="680" y="423" font-size="20" style="fill:#20262b;font-weight:400">LOSSLESS: 변경 전 중단</text>
+<text x="680" y="451" font-size="20" style="fill:#20262b;font-weight:400">BEST_EFFORT: 후보 검사·Fencing</text>
+<text x="680" y="479" font-size="20" style="fill:#20262b;font-weight:400">검증 통과 후 승격·실제 commit</text>
+<path d="M290 505 L290 565" fill="none" stroke="#52616b" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M910 505 L910 565" fill="none" stroke="#52616b" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="565" width="500" height="120" rx="8" fill="#edf4f0" stroke="#9ca8af"/>
+<text x="60" y="600" font-size="23" style="fill:#20262b;font-weight:700">확인하는 결과</text>
+<text x="60" y="633" font-size="20" style="fill:#20262b;font-weight:400">성공 응답한 데이터 보존</text>
+<text x="60" y="661" font-size="20" style="fill:#20262b;font-weight:400">같은 서비스 접속점에서 신규 쓰기</text>
+<rect x="660" y="565" width="500" height="120" rx="8" fill="#faf3e9" stroke="#9ca8af"/>
+<text x="680" y="600" font-size="23" style="fill:#20262b;font-weight:700">구분해야 하는 결과</text>
+<text x="680" y="633" font-size="20" style="fill:#20262b;font-weight:400">서비스 재개 ≠ 무손실 입증</text>
+<text x="680" y="661" font-size="20" style="fill:#20262b;font-weight:400">전달되지 않은 거래의 유실량은 미확인</text>
+</svg>

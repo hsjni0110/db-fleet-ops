@@ -1,6 +1,6 @@
 # 플랫폼 기동과 운영 인수
 
-플랫폼의 목적과 실제 검증 범위는 [HA/DR 실험 기록](../../docs/ha/experiments.md)에서 먼저 확인한다. 이 문서는 운영 명령과 제어부 백업·복원을 위한 참고서다.
+플랫폼의 목적과 실제 검증 범위는 [HA/DR 실험과 구현](../../docs/ha-dr.md)에서 먼저 확인한다. 이 문서는 운영 명령과 제어부 백업·복원을 위한 참고서다.
 
 루트 `docker-compose.yml`은 API·Worker·Agent·Metadata·관측 도구를 기동한다. 관리 DB와 Replica, 복구본은 제품 API가 Agent를 통해 생성한다. DB별 Compose 파일을 추가하지 않는다. 쿠폰 실험 DB만 필요하면 같은 명령에 `--profile fixture`를 넣는다.
 

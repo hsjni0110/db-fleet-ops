@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10" fill="#52616b"/></marker></defs><rect width="1200" height="840" fill="#ffffff"/>
+<style>text{font-family:"Apple SD Gothic Neo",Arial,sans-serif;fill:#20262b}.title{font-size:32px;font-weight:700}.sub{font-size:20px;fill:#52616b}</style>
+<text x="40" y="52" class="title">누가 판단하고, 누가 실행하는가</text>
+<text x="40" y="90" class="sub">현재 구현 구조 · 동일 Docker 호스트에서 검증</text>
+<rect x="40" y="140" width="290" height="120" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="60" y="175" font-size="23" style="fill:#20262b;font-weight:700">운영 콘솔 / API</text>
+<text x="60" y="208" font-size="20" style="fill:#20262b;font-weight:400">정책과 요청 저장</text>
+<text x="60" y="236" font-size="20" style="fill:#20262b;font-weight:400">관측·결과 수신</text>
+<rect x="455" y="140" width="290" height="120" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="475" y="175" font-size="23" style="fill:#20262b;font-weight:700">Metadata MySQL</text>
+<text x="475" y="208" font-size="20" style="fill:#20262b;font-weight:400">관측·정책·작업 기록</text>
+<text x="475" y="236" font-size="20" style="fill:#20262b;font-weight:400">API와 Worker가 공유</text>
+<rect x="870" y="140" width="290" height="120" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="890" y="175" font-size="23" style="fill:#20262b;font-weight:700">Worker / Controller</text>
+<text x="890" y="208" font-size="20" style="fill:#20262b;font-weight:400">장애·지속 부하 판단</text>
+<text x="890" y="236" font-size="20" style="fill:#20262b;font-weight:400">후보 선정·작업 조정</text>
+<path d="M330 200 L455 200" fill="none" stroke="#52616b" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M870 200 L745 200" fill="none" stroke="#52616b" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="365" width="470" height="120" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="60" y="400" font-size="23" style="fill:#20262b;font-weight:700">Go Agent</text>
+<text x="60" y="433" font-size="20" style="fill:#20262b;font-weight:400">상시 관측 + 할당된 Task 실행</text>
+<text x="60" y="461" font-size="20" style="fill:#20262b;font-weight:400">MySQL·Docker 상태 재확인</text>
+<path d="M185 365 L185 260" fill="none" stroke="#52616b" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="195.0" y="300.5" font-size="18" style="fill:#20262b;font-weight:400">보고 / Task 수신</text>
+<rect x="660" y="365" width="500" height="120" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="680" y="400" font-size="23" style="fill:#20262b;font-weight:700">관리 MySQL / Docker</text>
+<text x="680" y="433" font-size="20" style="fill:#20262b;font-weight:400">컨테이너 생성·중지·복제 설정</text>
+<text x="680" y="461" font-size="20" style="fill:#20262b;font-weight:400">Fencing·승격·실행 결과 확인</text>
+<path d="M510 425 L660 425" fill="none" stroke="#52616b" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="595.0" y="413.0" font-size="18" style="fill:#20262b;font-weight:400">실행</text>
+<text x="40" y="550" font-size="23" style="fill:#20262b;font-weight:700">애플리케이션 데이터 경로</text>
+<rect x="40" y="595" width="250" height="110" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="60" y="630" font-size="23" style="fill:#20262b;font-weight:700">앱 / 모의 테스트</text>
+<text x="60" y="663" font-size="20" style="fill:#20262b;font-weight:400">INSERT · SELECT</text>
+<rect x="420" y="595" width="250" height="110" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="440" y="630" font-size="23" style="fill:#20262b;font-weight:700">HAProxy</text>
+<text x="440" y="663" font-size="20" style="fill:#20262b;font-weight:400">엔드포인트별 연결 전달</text>
+<rect x="820" y="570" width="340" height="90" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="840" y="605" font-size="23" style="fill:#20262b;font-weight:700">Primary</text>
+<text x="840" y="638" font-size="20" style="fill:#20262b;font-weight:400">쓰기·최신 조회</text>
+<rect x="820" y="700" width="340" height="90" rx="8" fill="#f4f6f7" stroke="#9ca8af"/>
+<text x="840" y="735" font-size="23" style="fill:#20262b;font-weight:700">Replica</text>
+<text x="840" y="768" font-size="20" style="fill:#20262b;font-weight:400">분산 읽기</text>
+<path d="M290 650 L420 650" fill="none" stroke="#52616b" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M670 630 L820 615" fill="none" stroke="#52616b" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="755.0" y="610.5" font-size="18" style="fill:#20262b;font-weight:400">쓰기</text>
+<path d="M670 680 L820 745" fill="none" stroke="#52616b" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="755.0" y="700.5" font-size="18" style="fill:#20262b;font-weight:400">읽기</text>
+</svg>

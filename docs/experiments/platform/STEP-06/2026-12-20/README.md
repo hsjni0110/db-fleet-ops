@@ -41,4 +41,4 @@ docker run --rm --platform linux/amd64 --network fleetops-step06-tests \
 
 위 Agent 이미지는 `./gradlew foundationAgentImage`로 만든다. 복구 회귀는 `./internal/infra/recovery`를 같은 방법으로 빌드해 `TestFoundationRecoveryIntegration|TestPreparedPitrCandidateAllowsManagedTCPControl|TestRecovery84StartsWithDurableGTIDWhileIsolated|TestCutoverVerificationRejectsUnapprovedScope`를 실행한다.
 
-[변경 내용과 UI 확인 순서](../../../../plans/replication-ha/06-result.md)
+[HA/DR 실험과 구현](../../../../ha-dr.md)

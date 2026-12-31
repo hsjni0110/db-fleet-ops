@@ -11,7 +11,7 @@
 
 [Replica 부하 화면](../../images/ha/replica-load.png)은 사용자가 대화에서 제공한 실제 화면을 편집 없이 복사했다. 정확한 촬영 시각은 이미지에 없으므로 특정 보고서 표본과 동일 시점이라고 주장하지 않는다. [복구 검증 화면](../../images/walkthrough/06-result.png)은 기존 저장소의 실제 복구 결과 화면이다. UI 개편 전 화면이며 현재 메뉴 배치 안내로 사용하지 않는다.
 
-2026-12-20 전환 구간 시간은 [Step 06 결과](../../plans/replication-ha/06-result.md), 로컬 예산 정리 후 약 75초·100초 관측은 [Step 07 조사 기록](../../plans/replication-ha/07-read-autoscaling.md)을 인용했다. 이 두 기록은 여기에 원시 전체 실행 로그를 복제한 자료가 아니다. 단일 실행 시간과 이후 수정된 코드의 동작 보장을 혼동하지 않는다.
+2026-12-20 전환 구간 시간은 [Step 06 결과](https://github.com/hsjni0110/db-fleet-ops/blob/296e99d/docs/plans/replication-ha/06-result.md), 로컬 예산 정리 후 약 75초·100초 관측은 [Step 07 조사 기록](https://github.com/hsjni0110/db-fleet-ops/blob/296e99d/docs/plans/replication-ha/07-read-autoscaling.md)을 인용했다. 이 두 기록은 여기에 원시 전체 실행 로그를 복제한 자료가 아니다. 단일 실행 시간과 이후 수정된 코드의 동작 보장을 혼동하지 않는다.
 
 재실행에는 Docker와 테스트용 자원 여유가 필요하다.
 
@@ -21,3 +21,5 @@ FAILURE_TEST_REQUIRE_DOCKER=true ./gradlew platformAcceptanceTest --tests '*Read
 ```
 
 실행 코드가 생성하는 보고서와 `build/reports/tests/platformAcceptanceTest/index.html`을 확인한다. 새 결과는 날짜·환경·커밋을 함께 기록하며 기존 실행과 구분한다. 유실 확인 불가를 유실 0건으로 바꾸거나, 단위 테스트를 실제 장애 실험으로 집계하지 않는다.
+
+구조도와 Agent·장애 분기 그림은 현재 코드의 설명용 자료다. `images/ha/`의 SVG 원본과 PNG를 함께 보관한다. `scale-out-observation.png`는 `read-scaling.json`에서 `completedRps`가 있는 표본의 종료 시각과 `ready` 값만 그렸으며 표본 사이를 보간하지 않았다.

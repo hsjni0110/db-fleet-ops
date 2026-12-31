@@ -2,7 +2,7 @@
 
 판정: **PASS**. 기준 `78380d1`, 변경 브랜치 `feat/step04-data-protection`.
 변경 전에는 수동 백업과 요청 시 로그 수집을 사용했다. 정기 정책·확정 구간·참조 보호를 연결해 원본이 중단되어도 보관한 범위의 복구와 명시적 정리를 수행한다.
-구현 위치·변경 이유·화면 확인 순서는 [Step 04 결과](../../../../plans/replication-ha/04-result.md), 결정은 [ADR-0016](../../../../adr/0016-data-protection-and-retention.md)을 따른다.
+구현 위치·변경 이유·화면 확인 순서는 [HA/DR 실험과 구현](../../../../ha-dr.md), 결정은 [ADR-0016](../../../../adr/0016-data-protection-and-retention.md)을 따른다.
 
 | 성공 기준 | 실행한 검증 | 결과·증거 |
 |---|---|---|

@@ -20,4 +20,4 @@ Compose는 이 단계의 고정 초기 환경만 소유한다. 동적 Replica �
 
 ## 성공 기준과 결과
 
-정상 거래 PASS, 의도적 유실 FAIL 유지, 동시 재시도 업무 효과 1회, UNKNOWN 재시도 중복 0, 쓰기 차단/복원 테스트를 실제 MySQL에서 통과했다. [실행 안내](../../scripts/ha/README.md)와 [측정 결과](../plans/replication-ha/00-result.md)를 따른다. 이 결과는 자동 HA/자동 증설 구현이나 무손실 비동기 복제를 뜻하지 않는다.
+정상 거래 PASS, 의도적 유실 FAIL 유지, 동시 재시도 업무 효과 1회, UNKNOWN 재시도 중복 0, 쓰기 차단/복원 테스트를 실제 MySQL에서 통과했다. [실행 안내](../../scripts/ha/README.md)와 [HA/DR 실험과 구현](../ha-dr.md)를 따른다. 이 결과는 자동 HA/자동 증설 구현이나 무손실 비동기 복제를 뜻하지 않는다.

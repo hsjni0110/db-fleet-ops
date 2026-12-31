@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10" fill="#52616b"/></marker></defs><rect width="1200" height="650" fill="#ffffff"/>
+<style>text{font-family:"Apple SD Gothic Neo",Arial,sans-serif;fill:#20262b}.title{font-size:32px;font-weight:700}.sub{font-size:20px;fill:#52616b}</style>
+<text x="40" y="52" class="title">읽기 가능한 Replica가 실제로 늘었는가</text>
+<text x="40" y="90" class="sub">2026-12-30 수용 보고서의 부하 표본 종료 시점 · 보간하지 않은 관측값</text>
+<path d="M100 400 H1120" stroke="#dce1e4"/>
+<text x="55" y="407" font-size="22" style="fill:#20262b;font-weight:400">1</text>
+<path d="M100 200 H1120" stroke="#dce1e4"/>
+<text x="55" y="207" font-size="22" style="fill:#20262b;font-weight:400">2</text>
+<text x="40" y="145" font-size="19" style="fill:#20262b;font-weight:400">대수</text>
+<text x="90.0" y="440" font-size="20" style="fill:#20262b;font-weight:400">0</text>
+<text x="308.57142857142856" y="440" font-size="20" style="fill:#20262b;font-weight:400">30</text>
+<text x="527.1428571428571" y="440" font-size="20" style="fill:#20262b;font-weight:400">60</text>
+<text x="745.7142857142858" y="440" font-size="20" style="fill:#20262b;font-weight:400">90</text>
+<text x="964.2857142857142" y="440" font-size="20" style="fill:#20262b;font-weight:400">120</text>
+<text x="980" y="475" font-size="18" style="fill:#20262b;font-weight:400">첫 표본 시작 후 (초)</text>
+<circle cx="172.88056642857146" cy="400" r="7" fill="#275e4a"/>
+<circle cx="246.1829975714286" cy="400" r="7" fill="#275e4a"/>
+<circle cx="319.3575717142857" cy="400" r="7" fill="#275e4a"/>
+<circle cx="392.6503055714286" cy="400" r="7" fill="#275e4a"/>
+<circle cx="465.7310105714286" cy="400" r="7" fill="#275e4a"/>
+<circle cx="539.0866201428571" cy="400" r="7" fill="#275e4a"/>
+<circle cx="612.6715038571427" cy="400" r="7" fill="#275e4a"/>
+<circle cx="686.2816325714285" cy="400" r="7" fill="#275e4a"/>
+<circle cx="759.8315011428571" cy="400" r="7" fill="#275e4a"/>
+<circle cx="833.4310218571429" cy="200" r="7" fill="#275e4a"/>
+<circle cx="906.7008348571428" cy="200" r="7" fill="#275e4a"/>
+<circle cx="979.7143437142857" cy="200" r="7" fill="#275e4a"/>
+<circle cx="1052.7471742857142" cy="200" r="7" fill="#275e4a"/>
+<text x="520" y="130" font-size="23" style="fill:#20262b;font-weight:700">첫 2대 표본: 약 101초</text>
+<rect x="40" y="510" width="1120" height="100" rx="8" fill="#edf4f0" stroke="#9ca8af"/>
+<text x="60" y="545" font-size="23" style="fill:#20262b;font-weight:700">최종 확인</text>
+<text x="60" y="578" font-size="20" style="fill:#20262b;font-weight:400">새 Replica의 조회 응답: 확인     |     이 실행의 요청 오류: 0건</text>
+</svg>

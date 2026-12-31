@@ -1,6 +1,6 @@
 # ADR-0013. DB 운영 전체의 공통 계약과 목적별 업무 절차
 
-**상태:** 채택 · 동일 Docker 호스트의 구현과 수용 결과는 [실험 기록](../ha/experiments.md) 참조. 다중 물리 호스트 검증 완료를 뜻하지 않는다.
+**상태:** 채택 · 동일 Docker 호스트의 구현과 수용 결과는 [HA/DR 실험과 구현](../ha-dr.md) 참조. 다중 물리 호스트 검증 완료를 뜻하지 않는다.
 
 ## 배경
 
@@ -29,7 +29,7 @@ PITR은 과거 시점 이후의 데이터를 의도적으로 제외할 수 있�
 
 대안인 단일 F 게이트는 복구 대상 오갱신을 재적용하거나 정상 PITR 전환을 막으므로 기각한다. 비용은 두 자격 검증 분기와 테스트이며 실행기/라우팅을 복제하지 않는다. Step 06에서 DELETE 이전 복구본의 행 보존·최신 F 미적용·구 Primary 쓰기 차단·신규 쓰기를 검증한다.
 
-**Binlog의 복구 가능 범위는 수신 위치가 아니라 영속 저장된 완전한 트랜잭션 경계로 확정한다.** 파일 존재나 수신 시각만으로 복원 가능성을 주장할 수 없기 때문이다. COLLECTING/AVAILABLE/INVALID를 구분하고 파일 검증·fsync·rename·디렉터리 fsync 후 manifest/체크포인트와 metadata를 게시한다. 파일/metadata 간 중단은 재시작 재대조로 처리한다. 정확한 필드·순서는 [설계 §7.1](../plans/replication-ha/design.md)에 둔다.
+**Binlog의 복구 가능 범위는 수신 위치가 아니라 영속 저장된 완전한 트랜잭션 경계로 확정한다.** 파일 존재나 수신 시각만으로 복원 가능성을 주장할 수 없기 때문이다. COLLECTING/AVAILABLE/INVALID를 구분하고 파일 검증·fsync·rename·디렉터리 fsync 후 manifest/체크포인트와 metadata를 게시한다. 파일/metadata 간 중단은 재시작 재대조로 처리한다. 정확한 필드·순서는 [HA/DR 실험과 구현](../ha-dr.md)에 둔다.
 
 대안인 수신 즉시 복구 가능 표시는 기각한다. 영속화 비용과 보수적인 표시 지연을 수용하며 복원 검증 완료와 복구 시도 자격도 분리한다. Step 04에서 부분 트랜잭션·파일 확정 후 게시 전 종료·회전/재연결을 주입하고 UI 끝점의 실제 복원을 확인한다.
 
@@ -51,4 +51,4 @@ Step 01 내부는 기존 백업/복원 검증/PITR·진단 회귀 확보 → 최
 
 추가 비용은 artifact/정책/보존 참조와 충돌 계약의 구현 및 단계별 통합 테스트다. 이 비용을 생략하면 작업별 성공을 전체 운영 성공으로 오판한다. 다중 호스트/원격 저장소/제어부 HA를 구현한 것으로 간주하지 않으며 지원 범위와 BLOCKED 조건을 노출한다.
 
-[설계 계약](../plans/replication-ha/design.md) · [호스트별 실행 결정](0012-host-agent-docker-platform.md) · [Runtime 결정](0007-compose-runtime-and-replica-lifecycle.md)
+[HA/DR 실험과 구현](../ha-dr.md) · [호스트별 실행 결정](0012-host-agent-docker-platform.md) · [Runtime 결정](0007-compose-runtime-and-replica-lifecycle.md)
